@@ -1,20 +1,32 @@
 'use strict';
-const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path');
-const {OverlayTest}=require('../apps/aurelm_speed_camera_warning/overlay-test');
+const assert=require('assert');
+const {AudioDiagnostics}=require('../apps/aurelm_speed_camera_warning/audio-diagnostics');
 async function run(){
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'overlay-ui-'));try{
-  let moving=false;const d=new OverlayTest(()=>{},{dataDir:dir,moving:()=>moving}),calls=[];
-  d.request=async r=>{calls.push(r.action);return r.action==='audio-overlay-scan'?{overlayProbeSupported:true,sourceID:1048,sinkID:1024,carplayConnected:true}:{overlay:{accepted:true,duckingConfirmed:false}};};
-  await d.run(true);assert.equal(calls.length,0);
-  await d.run(false);assert(d.ready);moving=true;await d.run(true);assert.equal(calls.length,1);moving=false;
-  await d.run(true);assert(d.result);d.record('ducked');assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'overlay-test-latest.json'))).userConfirmedDucking,true);
-  assert(calls.every(s=>s==='audio-overlay-scan'||s==='audio-overlay-test'),'No settings save/reset or M4A fallback');
-  const targets=[],cv={fillRect(){},strokeRoundRect(){}};
-  d.draw(cv,{colors:{},text(){},heading(){}},(c,x,y,w,h,fn,key)=>targets.push(key),()=>{});
-  assert.deepStrictEqual(targets,['overlay-scan','overlay-play','overlay-answer-ducked','overlay-answer-paused','overlay-answer-unchanged','overlay-answer-silent','overlay-back']);
-  let resolve;d.request=()=>new Promise(r=>{resolve=r;});const pending=d.run(true);d.stop();resolve({overlay:{accepted:true}});await pending;assert(!d.result,'Late response after exit must be ignored');
-  d.request=async()=>{throw Error('Unknown action or audio file');};await d.run(false);assert(/нет Overlay/.test(d.message));assert(!d.ready);
-  console.log('PASS Overlay UI: ordered scan/play, movement gate, joystick targets, user report, old service, cancellation; no mode changes.');
- }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ let moving=true;
+ const ui=new AudioDiagnostics(()=>{},{moving:()=>moving,back(){}});
+ ui.overlay=true;
+ const calls=[];
+ const reply=({backend})=>({backend,overlayProtocol:2,pulseProtocol:1,carplayConnected:true,overlaySaveSupported:true,
+  overlay:{backend,kind:'both',sourceID:1048,sinkID:1024,accepted:true}});
+ ui.request=async r=>{calls.push(r);return reply(r);};
+ for(const backend of ['pulse','file']){
+  moving=true;await ui.testMode(backend);assert.equal(calls.length,0);
+  moving=false;await ui.testMode(backend);
+  assert.deepStrictEqual(calls.splice(0),[{action:'audio-overlay-scan',backend},{action:'audio-overlay-test',backend,kind:'both'}]);
+  assert(ui.confirmable&&ui.result.overlay&&ui.result.backend===backend);
+  const targets=[];
+  ui.draw({fillRect(){},strokeRoundRect(){},line(){}},{colors:{},text(){},heading(){},drawSelection(){}},
+   (c,x,y,w,h,fn,key)=>targets.push(key));
+  for(const key of ['audio-overlay','audio-pulse','audio-file','audio-save','audio-back'])assert(targets.includes(key),key);
+  ui.askSave();assert(ui.confirming);assert(!calls.length,'No persistence before confirmation');
+  ui.stop();
+ }
+ let resolve;
+ ui.request=r=>r.action==='audio-overlay-scan'?new Promise(done=>{resolve=done;}):Promise.reject(Error('Unexpected playback'));
+ const pending=ui.testMode('pulse');ui.stop();resolve(reply({backend:'pulse'}));await pending;
+ assert(!ui.result&&!ui.confirmable,'Late scan after exit must be ignored');
+ ui.request=async()=>({overlayProtocol:2});
+ await ui.testMode('pulse');assert(!ui.confirmable&&!ui.result&&ui.message.includes('PulseAudio'));
+ console.log('PASS Overlay UI: parked tests, Pulse and M4A, controls, explicit confirmation, cancellation and old component');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

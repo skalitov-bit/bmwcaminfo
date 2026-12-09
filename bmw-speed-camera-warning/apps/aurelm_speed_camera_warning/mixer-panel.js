@@ -36,14 +36,14 @@ class MixerPanel {
   const p=this.p,C=style.colors,txt=style.text,enabled=this.ready&&!p.busy;
   const button=(label,x,y,w,h,run,key,on)=>{cv.fillRect(x,y,w,h,C.panel);cv.strokeRoundRect(x,y,w,h,0,1,on?C.edge:'#343434');txt(cv,label,x+w/2,y+h/2+9,25,on?C.text:C.muted,{align:'center',maxWidth:w-18});if(on){p.buttons.push({x,y,w,h,run});target(cv,x,y,w,h,run,key);}};
   const labels={file:'M4A',pulse:'PULSEAUDIO',converter:'ALSA CONVERTER',alsa:'ALSA','converter-hold':'НЕПРЕРЫВНЫЙ ПОТОК','converter-reset':'ПОЛНЫЙ ПЕРЕЗАПУСК','converter-period':'ПО ГОТОВНОСТИ ALSA'};
-  txt(cv,'КАНАЛ: '+(labels[this.backend]||this.backend||'…')+(this.overlay?' + OVERLAY':''),286,91,24,C.text,{maxWidth:1270});
-  txt(cv,this.backend==='file'?'M4A: ТОЛЬКО ГОЛОС, ДИСКРЕТНЫЕ УРОВНИ. БИПЕР — В ALSA / PULSEAUDIO.':'БАЛАНС ОТНОСИТЕЛЬНО ОБЩЕЙ ГРОМКОСТИ. ПРОБА ИСПОЛЬЗУЕТ СОХРАНЁННЫЙ КАНАЛ.',286,115,18,C.muted,{maxWidth:1270});
+  txt(cv,'КАНАЛ: '+(labels[this.backend]||this.backend||'…')+(this.overlay?' + OVERLAY':''),286,style.expanded?35:91,24,C.text,{maxWidth:1270});
+  txt(cv,this.backend==='file'?'M4A: ТОЛЬКО ГОЛОС, ДИСКРЕТНЫЕ УРОВНИ. БИПЕР — В ALSA / PULSEAUDIO.':'БАЛАНС ОТНОСИТЕЛЬНО ОБЩЕЙ ГРОМКОСТИ. ПРОБА ИСПОЛЬЗУЕТ СОХРАНЁННЫЙ КАНАЛ.',286,style.expanded?63:115,18,C.muted,{maxWidth:1270});
   [['voice','ГОЛОС'],['beeper','БИПЕР'],['duck','ПРИГЛУШЕНИЕ БИПЕРА ПРИ РЕЧИ']].forEach((row,i)=>{
-   const key=row[0],y=132+i*62;cv.fillRect(266,y,1314,56,C.panel);txt(cv,row[1],286,y+42,key==='duck'?23:29,C.text,{maxWidth:590});
-   button('−',890,y+4,90,48,()=>this.change(key,-1),'mixer-'+key+'-down',enabled);
-   button('+',1470,y+4,90,48,()=>this.change(key,1),'mixer-'+key+'-up',enabled);
-   if(key==='duck')txt(cv,duckLabels[ducks.indexOf(this.values.duck)]||'…',1220,y+42,25,C.text,{align:'center',maxWidth:460});
-   else{for(let j=0;j<5;j++){const h=16+j*8;cv.fillRect(1050+j*64,y+55-h,43,h,this.values[key]>=20*(j+1)?C.red:'#333333');}if(!this.values[key])txt(cv,'ВЫКЛ.',1418,y+43,18,C.muted,{align:'center'});}
+   const key=row[0],y=style.expanded?78+i*80:132+i*62,extra=style.expanded?18:0;cv.fillRect(266,y,1314,56+extra,C.panel);txt(cv,row[1],286,y+42+extra/2,key==='duck'?23:29,C.text,{maxWidth:590});
+   button('−',890,y+4,90,48+extra,()=>this.change(key,-1),'mixer-'+key+'-down',enabled);
+   button('+',1470,y+4,90,48+extra,()=>this.change(key,1),'mixer-'+key+'-up',enabled);
+   if(key==='duck')txt(cv,duckLabels[ducks.indexOf(this.values.duck)]||'…',1220,y+42+extra/2,25,C.text,{align:'center',maxWidth:460});
+   else{for(let j=0;j<5;j++){const h=16+j*8;cv.fillRect(1050+j*64,y+55+extra/2-h,43,h,this.values[key]>=20*(j+1)?C.red:'#333333');}if(!this.values[key])txt(cv,'ВЫКЛ.',1418,y+43,18,C.muted,{align:'center'});}
   });
   cv.fillRect(266,318,1314,44,C.panel);txt(cv,'ПРИГЛУШАТЬ МУЗЫКУ ПРИ РЕЧИ',286,349,23,C.text,{maxWidth:700});
   button(this.musicDuckSupported?(this.values.musicDuck?'ВКЛЮЧЕНО':'ВЫКЛЮЧЕНО'):'ОБНОВИТЕ ЗВУКОВОЙ КОМПОНЕНТ',1010,318,550,44,()=>this.toggleMusic(),'mixer-music-duck',enabled&&this.musicDuckSupported);

@@ -19,6 +19,10 @@ const ctx={dataDir:tmp,canvas:()=>native?new native.Recorder(1600,520):previewDi
     log:{info:()=>{},warn:s=>warnings.push(String(s))},
     settings:{get:k=>settings[k],set:(k,v)=>{settings[k]=v;},onChange:fn=>{changeHandler=fn;}},
     ui:{visible:(id,on)=>{nativeButtonState[id]=on;},enabled:()=>{},image:(id,image)=>{images++;pageTargets=image.targets||[];lastCanvas=native?native.play(image.words(),new Canvas(1600,520)):image;},onClick:(k,fn)=>{buttons[k]=fn;},isVisible:()=>true,onVisible:fn=>{visibleHandler=fn;}}};
+const titleWrites=[];
+if(process.env.BMW_TITLE_TEST)ctx.ui.comp=name=>name==='MAIN_TITLE'?{setValue(row,cell,id,type){
+ assert.deepStrictEqual([row,cell,type],[0,'Text','StringId']);titleWrites.push(id);return Promise.resolve(true);
+}}:null;
 let manualCloses=0;ctx.requestUserClose=()=>{manualCloses++;};
 let wire;
 if(process.env.BMW_GPU_WIRE==='1'){
@@ -59,7 +63,7 @@ class Voice {cancel(){}camera(stage,relevant,camera){assert(camera&&camera.id,'V
 let lastClusterCamera=null,lastCentralCamera=null;
 let lastGpsOutput;
 let clusterFixture;
-class Cluster {constructor(o){clusterFixture=this;this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
+class Cluster {constructor(o){clusterFixture=this;this.kombiTarget=o.kombiTarget||'map';this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiTarget(t){this.kombiTarget=t;}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
 let audioDiagnostic,audioWizard;const audioRequests=[];
 class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnostics {constructor(change,options){super(change,options);audioDiagnostic=this;}async request(r){audioRequests.push(r);if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'1'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:25,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
 const replacements={
@@ -84,6 +88,74 @@ vm.runInNewContext(fs.readFileSync(file,'utf8'),{require:n=>replacements[n]||app
     __dirname:path.dirname(path.resolve(file)),console,Buffer,process,setTimeout:fn=>setTimeout(fn,0),setInterval:(fn,ms)=>{if(ms===250)backgroundTick=fn;if(ms===100)motionTick=fn;return 0;}}, {filename:file});
 async function run(){
     await startPromise;await activeStore.pending;await new Promise(resolve=>setTimeout(resolve,30));
+    if(process.env.BMW_ADD_TEST){
+      const settle=()=>new Promise(r=>setTimeout(r,80));
+      if(wire)wire.ack();
+      const tap=async(x,y)=>{texts.length=0;tapHandler(x,y);await settle();};
+      const save=name=>{if(previewDir&&!wire)fs.writeFileSync(path.join(previewDir,name+'.png'),lastCanvas.png());};
+      const saved=()=>JSON.parse(fs.readFileSync(path.join(tmp,'user-cameras.json'),'utf8'));
+      await tap(110,260);
+      const expanded=!!process.env.BMW_TITLE_TEST;
+      const middle=expanded?239:269,bottom=expanded?393:403;
+      const sample=(t,v=0)=>gpsHandler({fix:{lat:-33.865,lon:151.2,accuracyM:5,speedKmh:v,headingDeg:90,timeMs:t},state:'fixed'});
+      const collect=async()=>{const t=Date.now()-400;for(let i=0;i<5;i++)sample(t+i*100);await settle();};
+      await tap(1200,bottom);assert(!fs.existsSync(path.join(tmp,'user-cameras.json')));
+      await collect();assert(texts.includes('-33.865000 / 151.200000'));save('ready');
+      gpsHandler({state:'lost',fix:null});await settle();await tap(1200,bottom);
+      assert(!fs.existsSync(path.join(tmp,'user-cameras.json')),'GPS loss disables stale save');
+      await collect();await tap(852,bottom);assert(texts.includes('70 КМ/Ч'));
+      await tap(748,bottom);assert(texts.includes('60 КМ/Ч'));
+      await tap(500,middle);assert(texts.includes('БЕЗ ЛИМИТА'));
+      await tap(1200,middle);assert(texts.includes('ОБА НАПРАВЛЕНИЯ'));save('traffic-light');
+      await tap(1200,bottom);assert.equal(saved().length,1);
+      const item=saved()[0];assert(!item.manual&&item.limit===null&&item.direction==='both'&&item.type==='Контроль светофора');
+      await tap(110,260);await collect();await tap(1200,bottom);assert.equal(saved().length,1);
+      assert(texts.some(s=>s.includes('Рядом уже есть камера')));
+      settings.ui_language='en';changeHandler('ui_language');await settle();save('english');
+      assert(!warnings.some(w=>/UI_RENDER_FAILED|ReferenceError|TypeError/.test(w)),warnings.join('\n'));
+      console.log('PASS Add camera: five GPS fixes, loss, re-acquisition, speed, direction, red light, local save and duplicate');return;
+    }
+    if(process.env.BMW_TITLE_TEST){
+      const settle=()=>new Promise(r=>setTimeout(r,80));
+      if(wire)wire.ack();
+      await settle();
+      const names=JSON.parse(fs.readFileSync(path.resolve(path.dirname(file),'../rhmiData/variantGroups/Common/texts/ru_RU.json'),'utf8'));
+      const check=(id)=>{assert.equal(titleWrites[titleWrites.length-1],'SID_SPEEDCAM_PAGE_'+id+'_RU');assert(names[titleWrites[titleWrites.length-1]].startsWith('SpeedCAM — '));if(previewDir&&!wire)fs.writeFileSync(path.join(previewDir,id+'.png'),lastCanvas.png());};
+      const tap=async(x,y)=>{tapHandler(x,y);await settle();};
+      check('MAP');assert.equal(titleWrites.length,1);
+      if(wire){
+       let knob=500;wire.ccu(knob);
+       const press=async key=>{
+        const ring=wire.d._ring(),target=ring.findIndex(t=>t.k==='tgt:'+key);
+        assert(target>=0,key);let current=ring.findIndex(t=>t.k===wire.d.focusKey);
+        if(current<0){wire.ccu(++knob);current=0;}
+        knob+=target-current;wire.ccu(knob);assert.equal(wire.d.focusKey,'tgt:'+key);
+        wire.ccu(knob,1);wire.ccu(knob,0);await settle();
+       };
+       await press('nav-ADD');check('ADD');await press('add-manual');check('ADD_COORDS');
+       await press('coord-cancel');check('ADD');await press('nav-MAP');check('MAP');
+      }
+      const beforeSamePage=titleWrites.length;
+      await tap(100,45);check('MAP');assert.equal(titleWrites.length,beforeSamePage);
+      await tap(100,160);check('RADAR');await tap(100,265);check('ADD');
+      await tap(1280,46);check('ADD_COORDS');await tap(400,470);check('ADD');
+      await tap(100,360);check('MY');await tap(100,470);check('SETTINGS');
+      await tap(1400,35);check('HUD_POSITION');
+      const targets=()=>wire?wire.d.pageTargets:pageTargets;
+      const button=async key=>{const b=targets().find(t=>t.key===key);assert(b,key);await tap(b.x+b.w/2,b.y+b.h/2);};
+      await button('hud-back');await button('action-BTN_ZOOM');check('WARNINGS');
+      await button('warning-setting-banner_types');check('BANNERS');await button('type-back');
+      await button('settings-mixer');check('MIXER');
+      await tap(100,45);check('MAP');
+      const n=titleWrites.length;visibleHandler('MAIN',false);visibleHandler('MAIN',true);await settle();check('MAP');assert.equal(titleWrites.length,n+1);
+      gpsHandler({fix:{lat:56.63,lon:47.928,headingDeg:0,accuracyM:5,speedKmh:0,timeMs:Date.now()},state:'fixed'});
+      await settle();await tap(1530,186);
+      assert(texts.includes('ПРОСМОТР / К GPS'));
+      texts.length=0;await tap(691,470);
+      assert(!texts.includes('ПРОСМОТР / К GPS')&&texts.includes('КАМЕРА ПО ХОДУ ДВИЖЕНИЯ'));
+      check('MAP');
+      console.log('PASS native title routing, controls, GPS pointer reset and MAIN re-entry');return;
+    }
     assert(images>0,'Initial app screen must render: '+warnings.join('\n'));
     if(process.env.BMW_SUPPORT_TEST){
       const settle=()=>new Promise(r=>setTimeout(r,60)),targets=()=>wire?wire.d.pageTargets:pageTargets;
@@ -192,33 +264,74 @@ async function run(){
         texts.length=0;await press('nav-'+id);
         assert(texts.includes(title),'wire joystick opens '+id);
       }
-      const order=['nav-MAP','nav-RADAR','nav-ADD','nav-MY','nav-SETTINGS','action-BTN_CAM_PREV','action-BTN_CAM_NEXT','action-BTN_ZOOM','action-BTN_REFRESH'];
+      await press('nav-ADD');
+      assert(!wire.d.pageTargets.some(t=>t.key==='add-save'));
+      for(const [df,key] of [[4,'add-gps'],[4,'add-manual'],[7,'add-direction'],[10,'add-type'],[7,'add-minus'],[4,'add-plus'],[1,'add-type'],[10,'nav-ADD']]){
+       wire.ccu(knob,0,df);wire.ccu(knob);assert.equal(wire.d.focusKey,'tgt:'+key);
+      }
+      await press('add-manual');
+      wire.tap(1030,358);await settle();
+      for(const key of ['3','3','dot','8','6','5','field-1','1','5','1','dot','2','field-2','9','0'])await press('coord-'+key);
+      await press('coord-apply');
+      assert(!wire.d.pageTargets.some(t=>t.key.startsWith('action-')));
+      await press('add-type');assert(!wire.d.pageTargets.some(t=>t.key==='add-minus'||t.key==='add-plus'));
+      await press('add-type');await press('add-plus');await press('add-direction');await press('coord-cancel');
+      gpsHandler({state:'lost',fix:null});await settle();await press('add-save');
+      const added=JSON.parse(fs.readFileSync(path.join(tmp,'user-cameras.json'),'utf8')).pop();
+      assert.equal(added.limit,70);assert.equal(added.type,'Скорость + светофор');
+      assert(added.manual&&added.lat===-33.865&&added.lon===151.2&&added.headingDeg===90&&added.direction==='forward');
+      await press('nav-MAP');
+      const order=['nav-MAP','nav-RADAR','nav-ADD','nav-MY','nav-SETTINGS'];
       focus(order[0]);
       for(const key of order.slice(1)){wire.ccu(++knob);assert.strictEqual(wire.d.focusKey,'tgt:'+key);}
       for(const key of order.slice(0,-1).reverse()){wire.ccu(--knob);assert.strictEqual(wire.d.focusKey,'tgt:'+key);}
       const scale=()=>texts.filter(t=>t.startsWith('МАСШТАБ ')).slice(-1)[0];
-      const beforeScale=scale();await press('action-BTN_ZOOM');assert.notStrictEqual(scale(),beforeScale,'wire joystick activates zoom');
+      const tilt=async df=>{wire.ccu(knob,0,df);wire.ccu(knob);await settle();};
+      const counter=()=>texts.filter(t=>/^\d+ \/ \d+$/.test(t)).slice(-1)[0];
+      assert(!wire.d.pageTargets.some(p=>p.key.startsWith('action-')));
+      const beforeScale=scale(),beforeCounter=counter();
+      await tilt(4);assert.equal(wire.d.focusKey,'tgt:map-control');
+      assert(texts.some(t=>t.includes('ВРАЩЕНИЕ')));
+      wire.ccu(--knob);await settle();assert.notStrictEqual(scale(),beforeScale);
+      wire.ccu(++knob);await settle();assert.equal(scale(),beforeScale);
+      await tilt(7);assert.notStrictEqual(counter(),beforeCounter);
+      await tilt(1);assert.equal(counter(),beforeCounter);
+      await tilt(7);wire.ccu(knob,1);wire.ccu(knob);await settle();assert.equal(counter(),beforeCounter);
+      await tilt(4);assert.equal(wire.d.focusKey,'tgt:map-refresh');
+      const pending=activeStore.pending;wire.ccu(knob,1);wire.ccu(knob);await settle();
+      assert.notStrictEqual(activeStore.pending,pending);await activeStore.pending;
+      await tilt(10);await tilt(10);assert.equal(wire.d.focusKey,'tgt:nav-MAP');
+      wire.tap(1068,470);await settle();assert.notStrictEqual(scale(),beforeScale);
+      wire.tap(1068,398);await settle();assert.equal(scale(),beforeScale);
+      wire.tap(1530,246);await settle();assert.notStrictEqual(counter(),beforeCounter);
+      wire.tap(571,94);await settle();assert.equal(counter(),beforeCounter);
+      const old=activeStore.pending;wire.tap(1532,468);await settle();assert.notStrictEqual(activeStore.pending,old);
+      await activeStore.pending;
       await press('nav-SETTINGS');await press('settings-close');assert.equal(manualCloses,1,'Joystick activates close via lifecycle bridge');
       console.log('PASS real application + packaged Display + RenderClient: touch and controller wire events');
       return;
     }
-    assert(expectedCameras>=50000&&texts.some(t=>t.includes(String(expectedCameras))),'Nationwide database count must be visible');
+    assert(expectedCameras>=50000,'Database must still be loaded');
+    assert(texts.some(t=>/^НА КАРТЕ: [0-9]+$/i.test(t)),'Map counter shows only visible points');
+    assert(!texts.some(t=>/РОССИЯ|RUSSIA/i.test(t)),'Map must not label arbitrary locations as Russia');
     const settle=()=>new Promise(resolve=>setTimeout(resolve,40));
     const save=name=>{if(previewDir)fs.writeFileSync(path.join(previewDir,name+'.png'),lastCanvas.png());};
     const scale=()=>texts.filter(t=>t.startsWith('МАСШТАБ ')).slice(-1)[0];
     assert.strictEqual(scale(),'МАСШТАБ 2.5×');
-    tapHandler(1068,424);await settle();assert.strictEqual(scale(),'МАСШТАБ 2×','Minus zooms out');
-    tapHandler(1068,352);await settle();assert.strictEqual(scale(),'МАСШТАБ 2.5×','Plus zooms in');
-    tapHandler(1068,388);await settle();assert.strictEqual(scale(),'МАСШТАБ 2.5×','Gap is not a button');
-    for(let i=0;i<10;i++)tapHandler(1068,424);await settle();assert.strictEqual(scale(),'МАСШТАБ 0.55×','Minus clamps at minimum');
-    for(let i=0;i<10;i++)tapHandler(1068,352);await settle();assert.strictEqual(scale(),'МАСШТАБ 2.5×','Plus clamps at maximum');
+    tapHandler(1068,470);await settle();assert.strictEqual(scale(),'МАСШТАБ 2×','Minus zooms out');
+    tapHandler(1068,398);await settle();assert.strictEqual(scale(),'МАСШТАБ 2.5×','Plus zooms in');
+    tapHandler(1068,434);await settle();assert.strictEqual(scale(),'МАСШТАБ 2.5×','Gap is not a button');
+    for(let i=0;i<10;i++)tapHandler(1068,470);await settle();assert.strictEqual(scale(),'МАСШТАБ 0.55×','Minus clamps at minimum');
+    for(let i=0;i<10;i++)tapHandler(1068,398);await settle();assert.strictEqual(scale(),'МАСШТАБ 2.5×','Plus clamps at maximum');
     buttons.BTN_ZOOM();await settle();assert.strictEqual(scale(),'МАСШТАБ 0.55×','Controller keeps cyclic zoom');
-    tapHandler(1068,352);await settle();
-    tapHandler(100,263);await settle();tapHandler(1068,352);tapHandler(100,50);await settle();assert.strictEqual(scale(),'МАСШТАБ 0.75×','Other views cannot change map zoom');
+    tapHandler(1068,398);await settle();
+    tapHandler(100,263);await settle();tapHandler(1068,398);tapHandler(100,50);await settle();assert.strictEqual(scale(),'МАСШТАБ 0.75×','Other views cannot change map zoom');
     const cameraCounter=()=>texts.filter(t=>/^\d+ \/ \d+$/.test(t)).slice(-1)[0];
     const firstCounter=cameraCounter(),cameraCount=Number(firstCounter.split(' / ')[1]);
+    assert.strictEqual(firstCounter,'0 / '+cameraCount,'No automatic nearest-by-radius camera before GPS');
+    assert(texts.includes('ОЖИДАНИЕ ДВИЖЕНИЯ'));
     tapHandler(1309,246);await settle();assert.strictEqual(cameraCounter(),firstCounter,'Previous clamps at first camera');
-    tapHandler(1530,246);await settle();assert.strictEqual(cameraCounter(),'2 / '+cameraCount,'Right arrow selects next camera');
+    tapHandler(1530,246);await settle();assert.strictEqual(cameraCounter(),'1 / '+cameraCount,'Right arrow starts manual browsing');
     tapHandler(1309,246);await settle();assert.strictEqual(cameraCounter(),firstCounter,'Left arrow selects previous camera');
     tapHandler(1419,246);await settle();assert.strictEqual(cameraCounter(),firstCounter,'Counter between arrows is not a button');
     for(let i=0;i<cameraCount+2;i++)tapHandler(1530,246);
@@ -246,7 +359,7 @@ async function run(){
       assert(!texts.some(t=>t.includes(failure)),'Technical diagnostic is hidden from the screen');
       if(failure.includes('ENOTFOUND'))save('15-database-offline');
     }
-    texts.length=0;buttons.BTN_REFRESH();await activeStore.pending;await settle();
+    texts.length=0;tapHandler(1532,468);await activeStore.pending;await settle();
     assert(texts.includes('База обновлена'),'Successful retry replaces the failure');
     assert(!texts.includes('ИСПОЛЬЗУЕТСЯ УСТАНОВЛЕННАЯ БАЗА'),'Retry clears old error details');
 
@@ -259,7 +372,7 @@ async function run(){
       pulseTime=700;loopHandler();await settle();save('07-map-pulse');
       assert.notDeepStrictEqual(lastCanvas.d,beforePulse,'Selected map marker must animate');
       const afterPulse=Buffer.from(lastCanvas.d);
-      for(let y=0;y<520;y++)for(let x=0;x<1600;x++)if(x<266||x>=1116||y<114||y>=472){const i=(y*1600+x)*4;assert(afterPulse.subarray(i,i+4).equals(beforePulse.subarray(i,i+4)),'Pulse must stay inside the map');}
+      for(let y=0;y<520;y++)for(let x=0;x<1600;x++)if(x<266||x>=1116||y<114||y>=518){const i=(y*1600+x)*4;assert(afterPulse.subarray(i,i+4).equals(beforePulse.subarray(i,i+4)),'Pulse must stay inside the map');}
       assert.strictEqual(activeStore.current.readBlocks,reads,'Pulse frames must not reread database blocks');
       pulseTime=0;loopHandler();await settle();
     }
@@ -431,26 +544,32 @@ async function run(){
       const press=async key=>{focus(key);input(1);input(0);await settle();};
       input();
       for(const id of ['MAP','RADAR','ADD','MY','SETTINGS'])assert(pageTargets.some(t=>t.key==='nav-'+id));
-      for(const id of ['BTN_CAM_PREV','BTN_CAM_NEXT','BTN_ZOOM','BTN_REFRESH'])assert(pageTargets.some(t=>t.key==='action-'+id));
+      assert(!pageTargets.some(t=>t.key.startsWith('action-')));
       for(const [id,title] of [['RADAR','РАДАР'],['ADD','ДОБАВИТЬ КАМЕРУ'],['MY','МОИ КАМЕРЫ'],['SETTINGS','НАСТРОЙКИ'],['MAP','КАРТА КАМЕР']]){texts.length=0;await press('nav-'+id);assert(texts.includes(title)||(id==='SETTINGS'&&texts.includes('УВЕДОМЛЕНИЯ')),'Knob + press opens '+id);}
-      const beforeCounter=cameraCounter();await press('action-BTN_CAM_NEXT');assert.notStrictEqual(cameraCounter(),beforeCounter);
-      await press('action-BTN_CAM_PREV');assert.strictEqual(cameraCounter(),beforeCounter);
-      const beforeScale=scale();await press('action-BTN_ZOOM');assert.notStrictEqual(scale(),beforeScale);
-      await press('action-BTN_REFRESH');await activeStore.pending;
+      await press('nav-ADD');save('add-coordinates');await press('add-manual');
+      for(const key of ['5','5','dot','7','5','1','2','4','4','field-1','3','7','dot','6','1','8','4','2','3'])await press('coord-'+key);
+      save('coordinate-editor');await press('coord-apply');save('manual-point');
+      await press('add-manual');await press('coord-clear');await press('coord-cancel');
+      await press('add-gps');await press('nav-MAP');
+      const tilt=async df=>{controller.pageTargets=pageTargets;input(0,df);input();await settle();};
+      const beforeCounter=cameraCounter();await tilt(4);await tilt(7);assert.notStrictEqual(cameraCounter(),beforeCounter);
+      await tilt(1);assert.strictEqual(cameraCounter(),beforeCounter);
+      const beforeScale=scale();knob+=beforeScale==='МАСШТАБ 2.5×'?-1:1;input();await settle();assert.notStrictEqual(scale(),beforeScale);
+      await tilt(4);input(1);input();await activeStore.pending;await settle();await tilt(10);await tilt(10);
       assert(!pageTargets.some(t=>['action-BTN_VOICE_TEST','action-BTN_CAMERA_MENU'].includes(t.key)),'Map must have no focusable buttons 5 or 6');
       assert.strictEqual(nativeButtonState.BTN_VOICE_TEST,false);assert.strictEqual(nativeButtonState.BTN_CAMERA_MENU,false);
       const voiceCount=voiceTests;buttons.BTN_VOICE_TEST();buttons.BTN_CAMERA_MENU();await settle();
-      assert.strictEqual(voiceTests,voiceCount,'Hidden map test action must not run');assert(pageTargets.some(t=>t.key==='action-BTN_CAM_PREV'),'Hidden section action must not leave Map');
-      const navigationOrder=['nav-MAP','nav-RADAR','nav-ADD','nav-MY','nav-SETTINGS','action-BTN_CAM_PREV','action-BTN_CAM_NEXT','action-BTN_ZOOM','action-BTN_REFRESH'];
+      assert.strictEqual(voiceTests,voiceCount,'Hidden map test action must not run');assert(pageTargets.some(t=>t.key==='map-control'),'Hidden section action must not leave Map');
+      const navigationOrder=['nav-MAP','nav-RADAR','nav-ADD','nav-MY','nav-SETTINGS'];
       const selectionBeforeNavigation=cameraCounter();
       focus(navigationOrder[0]);
       for(const key of navigationOrder.slice(1)){knob++;input();assert.strictEqual(controller.focusKey,'tgt:'+key,'Clockwise order');}
       for(const key of navigationOrder.slice(0,-1).reverse()){knob--;input();assert.strictEqual(controller.focusKey,'tgt:'+key,'Counterclockwise order');}
-      for(const key of navigationOrder.slice(1)){input(0,7);assert.strictEqual(controller.focusKey,'tgt:'+key,'Down tilt follows sidebar then numbered actions');input();}
-      for(const key of navigationOrder.slice(0,-1).reverse()){input(0,1);assert.strictEqual(controller.focusKey,'tgt:'+key,'Up tilt follows numbered actions then sidebar');input();}
+      for(const key of navigationOrder.slice(1)){input(0,7);assert.strictEqual(controller.focusKey,'tgt:'+key,'Down tilt follows sidebar');input();}
+      for(const key of navigationOrder.slice(0,-1).reverse()){input(0,1);assert.strictEqual(controller.focusKey,'tgt:'+key,'Up tilt follows sidebar');input();}
       assert.strictEqual(cameraCounter(),selectionBeforeNavigation,'Moving focus must not activate camera selection');
       focus('nav-MAP');input(0,7);assert.strictEqual(controller.focusKey,'tgt:nav-RADAR','Tilt down moves among sidebar tiles');input();
-      focus('nav-SETTINGS');input(0,4);assert.strictEqual(controller.focusKey,'tgt:action-BTN_CAM_PREV','Tilt right reaches action row');input();
+      focus('nav-SETTINGS');input(0,4);assert.strictEqual(controller.focusKey,'tgt:map-control','Tilt right enters the map');input();
       input(0,10);assert.strictEqual(controller.focusKey,'tgt:nav-SETTINGS','Tilt left returns to sidebar');input();
       texts.length=0;for(let i=0;i<10;i++)await press('nav-SETTINGS');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Ten joystick presses also unlock engineering');
       for(const id of ['BTN_CAM_PREV','BTN_CAM_NEXT','BTN_ZOOM','BTN_REFRESH','BTN_VOICE_TEST','BTN_CAMERA_MENU'])assert.strictEqual(nativeButtonState[id],false,'Engineering hides native numbered button '+id);
@@ -525,6 +644,9 @@ async function run(){
       await press('audio-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'));
       assert(!pageTargets.some(t=>['engineering-carplay-duck','engineering-audio-wizard'].includes(t.key)));
       assert(pageTargets.some(t=>t.key==='engineering-displays'));save('engineering-current');
+      assert.equal(clusterFixture.kombiTarget,'map');
+      await press('engineering-kombi-target');assert.equal(settings.kombi_target,'panel');assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
+      tapHandler(1004,34);assert.equal(settings.kombi_target,'map');assert.equal(clusterFixture.kombiTarget,'map');
       const engineeringVoiceCount=voiceTests;
       await press('engineering-test');assert.strictEqual(voiceTests,engineeringVoiceCount+1,'Joystick activates engineering output test');
       texts.length=0;await press('engineering-back');assert(!texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick back exits engineering');

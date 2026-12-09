@@ -19,7 +19,7 @@ function typeOf(camera){
  if(c.typeNamespace==='estrelka')return E[Number(c.typeCode)]||'other';
  const code=c.mapcamTypeCode!=null?Number(c.mapcamTypeCode):c.typeNamespace==='mapcam'?Number(c.typeCode):null;
  if(code!==null)return M[code]||'other';
- if(c.source==='local-user')return c.type==='Светофор'?'red_light':c.type==='Камера скорости'||c.type==='Скорость + светофор'?'speed':'other';
+ if(c.source==='local-user')return (c.type==='Светофор'||c.type==='Контроль светофора')?'red_light':c.type==='Камера скорости'||c.type==='Скорость + светофор'?'speed':'other';
  return 'other';
 }
 function hazardKind(c){const id=typeOf(c);return id==='school'||id==='bump'?id:null;}

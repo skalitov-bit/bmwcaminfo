@@ -114,7 +114,7 @@ class MapcamWarnings{
   if(moved>2&&fix.speedKmh>5)this.heading=bearing(previous,fix);
   if(this.heading===null)return [];
   const events=[],seen=Object.create(null),list=Object.create(null);
-  (cameras||[]).forEach(c=>{if(c&&(c.source==='MapCam.info'||c.warningProfile==='hybrid-v1')&&c.warningEnabled!==false)list[c.id]=c;});
+  (cameras||[]).forEach(c=>{if(c&&(c.source==='MapCam.info'||c.warningProfile==='hybrid-v1'||(c.source==='local-user'&&c.manual))&&c.warningEnabled!==false)list[c.id]=c;});
   Object.keys(this.states).forEach(id=>{if(!list[id])list[id]=this.states[id].camera;});
   Object.keys(list).forEach(id=>{
    const c=list[id],o=this.options;

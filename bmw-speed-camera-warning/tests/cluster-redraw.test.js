@@ -33,7 +33,7 @@ function compare(event){
  for(const target of ['map','hud']){
   const item=cr.items[out.layers[target]];
   assert(item.o.visible,'Both targets visible: '+target);
-  const expected=oracle.makeFrame(event,target==='map');
+  const expected=oracle.makeFrame(Object.assign({},event,{stripeStartM:out.current.stripeStartM}),target==='map');
   if(!item.px.equals(expected)){const diffs=[];for(let i=0;i<expected.length;i++)if(expected[i]!==item.px[i]){diffs.push([i,expected[i],item.px[i]]);if(diffs.length===8)break;}console.error('Pixel mismatch',target,diffs);}
   assert(item.px.equals(expected),'Partial result equals full reference: '+target+' '+JSON.stringify(event));
  }

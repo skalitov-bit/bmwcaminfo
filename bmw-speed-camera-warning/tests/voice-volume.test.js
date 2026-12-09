@@ -6,7 +6,7 @@ const source=fs.readFileSync(path.join(root,'voice.js'),'utf8');
 const assets=require(path.join(root,'audio-manifest.json'));
 const levels=require(path.join(root,'volume-manifest.json')),component=require(path.join(root,'component.json'));
 const played=[],routes=[],requests=[];
-const context={require:n=>n==='fs'?{existsSync:p=>fs.existsSync(p.replace(/\\/g,'/').replace('/var/opt/bmwcaminfo-voice/current',root))}:n==='./audio-manifest.json'?assets:n==='./command-control'?require(path.join(root,'command-control')):n==='./mixer-settings'?require(path.join(root,'mixer-settings')):require(n),
+const context={require:n=>n==='fs'?{existsSync:p=>fs.existsSync(p.replace(/\\/g,'/').replace('/var/opt/bmwcaminfo-voice/current',root))}:n.startsWith('./')?require(path.join(root,n)):require(n),
  clearTimeout:()=>{},setTimeout:(fn,ms)=>{if(ms===3000)return 0;fn();},log:()=>{},VoiceService:function(){}};
 vm.createContext(context);
 vm.runInContext(source.slice(0,source.indexOf('function log('))+source.slice(source.indexOf('VoiceService.prototype.play ='),source.indexOf('VoiceService.prototype.release =')),context);
@@ -56,6 +56,6 @@ async function run(){
  // Queued speech reads the latest saved setting when it actually dispatches.
  level='100';const pending=voice.test();level='20';assert(await pending);
  assert.strictEqual(requests.pop().volume,20);
- console.log('PASS: client-to-service volume requests, 72 checked audio profiles, mute without route, strict validation, latest setting at dispatch, legacy rejection without loud fallback; no master-volume changes. BMW proxies mocked.');
+ console.log('PASS: client-to-service volume requests, checked audio profiles, mute without route, strict validation, latest setting at dispatch, legacy rejection without loud fallback; no master-volume changes. BMW proxies mocked.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

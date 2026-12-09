@@ -5,22 +5,31 @@ const {iconFor,policeKind}=require('./point-kind');
 const {gpsMessage}=require('./gps-message');
 const W=244,H=227,S=2,IW=W*S,IH=H*S;
 const WHITE=[245,249,252,255],RED=[211,44,54,255],GOLD=[255,205,74,255];
-const DISTANCE={x:20*S,y:134*S,w:160*S,h:36*S};
-const FOOTER={x:0,y:173*S,w:224*S,h:54*S};
+// Fixed anchors in logical HUD pixels. The active scale is applied to the layer.
+const FULL={center:176,width:112,gap:5,signY:65,cameraY:40,stripeWidth:252};
+FULL.cameraX=FULL.center-FULL.width/2-FULL.gap-60;
+FULL.signX=FULL.center+FULL.width/2+FULL.gap+32;
+const FONT={title:21.6,shortTitle:22.8,model:19.2,distance:38.4,shortDistance:42,limit:38.4,unknown:13.2,status:14.4,notice:10.8,shortNotice:13.2};
+function fit(value,size,maxWidth,options){
+ const fitted=text.fittedSize(value,size,maxWidth,options);
+ return Object.assign({align:'center',maxWidth,capScale:Math.min(1.4,size/fitted)},options);
+}
+const DISTANCE={x:20*S,y:105*S,w:160*S,h:35*S};
+const FOOTER={x:0,y:140*S,w:224*S,h:43*S};
 // Match the full HUD: 60 x 49.5 px icon, 64 px speed sign, ~2 px stroke.
 // Clear that same stroke width
 // around the overlapping sign, retaining alpha rather than painting black.
-const GEOMETRY={W,H,IW,IH,signX:130,signY:90,signRadius:32,signGap:2,cameraCenter:100,cameraX:70,cameraY:65,cameraWidth:60,cameraHeight:49.5,stripeWidth:200};
+const GEOMETRY={W,H,IW,IH,signX:130,signY:68,signRadius:32,signGap:2,cameraCenter:100,cameraX:70,cameraY:43,cameraWidth:60,cameraHeight:49.5,stripeWidth:200};
 function label(px,iw,ih,value,x,y,size,color,options){return text.draw(px,iw,ih,S,value,x,y,size,color,options);}
 function distance(e,buffer){
  const r=DISTANCE,px=buffer&&buffer.length===r.w*r.h*4?buffer:Buffer.alloc(r.w*r.h*4);px.fill(0);
  const red=e.type==='speeding'&&!policeKind(e.camera)&&!require('./notification-types').hazardKind(e.camera);
- label(px,r.w,r.h,String(Math.max(0,Math.round(e.distanceM||0)))+' м',80,2,35,red?RED:GOLD,{align:'center',maxWidth:156,preserveCase:true});return px;
+ label(px,r.w,r.h,String(Math.max(0,Math.round(e.distanceM||0)))+' м',80,2,FONT.shortDistance,red?RED:GOLD,{align:'center',maxWidth:156,preserveCase:true});return px;
 }
 function status(e,value,buffer){
  const r=FOOTER,px=buffer&&buffer.length===r.w*r.h*4?buffer:Buffer.alloc(r.w*r.h*4);px.fill(0);
- if(value.text)label(px,r.w,r.h,value.text,GEOMETRY.cameraCenter,4,12,value.color,{align:'center',maxWidth:196});
- if(value.notice)label(px,r.w,r.h,value.notice,GEOMETRY.cameraCenter,33,11,GOLD,{align:'center',maxWidth:196});
+ if(value.text)label(px,r.w,r.h,value.text,GEOMETRY.cameraCenter,5,FONT.status,value.color,fit(value.text,FONT.status,196));
+ if(value.notice)label(px,r.w,r.h,value.notice,GEOMETRY.cameraCenter,24,FONT.shortNotice,GOLD,fit(value.notice,FONT.shortNotice,196));
  return px;
 }
 function patch(px,r,data){for(let y=0;y<r.h;y++)data.copy(px,((r.y+y)*IW+r.x)*4,y*r.w*4,(y+1)*r.w*4);}
@@ -28,6 +37,26 @@ function circle(px,cx,cy,r,color){for(let y=Math.floor((cy-r)*S);y<Math.ceil((cy
  const a=Math.max(0,Math.min(1,r*S+.5-Math.hypot(x+.5-cx*S,y+.5-cy*S)));if(!a)continue;
  const i=(y*IW+x)*4;for(let k=0;k<3;k++)px[i+k]=color[k];px[i+3]=Math.round(a*255);
 }}
+// Same 60 x 49.5 outline and stroke as the camera. Clear the overlapping
+// camera pixels, including a transparent gap, rather than filling with black.
+function unknownLimit(px,iw,ih,cx,cy){
+ const hw=30*S,hh=24.75*S,radius=3*S,stroke=2*S,gap=GEOMETRY.signGap*S;
+ const ox=cx*S,oy=cy*S;
+ for(let y=Math.floor(oy-hh-gap);y<Math.ceil(oy+hh+gap);y++){
+  for(let x=ox-hw-gap;x<ox+hw+gap;x++){
+   const dx=Math.abs(x+.5-ox)-hw+radius,dy=Math.abs(y+.5-oy)-hh+radius;
+   const d=Math.hypot(Math.max(0,dx),Math.max(0,dy))+Math.min(0,Math.max(dx,dy))-radius;
+   if(d>=gap+.5)continue;
+   const i=(y*iw+x)*4;
+   if(d>gap-.5){px[i+3]=Math.round(px[i+3]*(d-gap+.5));continue;}
+   const a=Math.max(0,Math.min(1,.5-d,stroke+d+.5));
+   if(!a){px.fill(0,i,i+4);continue;}
+   px[i]=WHITE[0];px[i+1]=WHITE[1];px[i+2]=WHITE[2];px[i+3]=Math.round(255*a);
+  }
+ }
+ label(px,iw,ih,'ЛИМИТ',cx,cy-13,FONT.unknown,WHITE,fit('ЛИМИТ',FONT.unknown,54));
+ label(px,iw,ih,'Н/Д',cx,cy+2,18,WHITE,fit('Н/Д',18,54));
+}
 function clearSignGap(px){
  const g=GEOMETRY,r=g.signRadius+g.signGap;
  for(let y=Math.floor((g.signY-r)*S);y<Math.ceil((g.signY+r)*S);y++)for(let x=Math.floor((g.signX-r)*S);x<Math.ceil((g.signX+r)*S);x++){
@@ -38,11 +67,10 @@ function clearSignGap(px){
 }
 function frame(e,value,stripe){
  const px=Buffer.alloc(IW*IH*4),c=e.camera||{},titles=hudLabels(c);
- const stripeLeft=GEOMETRY.cameraCenter-GEOMETRY.stripeWidth/2;
- if(stripe!==false)for(let y=0;y<5*S;y++)for(let x=stripeLeft*S;x<(stripeLeft+GEOMETRY.stripeWidth)*S;x++){const i=(y*IW+x)*4;for(let k=0;k<4;k++)px[i+k]=RED[k];}
+ if(stripe!==false)require('./hud-stripe').draw(px,IW,GEOMETRY.stripeWidth*S,5*S,e,RED);
  // Stationary is a control category, not a hardware model: retain it in title.
  const title=policeKind(c)==='stationary'?'СТАЦИОНАРНЫЙ ПОСТ ДПС':titles.control;
- label(px,IW,IH,title,GEOMETRY.cameraCenter,32,19,WHITE,{align:'center',maxWidth:196});
+ label(px,IW,IH,title,GEOMETRY.cameraCenter,12,FONT.shortTitle,WHITE,fit(title,FONT.shortTitle,196));
  const g=GEOMETRY;
  iconFor(c).drawPixels(px,IW,IH,g.cameraX*S,g.cameraY*S,g.cameraWidth*S,g.cameraHeight*S,WHITE);
  // A hazard's recorded limit may be displayed without treating it as a speed
@@ -51,13 +79,15 @@ function frame(e,value,stripe){
  if(!noLimit&&Number.isFinite(limit)&&limit>0){
   clearSignGap(px);
   circle(px,g.signX,g.signY,g.signRadius,RED);circle(px,g.signX,g.signY,26,[255,255,255,255]);
-  const size=text.fittedSize(String(limit),32,44);label(px,IW,IH,String(limit),g.signX,g.signY-text.capHeight(size)/2,size,[20,29,38,255],{align:'center'});
+  label(px,IW,IH,String(limit),g.signX,g.signY-text.capHeight(FONT.limit)/2,FONT.limit,[20,29,38,255],fit(String(limit),FONT.limit,42));
  }else if(!noLimit&&!hazard){
-  // Clear only the unknown-limit label's backing where it overlaps the icon.
-  for(let y=(g.signY-13)*S;y<(g.signY+13)*S;y++)px.fill(0,(y*IW+(g.signX-32)*S)*4,(y*IW+(g.signX+32)*S)*4);
-  label(px,IW,IH,'ЛИМИТ Н/Д',g.signX,g.signY-7,11,WHITE,{align:'center',maxWidth:64});
+  unknownLimit(px,IW,IH,g.signX,g.signY);
  }
  patch(px,DISTANCE,distance(e));patch(px,FOOTER,status(e,value));return px;
 }
-function gps(status){const px=Buffer.alloc(IW*IH*4);label(px,IW,IH,gpsMessage(status==='reserve'?'lost':status),GEOMETRY.cameraCenter,H-21,11,GOLD,{align:'center',maxWidth:196});return px;}
-module.exports={GEOMETRY,DISTANCE,FOOTER,frame,distance,status,gps};
+function gps(status){
+ const px=Buffer.alloc(IW*IH*4),value=gpsMessage(status==='reserve'?'lost':status);
+ label(px,IW,IH,value,GEOMETRY.cameraCenter,H-21,FONT.shortNotice,GOLD,fit(value,FONT.shortNotice,196));
+ return px;
+}
+module.exports={FULL,FONT,fit,unknownLimit,GEOMETRY,DISTANCE,FOOTER,frame,distance,status,gps};

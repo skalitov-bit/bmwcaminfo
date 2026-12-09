@@ -12,12 +12,16 @@ function validateCamera(c) {
             !Number.isFinite(c.road.camM) || c.road.camM < 0 || c.road.pts.some(p => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))))) {
         throw new Error('LOCAL_CAMERA_INVALID');
     }
+    const manual=c.manual===true;
+    if(manual&&(c.road||c.direction==='forward'&&(!Number.isInteger(c.headingDeg)||c.headingDeg<0||c.headingDeg>=360)))throw new Error('LOCAL_CAMERA_DIRECTION');
     return {
+        manual, mapcamDirectionType:manual?(c.direction==='forward'?1:0):undefined,
+        mapcamApproachHeadingDeg:manual&&c.direction==='forward'?c.headingDeg:undefined,
         id: c.id, name: 'Моя камера', type: String(c.type || 'Камера').slice(0, 60),
         limit: c.limit, lat: c.lat, lon: c.lon, headingDeg: c.headingDeg,
         direction: c.direction, road: c.road ? { pts: c.road.pts.map(p => [p[0], p[1]]), camM: c.road.camM } : null,
         source: 'local-user', sourceLabel: 'Добавлена вручную',
-        note: 'Локальная камера, сохранённая с GPS автомобиля'
+        note: manual?'Координаты введены вручную':'Локальная камера, сохранённая с GPS автомобиля'
     };
 }
 class LocalCameraStore {

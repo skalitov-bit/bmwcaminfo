@@ -1,6 +1,6 @@
 'use strict';
 // Offline, anti-aliased glyph images. No font engine or installed car fonts needed.
-const atlas=require('./cluster-font.json');
+function createFont(atlas){
 const alpha=require('zlib').inflateSync(Buffer.from(atlas.alpha,'base64'));
 function glyph(ch){return atlas.glyphs[ch]||atlas.glyphs['?'];}
 function upper(value,options){const text=require('./i18n').t(value);return options&&options.preserveCase?text:text.toUpperCase();}
@@ -9,18 +9,21 @@ function fittedSize(value,size,maxWidth,options){const w=width(value,size,option
 function topInset(value,size,options){let top=0;for(const ch of upper(value,options))top=Math.min(top,atlas.capHeight+glyph(ch)[4]);return Math.ceil(-top*size/atlas.size);}
 function draw(px,iw,ih,scale,value,x,y,size,color,options){
  const o=options||{},s=upper(value,o);size=fittedSize(s,size,o.maxWidth,o);
- const factor=size*scale/atlas.size;
+ // HUD can condense a label horizontally while retaining the requested cap height.
+ const stepX=size*scale/atlas.size,stepY=stepX*(o.capScale||1);
  let pen=x*scale;
  if(o.align==='center')pen-=width(s,size,o)*scale/2;
- const baseline=y*scale+atlas.capHeight*factor;
+ const baseline=y*scale+atlas.capHeight*stepY;
  for(const ch of s){
   const g=glyph(ch),off=g[0],gw=g[1],gh=g[2];
-  const left=pen+g[3]*factor,top=baseline+g[4]*factor;
-  const right=left+gw*factor,bottom=top+gh*factor;
+  // Stabilize subpixel rounding for identical HUD labels at different origins.
+   const left=o.capScale?Math.round((pen+g[3]*stepX)*65536)/65536:pen+g[3]*stepX;
+   const top=o.capScale?Math.round((baseline+g[4]*stepY)*65536)/65536:baseline+g[4]*stepY;
+  const right=left+gw*stepX,bottom=top+gh*stepY;
   for(let yy=Math.max(0,Math.floor(top));yy<Math.min(ih,Math.ceil(bottom));yy++){
-   const sy=(yy+.5-top)/factor-.5,y0=Math.floor(sy),fy=sy-y0;
+   const sy=(yy+.5-top)/stepY-.5,y0=Math.floor(sy),fy=sy-y0;
    for(let xx=Math.max(0,Math.floor(left));xx<Math.min(iw,Math.ceil(right));xx++){
-    const sx=(xx+.5-left)/factor-.5,x0=Math.floor(sx),fx=sx-x0;
+    const sx=(xx+.5-left)/stepX-.5,x0=Math.floor(sx),fx=sx-x0;
     let coverage=0;
     for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
      const ax=x0+dx,ay=y0+dy;
@@ -33,8 +36,12 @@ function draw(px,iw,ih,scale,value,x,y,size,color,options){
     px[i+3]=Math.round(out*255);
    }
   }
-  pen+=g[5]*factor;
+  pen+=g[5]*stepX;
  }
  return size;
 }
-module.exports={draw,width,fittedSize,topInset,capHeight:size=>atlas.capHeight*size/atlas.size,hasGlyph:ch=>!!atlas.glyphs[ch]};
+return {draw,width,fittedSize,topInset,capHeight:size=>atlas.capHeight*size/atlas.size,hasGlyph:ch=>!!atlas.glyphs[ch]};
+
+}
+module.exports=createFont(require('./cluster-font.json'));
+module.exports.createFont=createFont;

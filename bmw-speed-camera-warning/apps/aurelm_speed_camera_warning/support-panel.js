@@ -4,13 +4,24 @@ const URL='https://pay.cloudtips.ru/p/93ccdd74';
 const INTERNATIONAL_URL='https://buymeacoffee.com/skalitov';
 // Code-native artwork: the donut does not depend on emoji/font support on MGU.
 function donut(cv,x,y,r,bg){
- const k=r/20,q=r/54;
- cv.circle(x,y+q,r,'#b87535');cv.circle(x,y-2*q,r-3*q,'#edb56b');
- cv.circle(x,y-4*q,r-9*q,'#d32c36');
- [[-10,-7,4,2,'#ffffff'],[7,-10,2,4,'#ffe267'],[-12,5,4,-2,'#4fb7cb'],[8,8,4,1,'#ffffff'],[0,12,2,-4,'#ad8cf2'],[13,-1,-2,4,'#e77b44'],[-2,-14,4,1,'#4fb7cb']].forEach(s=>{
-  cv.line(x+s[0]*k,y+s[1]*k,x+(s[0]+s[2])*k,y+(s[1]+s[3])*k,2.5*k,s[4]);
- });
- cv.circle(x,y,6*k,'#b87535');cv.circle(x,y,4*k,bg);
+ const k=r/24;
+ const dot=(a,b,size,c)=>cv.circle(x+a*k,y+b*k,size*k,c);
+ const dash=(a,b,dx,dy,w,c)=>{
+  cv.line(x+a*k,y+b*k,x+(a+dx)*k,y+(b+dy)*k,w*k,c);
+  dot(a,b,w/2,c);dot(a+dx,b+dy,w/2,c);
+ };
+ // Golden crust, cherry glaze and an open centre even at 44 px.
+ dot(0,0,24,'#cb631e');dot(0,-1.5,22.5,'#ffb438');dot(0,-3,20.8,'#ffdc83');
+ dot(0,-1.5,20,'#b82022');dot(0,-2.5,19.5,'#f0382c');
+ dot(-1,-4,17.8,'#ff4731');
+ for(const [a,b,size] of [[-16,6,3.8],[-9,13,4.7],[3,15,4],[14,9,3.6]])dot(a,b,size,'#f0382c');
+ dot(0,-1,8.5,'#a72e16');dot(0,.5,7.5,'#ffbc51');dot(0,0,6.1,bg);
+ for(const [a,b,dx,dy,c] of [
+  [-14,-9,3,-3,'#fff9de'],[-6,-17,4,1,'#55f2ff'],[6,-15,2,3,'#ffef44'],
+  [12,-8,3,-1,'#fffaf0'],[15,-1,-2,4,'#5affca'],[9,9,3,2,'#ffe945'],
+  [0,14,3,-2,'#81f1ff'],[-10,9,2,3,'#fff8ea'],[-16,1,3,2,'#ffef44'],
+  [-10,-4,-1,2,'#85faff'],[1,-12,1,1,'#e3b2ff']
+ ])dash(a,b,dx,dy,3,c);
 }
 class SupportPanel{
  constructor(close){this.close=close;this.codes=Object.create(null);}
@@ -24,7 +35,7 @@ class SupportPanel{
  draw(cv,style,target){
   const C=style.colors,txt=style.text;
   cv.fillRect(210,28,1180,462,C.panel);cv.strokeRoundRect(210,28,1180,462,0,2,C.edge);
-  donut(cv,252,66,22,C.panel);txt(cv,'ПОДДЕРЖАТЬ ПРОЕКТ',292,77,30,C.text,{maxWidth:1000});
+  donut(cv,254,66,29,C.panel);txt(cv,'ПОДДЕРЖАТЬ ПРОЕКТ',298,77,30,C.text,{maxWidth:1000});
   const leftSize=this.drawQr(cv,URL,246,112),rightSize=this.drawQr(cv,INTERNATIONAL_URL,1062,112);
   txt(cv,'CLOUDTIPS',246+leftSize/2,443,25,C.text,{align:'center',maxWidth:296});
   txt(cv,'ОПЛАТА ИЗ РФ',246+leftSize/2,472,18,C.muted,{align:'center',maxWidth:296});

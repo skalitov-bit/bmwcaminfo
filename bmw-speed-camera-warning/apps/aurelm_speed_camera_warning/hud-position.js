@@ -37,7 +37,7 @@ class HudPositionEditor{
   if(this.o.moving()){this.finish('ТЕСТ ОСТАНОВЛЕН: АВТОМОБИЛЬ ДВИЖЕТСЯ');return;}
   if(!/(^|,)hud:/.test(String(this.client.targets||''))){this.finish('ОШИБКА: СЕРВИС НЕ ОБЪЯВИЛ HUD');return;}
   this.shown=true;this.deadline=this.now()+45000;
-  this.output.show({camera:{id:'hud-position-test',camera_model:'ТЕСТ HUD',mapcamTypeCode:1,limit:60},type:'speeding',distanceM:300,speedKmh:90});
+  this.output.show({camera:{id:'hud-position-test',camera_model:'ТЕСТ HUD',mapcamTypeCode:1,limit:60},type:'speeding',distanceM:300,stripeStartM:1000,speedKmh:90});
   if(this.busy){this.message='ТЕСТ HUD ОТПРАВЛЕН · 45 СЕК · БЕЗ ЗВУКА';this.o.change();}
  }
  move(dx,dy){this.draft=normalize(Object.assign({},this.draft,{x:this.draft.x+dx,y:this.draft.y+dy}));this.changed();}
@@ -69,7 +69,7 @@ class HudPositionEditor{
  save(){try{this.draft=this.store.save(this.draft);this.o.apply(this.draft);this.message='НАСТРОЙКИ HUD СОХРАНЕНЫ';}catch(e){this.message='ОШИБКА СОХРАНЕНИЯ · ПОВТОРИТЕ';}this.o.change();}
  reset(){this.draft=normalize();if(this.busy)this.output.setHudPosition(this.draft);this.message='ПО УМОЛЧАНИЮ · НАЖМИТЕ СОХРАНИТЬ';this.o.change();}
  tick(){if(!this.busy)return;if(this.o.moving())this.finish('ТЕСТ ОСТАНОВЛЕН: АВТОМОБИЛЬ ДВИЖЕТСЯ');else if(this.now()>=this.deadline)this.finish(this.shown?'ТЕСТ HUD ЗАВЕРШЁН':'ОШИБКА: HUD НЕ ОТВЕТИЛ ЗА 3,5 СЕК');}
- buttons(){return [
+ buttons(){const list=[
   {key:'hud-left',label:'ВЛЕВО',arrow:[-1,0],x:290,y:116,w:190,h:50,run:()=>this.move(-5,0)},
   {key:'hud-right',label:'ВПРАВО',arrow:[1,0],x:500,y:116,w:190,h:50,run:()=>this.move(5,0)},
   {key:'hud-up',label:'ВВЕРХ',arrow:[0,-1],x:290,y:180,w:190,h:50,run:()=>this.move(0,-5)},
@@ -83,32 +83,47 @@ class HudPositionEditor{
   {key:'hud-save',label:'СОХРАНИТЬ',x:266,y:442,w:422,h:60,run:()=>this.save()},
   {key:'hud-reset',label:'СБРОСИТЬ',x:710,y:442,w:422,h:60,run:()=>this.reset()},
   {key:'hud-back',label:'НАЗАД',x:1154,y:442,w:426,h:60,run:()=>this.o.back()}
- ];}
+ ];
+  if(this.expanded)list.forEach(b=>{
+   const layout={116:[18,64],180:[92,64],244:[166,64],302:[240,54],346:[304,59],398:[373,59]}[b.y];
+   if(layout){b.y=layout[0];b.h=layout[1];}
+  });
+  return list;
+ }
  tap(x,y){const b=this.buttons().find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);if(b)b.run();}
  draw(cv,style,target){
   const C=style.colors,t=(s,x,y,size,c,o)=>style.text(cv,s,x,y,size,c||C.text,o);
   style.heading(cv,'ПОЛОЖЕНИЕ HUD','ТОЛЬКО ПРОЕКЦИОННЫЙ ДИСПЛЕЙ');
-  cv.fillRect(266,74,1314,350,C.panel);
-  t('ГОРИЗОНТАЛЬ: '+(this.draft.x-DEFAULT.x)+' / ВЕРТИКАЛЬ: '+(this.draft.y-DEFAULT.y)+' / МАСШТАБ: '+this.draft.scale+'%',742,104,20,C.text,{maxWidth:810});
-  const x=742,y=126,k=.72;
-  cv.fillRect(x,y,AREA.w*k,AREA.h*k*.77,'#000000');
+  this.expanded=!!style.expanded;cv.fillRect(266,this.expanded?14:74,1314,this.expanded?410:350,C.panel);
+  t('ГОРИЗОНТАЛЬ: '+(this.draft.x-DEFAULT.x)+' / ВЕРТИКАЛЬ: '+(this.draft.y-DEFAULT.y)+' / МАСШТАБ: '+this.draft.scale+'%',742,this.expanded?50:104,20,C.text,{maxWidth:810});
+  const x=742,y=this.expanded?66:126,k=.72;
+  cv.fillRect(x,y,AREA.w*k,AREA.h*k*(this.expanded?.94:.77),'#000000');
   // Miniature uses uniform scaling; label is outside the outline.
-  const areaScale=.52,scale=areaScale*this.draft.scale/100,px=842,py=128;
+  const areaScale=this.expanded?.65:.52,scale=areaScale*this.draft.scale/100,px=this.expanded?790:842,py=this.expanded?70:128;
   cv.strokeRoundRect(px,py,AREA.w*areaScale,AREA.h*areaScale,0,1,C.muted);
   const bx=px+this.draft.x*areaScale,by=py+this.draft.y*areaScale;
+  const {FULL,FONT,GEOMETRY:g}=require('./hud-compact');
+  const icon=require('./point-kind').iconFor({});
+  const sign=(cx,cy)=>{
+   cv.circle(cx,cy,32*scale,C.red);cv.circle(cx,cy,26*scale,'#ffffff');
+   t('60',cx,cy+require('./cluster-text').capHeight(FONT.limit)*scale/2,FONT.limit*scale,'#141d26',{align:'center'});
+  };
   if(this.draft.banner==='short'){
-   const g=require('./hud-compact').GEOMETRY;
-   if(this.draft.stripe)cv.fillRect(bx+(g.cameraCenter-g.stripeWidth/2)*scale,by,g.stripeWidth*scale,5*scale,C.red);
-   t('СКОРОСТЬ',bx+g.cameraCenter*scale,by+46*scale,19*scale,C.text,{align:'center'});
-   require('./point-kind').iconFor({}).drawCanvas(cv,bx+g.cameraX*scale,by+g.cameraY*scale,g.cameraWidth*scale,g.cameraHeight*scale,[245,249,252]);
+   if(this.draft.stripe)require('./hud-stripe').preview(cv,bx,by,g.stripeWidth,scale,[211,44,54]);
+   t('СКОРОСТЬ',bx+g.cameraCenter*scale,by+28*scale,FONT.shortTitle*scale,C.text,{align:'center'});
+   icon.drawCanvas(cv,bx+g.cameraX*scale,by+g.cameraY*scale,g.cameraWidth*scale,g.cameraHeight*scale,[245,249,252]);
    // Preview is on opaque black; the actual HUD uses a transparent cutout.
    cv.circle(bx+g.signX*scale,by+g.signY*scale,(g.signRadius+g.signGap)*scale,'#000000');
-   style.speedSign(cv,60,bx+g.signX*scale,by+g.signY*scale,g.signRadius*scale);
-   t('300 м',bx+g.cameraCenter*scale,by+162*scale,35*scale,C.yellow,{align:'center'});
+   sign(bx+g.signX*scale,by+g.signY*scale);
+   t('300 м',bx+g.cameraCenter*scale,by+137*scale,FONT.shortDistance*scale,C.yellow,{align:'center'});
   }else{
-   if(this.draft.stripe)cv.fillRect(bx,by,CARD.w*scale,5*scale,C.yellow);
-   t('СКОРОСТЬ · ТЕСТ HUD',bx+10*scale,by+42*scale,25*scale);t('300 м',bx+10*scale,by+90*scale,35*scale);
-   style.speedSign(cv,60,bx+284*scale,by+59*scale,32*scale);
+   const cx=bx+FULL.center*scale;
+   if(this.draft.stripe)require('./hud-stripe').preview(cv,cx-FULL.stripeWidth*scale/2,by,FULL.stripeWidth,scale,[211,44,54]);
+   t('СКОРОСТЬ',cx,by+26*scale,FONT.title*scale,C.text,{align:'center'});
+   t('ТЕСТ HUD',cx,by+47*scale,FONT.model*scale,C.muted,{align:'center'});
+   t('300 м',cx,by+80*scale,FONT.distance*scale,C.yellow,{align:'center'});
+   icon.drawCanvas(cv,bx+FULL.cameraX*scale,by+FULL.cameraY*scale,60*scale,49.5*scale,[245,249,252]);
+   sign(bx+FULL.signX*scale,by+FULL.signY*scale);
   }
   t('ПРЕДПРОСМОТР ОБЛАСТИ HUD',1050,405,18,C.muted,{align:'center',maxWidth:620});
   t(this.message,742,430,16,C.yellow,{maxWidth:820});
@@ -116,9 +131,9 @@ class HudPositionEditor{
    cv.fillRect(b.x,b.y,b.w,b.h,C.bg);cv.strokeRoundRect(b.x,b.y,b.w,b.h,0,1,C.muted);
    if(b.selected){cv.fillRect(b.x,b.y,b.w,3,C.red);cv.fillRect(b.x,b.y+b.h-3,b.w,3,C.red);}
    if(b.checkbox){
-    const x=b.x+12,y=b.y+7;cv.strokeRoundRect(x,y,20,20,0,2,b.checked?C.red:C.muted);
+    const x=b.x+12,y=b.y+b.h/2-10;cv.strokeRoundRect(x,y,20,20,0,2,b.checked?C.red:C.muted);
     if(b.checked){cv.line(x+3,y+10,x+8,y+16,2,C.red);cv.line(x+8,y+16,x+18,y+3,2,C.red);}
-    t(b.label,b.x+48,b.y+24,20,C.text,{maxWidth:b.w-60});
+    t(b.label,b.x+48,b.y+b.h/2+7,20,C.text,{maxWidth:b.w-60});
    }else if(b.arrow){
     // Geometry keeps arrows sharp and independent of the installed font glyphs.
     const cx=b.x+b.w/2,cy=b.y+b.h/2,dx=b.arrow[0],dy=b.arrow[1];

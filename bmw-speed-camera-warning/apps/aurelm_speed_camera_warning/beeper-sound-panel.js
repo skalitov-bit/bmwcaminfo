@@ -15,8 +15,8 @@ class BeeperSoundPanel {
  draw(cv,style,target){
   const p=this.p,C=style.colors,txt=style.text,enabled=this.ready&&!p.busy;
   const button=(label,x,y,w,h,run,key,on,selected)=>{cv.fillRect(x,y,w,h,C.panel);if(selected)style.drawSelection(cv,x,y,w,h);txt(cv,label,x+w/2,y+h/2+9,25,on?C.text:C.muted,{align:'center',maxWidth:w-16});if(on){p.buttons.push({x,y,w,h,run});target(cv,x,y,w,h,run,key);}};
-  txt(cv,'СОХРАНЁН: '+(this.saved?'БИПЕР '+this.saved:'…'),286,101,24,C.text);
-  for(let i=0;i<8;i++){const id=String(i+1),x=266+(i>=4?664:0),y=125+i%4*61;button('БИПЕР '+id,x,y,650,54,()=>{this.id=id;this.message='НАЖМИТЕ «ПРОСЛУШАТЬ» ИЛИ «СОХРАНИТЬ».';p.change();},'beeper-choice-'+id,enabled,this.id===id);}
+  txt(cv,'СОХРАНЁН: '+(this.saved?'БИПЕР '+this.saved:'…'),286,style.expanded?43:101,24,C.text);
+  for(let i=0;i<8;i++){const id=String(i+1),x=266+(i>=4?664:0),y=style.expanded?65+i%4*76:125+i%4*61;button('БИПЕР '+id,x,y,650,style.expanded?69:54,()=>{this.id=id;this.message='НАЖМИТЕ «ПРОСЛУШАТЬ» ИЛИ «СОХРАНИТЬ».';p.change();},'beeper-choice-'+id,enabled,this.id===id);}
   txt(cv,this.message,286,398,18,C.text,{maxWidth:1270});
   button('ПРОСЛУШАТЬ',266,425,426,58,()=>this.action('beeper-sounds-listen'),'beeper-sound-listen',enabled);
   button('СОХРАНИТЬ',710,425,426,58,()=>this.action('beeper-sounds-save'),'beeper-sound-save',enabled);

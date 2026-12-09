@@ -27,6 +27,9 @@ async function trial(failure){
    checkAuth(opts);const p=new EventEmitter();p.stdin=new EventEmitter();p.stderr=new EventEmitter();p.kill=sig=>setImmediate(()=>p.emit('close',null,sig));
    p.stdin.write=(b,cb)=>setImmediate(cb);p.stdin.end=()=>setImmediate(()=>p.emit('close',0,null));children.push({bin,args,p});
    if(bin.endsWith('/pulseaudio')){
+    const daemon=fs.readFileSync(local(virtualDir+'/daemon.conf'),'utf8');
+    assert(daemon.includes('resample-method = speex-float-3\n'));
+    assert(daemon.includes('default-sample-rate = 24000\nalternate-sample-rate = 24000\n'));
     const cfg=fs.readFileSync(local(virtualDir+'/private.pa'),'utf8');
     assert(cfg.includes('auth-cookie='+virtualDir+'/cookie'));assert(cfg.includes('auth-anonymous=0 auth-cookie-enabled=1'));
     assert(!cfg.includes('/root'));assert(args.includes('--system=no'));assert(args.includes('--daemonize=no'));

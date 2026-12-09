@@ -243,13 +243,13 @@ class AudioDiagnostics {
   if(this.screen==='share'){
    const s=this.share,active=s&&Date.now()<s.expiresAt,qr=active&&this.shareQr;
    if(qr){
-    const count=qr.getModuleCount(),cell=Math.max(1,Math.floor(300/(count+8))),size=(count+8)*cell,x=286,y=78;
+    const count=qr.getModuleCount(),cell=Math.max(1,Math.floor((style.expanded?336:300)/(count+8))),size=(count+8)*cell,x=286,y=style.expanded?28:78;
     cv.fillRect(x,y,size,size,'#ffffff');
     for(let row=0;row<count;row++)for(let col=0;col<count;col++)if(qr.isDark(row,col))cv.fillRect(x+(col+4)*cell,y+(row+4)*cell,cell,cell,'#000000');
    }
-   txt(cv,active?'ОТСКАНИРУЙТЕ QR-КОД ТЕЛЕФОНОМ':'ПЕРЕДАЧА ДИАГНОСТИКИ',625,103,26,C.text,{maxWidth:920});
-   txt(cv,'ПОДКЛЮЧИТЕ ТЕЛЕФОН К WI-FI-ТОЧКЕ АВТОМОБИЛЯ',625,146,21,C.text,{maxWidth:920});
-   txt(cv,'ИНТЕРНЕТ НЕ НУЖЕН. ОТКРОЙТЕ ССЫЛКУ И СКАЧАЙТЕ JSON.',625,182,19,C.muted,{maxWidth:920});
+   txt(cv,active?'ОТСКАНИРУЙТЕ QR-КОД ТЕЛЕФОНОМ':'ПЕРЕДАЧА ДИАГНОСТИКИ',625,style.expanded?52:103,26,C.text,{maxWidth:920});
+   txt(cv,'ПОДКЛЮЧИТЕ ТЕЛЕФОН К WI-FI-ТОЧКЕ АВТОМОБИЛЯ',625,style.expanded?111:146,21,C.text,{maxWidth:920});
+   txt(cv,'ИНТЕРНЕТ НЕ НУЖЕН. ОТКРОЙТЕ ССЫЛКУ И СКАЧАЙТЕ JSON.',625,style.expanded?165:182,19,C.muted,{maxWidth:920});
    if(active){
     const url=s.urls[this.shareIndex],parts=url.split('/r/');
     cv.text(parts[0],625,229,27,C.text,{literal:true});
@@ -269,15 +269,15 @@ class AudioDiagnostics {
   }
   if(this.screen==='report'){
    if(this.reportHome==='engineering'){
-    button('ПОВТОРИТЬ ТЕСТ',266,74,310,48,()=>this.testDisplays(),'report-display-test',!this.busy);
-    button('СОСТОЯНИЕ',590,74,310,48,()=>this.showReport('display'),'report-display',!this.busy);
-   }else button('ОБНОВИТЬ ОТЧЁТ',266,74,634,48,()=>this.showReport('audio'),'report-audio',!this.busy);
-   txt(cv,(this.reportKind==='display'?'ПРИБОРКА':'АУДИО')+' · '+(this.reportPage+1)+' / '+this.reportPages.length,930,106,24,C.text,{maxWidth:620});
+    button('ПОВТОРИТЬ ТЕСТ',266,style.expanded?14:74,310,style.expanded?64:48,()=>this.testDisplays(),'report-display-test',!this.busy);
+    button('СОСТОЯНИЕ',590,style.expanded?14:74,310,style.expanded?64:48,()=>this.showReport('display'),'report-display',!this.busy);
+   }else button('ОБНОВИТЬ ОТЧЁТ',266,style.expanded?14:74,634,style.expanded?64:48,()=>this.showReport('audio'),'report-audio',!this.busy);
+   txt(cv,(this.reportKind==='display'?'ПРИБОРКА':'АУДИО')+' · '+(this.reportPage+1)+' / '+this.reportPages.length,930,style.expanded?54:106,24,C.text,{maxWidth:620});
    // Diagnostic names must retain case, underscores and punctuation. The HUD
    // uppercase atlas lacks these; use the already bundled full label font.
    (this.reportPages[this.reportPage]||[]).forEach((line,i)=>{
     const opts={literal:true},width=cv.textWidth(line,22,opts);
-    cv.text(line,286,154+i*26,Math.min(22,22*1270/Math.max(1,width)),C.text,opts);
+    cv.text(line,286,style.expanded?106+i*30:154+i*26,Math.min(22,22*1270/Math.max(1,width)),C.text,opts);
    });
    txt(cv,this.reportTime?('СНИМОК: '+this.reportTime):'USB НЕ ТРЕБУЕТСЯ',286,399,18,C.muted,{maxWidth:1270});
    button('ПРЕДЫДУЩАЯ',266,415,426,66,()=>this.turnReport(-1),'report-prev',!this.busy&&this.reportPage>0);
@@ -308,30 +308,30 @@ class AudioDiagnostics {
    button('ДА, СОХРАНИТЬ',936,330,644,100,()=>this.saveMode(),'audio-confirm',true);
    return;
   }
-  const toggle=()=>this.toggleOverlay();
-  cv.fillRect(266,76,1314,64,C.panel);cv.strokeRoundRect(288,94,26,26,0,2,this.overlay?C.red:C.text);
-  if(this.overlay){cv.line(293,106,299,113,3,C.red);cv.line(299,113,310,100,3,C.red);}
-  txt(cv,'OVERLAY',334,118,27,C.text);
-  if(!this.busy){this.buttons.push({x:266,y:76,w:318,h:64,run:toggle});target(cv,266,76,318,64,toggle,'audio-overlay');}
+  const toggle=()=>this.toggleOverlay(),top=style.expanded?16:76,dy=style.expanded?-60:0;
+  cv.fillRect(266,top,1314,64,C.panel);cv.strokeRoundRect(288,94+dy,26,26,0,2,this.overlay?C.red:C.text);
+  if(this.overlay){cv.line(293,106+dy,299,113+dy,3,C.red);cv.line(299,113+dy,310,100+dy,3,C.red);}
+  txt(cv,'OVERLAY',334,118+dy,27,C.text);
+  if(!this.busy){this.buttons.push({x:266,y:top,w:318,h:64,run:toggle});target(cv,266,top,318,64,toggle,'audio-overlay');}
   const forced=this.forceAudio(),forceRun=()=>this.toggleForceAudio();
-  cv.strokeRoundRect(614,94,26,26,0,2,forced?C.red:C.text);
-  if(forced){cv.line(619,106,625,113,3,C.red);cv.line(625,113,636,100,3,C.red);}
-  txt(cv,'УВЕДОМЛЕНИЯ И БИПЕР ВСЕГДА',660,118,26,C.text,{maxWidth:896});
-  if(!this.busy&&this.o.setForceAudio){this.buttons.push({x:600,y:76,w:980,h:64,run:forceRun});target(cv,600,76,980,64,forceRun,'audio-force-notifications');}
+  cv.strokeRoundRect(614,94+dy,26,26,0,2,forced?C.red:C.text);
+  if(forced){cv.line(619,106+dy,625,113+dy,3,C.red);cv.line(625,113+dy,636,100+dy,3,C.red);}
+  txt(cv,'УВЕДОМЛЕНИЯ И БИПЕР ВСЕГДА',660,118+dy,26,C.text,{maxWidth:896});
+  if(!this.busy&&this.o.setForceAudio){this.buttons.push({x:600,y:top,w:980,h:64,run:forceRun});target(cv,600,top,980,64,forceRun,'audio-force-notifications');}
   MODES.concat([['pulse','PULSEAUDIO · ЭКСП.']]).forEach((mode,i)=>{
-   const x=266+i*332,y=146,w=318,h=72,active=this.backend===mode[0];
+   const x=266+i*332,y=style.expanded?86:146,w=318,h=style.expanded?102:72,active=this.backend===mode[0];
    const run=()=>{if(!this.busy)this.testMode(mode[0]);};
    this.buttons.push({x,y,w,h,run});cv.fillRect(x,y,w,h,C.panel);
    if(active)style.drawSelection(cv,x,y,w,h);
    else cv.strokeRoundRect(x,y,w,h,0,1,C.edge);
-   txt(cv,mode[1],x+w/2,y+45,25,this.busy&&!active?C.muted:C.text,{align:'center',maxWidth:w-32});
+   txt(cv,mode[1],x+w/2,y+h/2+9,25,this.busy&&!active?C.muted:C.text,{align:'center',maxWidth:w-32});
    if(!this.busy)target(cv,x,y,w,h,run,'audio-'+mode[0]);
   });
-  txt(cv,'ТЕСТОВЫЕ ПРОФИЛИ ALSA CONVERTER + OVERLAY',286,242,18,C.muted,{maxWidth:1270});
+  txt(cv,'ТЕСТОВЫЕ ПРОФИЛИ ALSA CONVERTER + OVERLAY',286,style.expanded?212:242,18,C.muted,{maxWidth:1270});
   PROFILES.forEach((mode,i)=>{
-   const x=266+i*444,y=254,w=426,h=66,active=this.backend===mode[0],run=()=>this.testMode(mode[0]);
+   const x=266+i*444,y=style.expanded?224:254,w=426,h=style.expanded?96:66,active=this.backend===mode[0],run=()=>this.testMode(mode[0]);
    cv.fillRect(x,y,w,h,C.panel);if(active)style.drawSelection(cv,x,y,w,h);else cv.strokeRoundRect(x,y,w,h,0,1,C.edge);
-   txt(cv,mode[1],x+w/2,y+41,25,this.busy&&!active?C.muted:C.text,{align:'center',maxWidth:w-24});
+   txt(cv,mode[1],x+w/2,y+h/2+8,25,this.busy&&!active?C.muted:C.text,{align:'center',maxWidth:w-24});
    if(!this.busy){this.buttons.push({x,y,w,h,run});target(cv,x,y,w,h,run,'audio-'+mode[0]);}
   });
   const lines=String(this.message).match(/.{1,103}(?:\s|$)|.{1,103}/g)||[];

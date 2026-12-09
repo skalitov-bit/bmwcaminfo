@@ -34,13 +34,16 @@ function pack(items,size){
  return {size,atlasW,atlasH,glyphs,cacheKey,alpha:zlib.deflateSync(alpha,{level:9}).toString('base64')};
 }
 const sheets={};
-for(const size of sizes){
+function glyphSheet(font,source,size){
  const k=size/font.size;
- sheets[size]=pack(Object.keys(font.glyphs).map(key=>{
+ return pack(Object.keys(font.glyphs).map(key=>{
   const [offset,w,h,x,y,advance]=font.glyphs[key];
   return {key,w:Math.ceil(w*k),h:Math.ceil(h*k),metrics:[x*k,y*k,advance*k],params:[source,offset,w,h,1/k,1/k]};
  }),size);
 }
+for(const size of sizes)sheets[size]=glyphSheet(font,source,size);
+const nav=load('nav-font'),navSource=decode(nav),navSizes=[20,24,32,44];
+for(const size of navSizes)sheets['nav'+size]=glyphSheet(nav,navSource,size);
 const icons=[];
 for(const kind of ['camera','police','school','bump']){
  const spec=load(kind+'-icon'),src=decode(spec);
@@ -53,6 +56,6 @@ for(const kind of ['camera','police','school','bump']){
 sheets.icons=pack(icons,1);
 const rows=Object.values(sheets).reduce((n,s)=>n+s.atlasH,0);
 if(rows>2048)throw Error('Exceeded central display atlas budget: '+rows);
-const json=JSON.stringify({sizes,widths,sheets});
+const json=JSON.stringify({sizes,widths,navSizes,sheets});
 fs.writeFileSync(path.join(root,'screen-atlas.json'),json+'\n');
 console.log(rows+' KiB decoded, '+json.length+' bytes packaged');

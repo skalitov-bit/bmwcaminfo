@@ -36,6 +36,9 @@ def verify(root):
         assert b[:6]==b'\x7fELF\x02\x01' and struct.unpack_from('<H',b,18)[0]==62
         if f['path'].startswith('bin/'):verify_mgu_elf(b)
         deps=needed(b);assert set(deps)<=libs|system,(f['path'],set(deps)-libs-system)
+        if f['path']=='lib/libpulsecore-5.0.so':
+            assert 'libspeexdsp.so.1' in deps and 'libspeexdsp.so.1' in libs
+            assert b'speex-float-3\0' in b and b'speex_resampler_process_interleaved_float\0' in b
         versions=[tuple(map(int,v.decode().split('.'))) for v in re.findall(rb'GLIBC_([0-9]+\.[0-9]+(?:\.[0-9]+)?)\x00',b)]
         maximum=max(versions,default=(0,));assert maximum<=(2,19),(f['path'],maximum)
         results.append({'path':f['path'],'bytes':len(b),'maxGlibc':'.'.join(map(str,maximum))})

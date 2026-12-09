@@ -11,15 +11,21 @@ function roundedPoints(){
  curve([13.8,H],[45,33],[50,0],[105,0]);
  // Straight top joins both curves tangentially; no lower red border.
  curve([W-105,0],[W-50,0],[W-45,33],[W-13.8,H]);
+ // Shift each shoulder inwards 2 display pixels at the top and outwards
+ // 2 at the bottom, after accounting for the backing's internal scale.
+ for(const point of out)point[0]+=(point[0]<W/2?1:-1)*(2-4*point[1]/H)/SCALE;
  return out;
 }
-function layout(targets){
- const match=/(?:^|[^a-z])map:(\d+)x(\d+)/i.exec(String(targets||''));
+function layout(targets,target){
+ const panel=target==='panel';
+ const match=(panel?/(?:^|[^a-z])panel:(\d+)x(\d+)/i:/(?:^|[^a-z])map:(\d+)x(\d+)/i).exec(String(targets||''));
  const valid=match&&Number(match[1])>=W&&Number(match[2])>=H;
- const width=valid?Number(match[1]):1088,height=valid?Number(match[2]):480;
+ const width=valid?Number(match[1]):panel?1920:1088,height=valid?Number(match[2]):panel?720:480;
+ // Cluster Layouts' factory map window is (416,120,1088,480) in PANEL.
+ const bottom=panel?Math.max(H,Math.round(height*600/720)):height;
  // Align the complete banner 3 display pixels left of the canvas centre.
- const x=Math.round((width-W)/2)-3,y=height-H;
- return {x,y,w:W,h:H,iw:IW,ih:IH,contentX:x+INSET_X,contentY:y+INSET_Y,width,height,reported:!!valid};
+ const x=Math.round((width-W)/2)-3,y=bottom-H;
+ return {target:panel?'panel':'map',x,y,w:W,h:H,iw:IW,ih:IH,contentX:x+INSET_X,contentY:y+INSET_Y,width,height,reported:!!valid};
 }
 function gradient(t){
  const stops=[[0,[37,40,44]],[.22,[17,19,21]],[.8,[3,4,5]],[1,[3,4,5]]];

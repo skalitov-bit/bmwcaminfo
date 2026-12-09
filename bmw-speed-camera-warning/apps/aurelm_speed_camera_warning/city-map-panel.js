@@ -48,7 +48,7 @@ class CityMapPanel{
   style.heading(cv,GROUPS[this.scope]?'КАРТЫ · '+GROUPS[this.scope].name.toUpperCase():'КАРТЫ · СТРАНЫ','');const button=(label,x,y,w,h,run,key,enabled,on)=>{cv.fillRect(x,y,w,h,C.panel);if(on)style.drawSelection(cv,x,y,w,h);txt(cv,label,x+w/2,y+h/2+8,22,enabled?C.text:C.muted,{align:'center',maxWidth:w-20});if(enabled){this.buttons.push({x,y,w,h,run});target(cv,x,y,w,h,run,key);}};
   button('ОБНОВИТЬ СПИСОК',1220,12,360,44,()=>{this.confirm=false;s.refresh();},'maps-catalog',!s.busy);
   const rows=this.visibleRows();if(!rows.some(e=>e.id===this.selected))this.selected=rows[0]?rows[0].id:null;this.offset=Math.max(0,Math.min(this.offset,Math.max(0,rows.length-3)));cv.scroll=rows.length>3;
-  txt(cv,rows.length?(GROUPS[this.scope]?'РЕГИОНЫ ':'СТРАНЫ ')+(this.offset+1)+'–'+Math.min(this.offset+3,rows.length)+' ИЗ '+rows.length+(GROUPS[this.scope]?' · ПО УДАЛЁННОСТИ ОТ МОСКВЫ':''):'КАРТ НЕТ',290,72,17,C.muted,{maxWidth:1000});
+  txt(cv,rows.length?(GROUPS[this.scope]?'РЕГИОНЫ ':'СТРАНЫ ')+(this.offset+1)+'–'+Math.min(this.offset+3,rows.length)+' ИЗ '+rows.length+(this.scope==='russia'?' · ПО УДАЛЁННОСТИ ОТ МОСКВЫ':''):'КАРТ НЕТ',290,style.expanded?43:72,style.expanded?22:17,C.muted,{maxWidth:1000});
   rows.slice(this.offset,this.offset+3).forEach((e,i)=>{const y=82+i*68,on=e.id===this.selected;button(e.group?e.name.toUpperCase()+' > · РЕГИОНОВ: '+e.count:e.name.toUpperCase()+' · '+mb(e.bytes)+' · '+s.state(e.id),266,y,1214,60,()=>{if(e.group){this.enterGroup(e.scope);return;}this.selected=e.id;this.confirm=false;if(this.focusItem)this.focusItem(e.id);this.change();},'map-city-'+e.id,!s.busy,on);});
   if(rows.length>3){button('',1496,82,84,60,()=>this.scrollRows(-1),'maps-scroll-up',!s.busy&&this.offset>0);button('',1496,218,84,60,()=>this.scrollRows(1),'maps-scroll-down',!s.busy&&this.offset+3<rows.length);for(const a of [{y:112,dir:-1,on:!s.busy&&this.offset>0},{y:248,dir:1,on:!s.busy&&this.offset+3<rows.length}]){const color=a.on?C.text:C.muted;cv.line(1520,a.y-a.dir*8,1538,a.y+a.dir*8,3,color);cv.line(1538,a.y+a.dir*8,1556,a.y-a.dir*8,3,color);}cv.fillRect(1528,150,20,60,'#24262a');const h=Math.max(7,60*3/rows.length),y=150+(60-h)*this.offset/(rows.length-3);cv.fillRect(1528,y,20,h,C.red);}
   if(!rows.length)txt(cv,'СПИСОК ГОРОДОВ ПОЯВИТСЯ ПОСЛЕ ПОДКЛЮЧЕНИЯ К ИНТЕРНЕТУ',290,135,22,C.muted,{maxWidth:1250});
@@ -65,12 +65,12 @@ class CityMapPanel{
   txt(cv,'OpenStreetMap contributors · ODbL 1.0 · '+(s.limitLabel?s.limitLabel():'Лимит карт 128 МБ'),1578,507,15,C.muted,{align:'right',maxWidth:642});
  }
  drawStorage(cv,style,target){const s=this.store,C=style.colors,txt=style.text,d=s.storage.diagnostic(),tr=require('./i18n').t,why=require('./hdd-status').reason;
-  style.heading(cv,'ДИАГНОСТИКА HDD','');cv.fillRect(266,74,1314,350,C.panel);
+  style.heading(cv,'ДИАГНОСТИКА HDD','');cv.fillRect(266,style.expanded?14:74,1314,style.expanded?410:350,C.panel);
   const lines=[s.storageLabel(),d.root,d.active?'HDD ГОТОВ К ЗАПИСИ':why(d.reason||'MAP_HDD_UNAVAILABLE')];
   d.attempts.forEach(r=>{lines.push(r.path+(r.realPath&&r.realPath!==r.path?' -> '+r.realPath:''));lines.push('  '+tr(why(r.reason||(r.access?'ГОТОВО':'ДИСК ОБНАРУЖЕН')))+(r.helper||r.access==='helper'?' / '+tr('СИСТЕМНЫЙ ПОМОЩНИК'):''));if(r.directError&&!r.aliasOf)lines.push('  '+tr(r.helper==='ready'||r.access==='helper'?'ДОСТУП ПРЕДОСТАВЛЕН ПОМОЩНИКОМ':'НЕТ ПРЯМОЙ ЗАПИСИ: '+r.directError));});
   if(d.operationError)lines.push(why(d.operationError));
   if(d.freeBytes!==null)lines.push(tr('СВОБОДНО НА HDD')+': '+mb(d.freeBytes));
-  lines.slice(0,11).forEach((line,i)=>txt(cv,line,290,102+i*28,19,C.text,{maxWidth:1250}));
+  lines.slice(0,11).forEach((line,i)=>txt(cv,line,290,style.expanded?45+i*35:102+i*28,style.expanded?21:19,C.text,{maxWidth:1250}));
   const buttons=[{label:'ПРОВЕРИТЬ HDD',x:266,key:'maps-hdd-check',run:()=>{if(!s.busy)s.prepareStorage();}},{label:'НАЗАД',x:936,key:'maps-hdd-back',run:()=>this.goBack()}];
   buttons.forEach(b=>{b.y=442;b.w=644;b.h=60;cv.fillRect(b.x,b.y,b.w,b.h,C.panel);txt(cv,b.label,b.x+b.w/2,b.y+39,22,C.text,{align:'center'});if(!s.busy||b.key==='maps-hdd-back'){this.buttons.push(b);target(cv,b.x,b.y,b.w,b.h,b.run,b.key);}});
  }

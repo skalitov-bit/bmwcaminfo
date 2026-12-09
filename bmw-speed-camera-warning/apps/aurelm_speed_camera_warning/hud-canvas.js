@@ -22,14 +22,14 @@ function commands(cv,f,family,rects,color){
  for(const r of rects)for(const v of r)cv.f[i++]=v;
  cv.n=i;
 }
-function text(cv,value,x,top,size,color,options){
- const o=options||{},s=require('./i18n').t(value).toUpperCase(),k=cv.textScale||1;size=metrics.fittedSize(s,size,o.maxWidth);
- const f=sheet(pick(data.sizes,size*k)),scale=size/f.size;let pen=x;
- if(o.align==='center')pen-=metrics.width(s,size)/2;else if(o.align==='right')pen-=metrics.width(s,size);
+function text(cv,value,x,top,size,color,options,face=metrics){
+ const o=options||{},s=require('./i18n').t(value).toUpperCase(),k=cv.textScale||1;size=face.fittedSize(s,size,o.maxWidth);
+ const nav=face!==metrics, f=sheet(nav?'nav'+pick(data.navSizes,size*k):pick(data.sizes,size*k)),scale=size/f.size;let pen=x;
+ if(o.align==='center')pen-=face.width(s,size)/2;else if(o.align==='right')pen-=face.width(s,size);
  pen=snap(pen,k,cv.pixelX||0);
- const baseline=snap(top+metrics.capHeight(size),k,cv.pixelY||0),rects=[];
+ const baseline=snap(top+face.capHeight(size),k,cv.pixelY||0),rects=[];
  for(const ch of s){const g=f.glyphs[ch]||f.glyphs['?'];if(g[2]&&g[3])rects.push([pen+g[4]*scale,baseline+g[5]*scale,g[2]*scale,g[3]*scale,g[0],g[1],g[0]+g[2],g[1]+g[3]]);pen+=g[6]*scale;}
- commands(cv,f,'speedcam-screen',rects,color);return size;
+ commands(cv,f,nav?'speedcam-nav':'speedcam-screen',rects,color);return size;
 }
 function mask(cv,key,alpha,sw,sh,x,y,w,h,color){
  const k=cv.textScale||1,f=sheet('icons'),width=pick(data.widths,Math.max(w,h*sw/sh)*k);

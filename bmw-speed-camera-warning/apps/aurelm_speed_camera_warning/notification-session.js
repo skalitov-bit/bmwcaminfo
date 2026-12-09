@@ -116,8 +116,8 @@ function selectRadar(current,cameras,fix,heading,roadEngine,trajectory,road){
  let best=null;
  for(const c of cameras){
   if(c.warningEnabled===false)continue;
-  if(c.source==='local-user'&&road&&!road.hit(c,70))continue;
-  const hit=c.source==='local-user'?roadEngine.preview(c,fix,4200):pointHit(c,fix,heading,Number.isFinite(c.mapcamAngleDeg)?c.mapcamAngleDeg:60,4200,4200,trajectory,road);
+  if(c.source==='local-user'&&!c.manual&&road&&!road.hit(c,70))continue;
+  const hit=c.source==='local-user'&&!c.manual?roadEngine.preview(c,fix,4200):pointHit(c,fix,heading,Number.isFinite(c.mapcamAngleDeg)?c.mapcamAngleDeg:60,4200,4200,trajectory,road);
   if(hit){const candidate={camera:c,distanceM:hit.distanceM,active:false,roadConfirmed:!!hit.roadConfirmed,trajectory:alignment(c,trajectory,hit)};if(!best||compareWarnings(candidate,best)<0)best=candidate;}
  }
  return best;

@@ -19,8 +19,8 @@ const o=new api.CameraClusterOutput({mode:'both',hudPosition:{x:190,y:160,banner
 function verifyRing(short){
  const card=o.cr.items[o.layers.hud].o,ring=o.cr.items[o.rings.hud].o;
  const k=o.hudPosition.scale/100;
- assert(Math.abs(ring.x+ring.w/2-card.x-(short?compact.GEOMETRY.signX:284)*k)<1e-8,'Ring centre must match speed sign horizontally');
- assert(Math.abs(ring.y+ring.h/2-card.y-(short?compact.GEOMETRY.signY:59)*k)<1e-8,'Ring centre must match speed sign vertically');
+ assert(Math.abs(ring.x+ring.w/2-card.x-(short?compact.GEOMETRY.signX:269)*k)<1e-8,'Ring centre must match speed sign horizontally');
+ assert(Math.abs(ring.y+ring.h/2-card.y-(short?compact.GEOMETRY.signY:65)*k)<1e-8,'Ring centre must match speed sign vertically');
  assert.equal(ring.w,84*k);assert.equal(ring.h,84*k);
 }
 function verify(){assert(o.cr.items[o.layers.hud].px.equals(compact.frame(o.current,api.footer(o.current),o.hudPosition.stripe)),'Compact dirty patches equal complete frame');assert(o.cr.items[o.layers.map].px.equals(api.makeFrame(o.current,true)),'KOMBI is unchanged');verifyRing(true);}
@@ -40,7 +40,7 @@ assert.equal(model[((g.signY*2)*g.IW+g.signX*2)*4+3],255,'Speed sign remains opa
 // Compare actual pixels with the full HUD, including ring, digits and AA.
 const regular=api.makeFrame(e);
 for(let y=-63;y<64;y++)for(let x=-63;x<64;x++)if(Math.hypot(x+.5,y+.5)<63){
- const shortAt=((g.signY*2+y)*g.IW+g.signX*2+x)*4,fullAt=((59*2+y)*840+284*2+x)*4;
+ const shortAt=((g.signY*2+y)*g.IW+g.signX*2+x)*4,fullAt=((65*2+y)*840+269*2+x)*4;
  assert(model.slice(shortAt,shortAt+4).equals(regular.slice(fullAt,fullAt+4)),'Same speed sign pixels in both HUD formats');
 }
 assert(model.equals(compact.frame(Object.assign({},e,{camera:Object.assign({},e.camera,{camera_model:'ДРУГАЯ МОДЕЛЬ'})}),api.footer(e),true)),'No model is drawn');

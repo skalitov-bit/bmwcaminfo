@@ -15,9 +15,9 @@ class Socket extends EventEmitter{
   return true;
  }
  destroy(){this.emit('close');}
- hello(){
+ hello(targets){
   this.emit('connect');
-  const body=Buffer.from(JSON.stringify({ev:'hello',proto:1,backend:'id7',targets:'map:1088x480,panel:1920x720,hud:800x480'}));
+  const body=Buffer.from(JSON.stringify({ev:'hello',proto:1,backend:'id7',targets:targets||'map:1088x480,panel:1920x720,hud:800x480'}));
   const packet=Buffer.alloc(5+body.length);packet.writeUInt32LE(body.length+1,0);packet[4]=0x4a;body.copy(packet,5);
   this.emit('data',packet);
  }
@@ -58,7 +58,7 @@ function checkLayers(socket,visible,hudPosition){
   assert.strictEqual(card.exclusive,0,'Priority must not hide unrelated lower layers');assert.strictEqual(ring.exclusive,0);
   assert.strictEqual(card.x,target==='map'?331:hudPosition.x);assert.strictEqual(card.y,target==='map'?355:hudPosition.y);
   if(target==='map'){assert.strictEqual(card.x+card.w/2,541,'Information follows the 3px left offset');assert.strictEqual(card.y+card.h,471,'Bottom padding stays inside map canvas');}
-  assert.strictEqual(ring.x+ring.w/2,card.x+(target==='map'?330:284),'Ring remains centred on the fixed sign');assert.strictEqual(ring.y,card.y+(target==='map'?16:17));
+  assert.strictEqual(ring.x+ring.w/2,card.x+(target==='map'?303:269),'Ring remains centred on the fixed sign');assert.strictEqual(ring.y,card.y+(target==='map'?16:23));
   assert.strictEqual(card.visible,visible?1:0);
   assert.strictEqual(ring.visible,0,'Ring starts hidden and cannot suppress its own card');
  }
@@ -105,7 +105,48 @@ kombi.setMode('off');
 assert.strictEqual(timers.size,0);assert.strictEqual(kombi.cr,null);
 kombi.setMode('both');sockets[4].hello();checkLayers(sockets[4],false);
 kombi.close();assert.strictEqual(timers.size,0);
-console.log('PASS: KOMBI uses map, never panel; card/ring non-exclusive, guide_hold=0, alert z=1000, bounds, reconnect replay, both/kombi/hud/off modes and cleanup. No physical MGU assertion.');
+console.log('PASS: KOMBI defaults to map; card/ring non-exclusive, guide_hold=0, alert z=1000, bounds, reconnect replay, both/kombi/hud/off modes and cleanup. No physical MGU assertion.');
+// Live MAP/PANEL switches keep the HUD client, refs, scale and blink phase.
+for(const banner of ['full','short']){
+ let clock=0;
+ const opt={mode:'both',kombiTarget:'panel',hudPosition:{banner,scale:75},now:()=>clock};
+ const test=new outputModule.exports.CameraClusterOutput(opt);
+ let socket=sockets[sockets.length-1];socket.hello();
+ const hud=test.layers.hud,ring=test.rings.hud,layer=ref=>test.cr.layers.get(ref).opts;
+ const frame={camera:{id:'s',mapcamTypeCode:1,limit:60,camera_model:'СТРЕЛКА'},distanceM:1000,speedKmh:90,type:'speeding'};
+ test.show(frame);clock=80;timers.get(test.blinkTimer)();
+ const phase=test.blinkTimer;
+ const checkPanel=()=>{
+  assert.equal(test.cr.layers.size,5);
+  for(const ref of [test.backplate,test.layers.map,test.rings.map]){
+   const l=layer(ref);assert.equal(l.target,'panel');assert(!l.contend&&!l.exclusive&&l.yield&&l.visible);
+  }
+  assert.equal(layer(test.backplate).x,727);assert.equal(layer(test.backplate).y,466);
+  assert.equal(layer(test.rings.map).x+42,layer(test.layers.map).x+303);
+  assert.equal(layer(test.rings.map).y+42,layer(test.layers.map).y+58);
+  assert.equal(test.layers.hud,hud);assert.equal(test.rings.hud,ring);
+  assert(layer(hud).visible&&layer(ring).visible);assert.equal(test.blinkTimer,phase);
+  assert.equal(layer(ring).opacity,layer(test.rings.map).opacity);
+ };
+ checkPanel();
+ assert(!socket.messages.some(m=>m.target==='map'));
+ assert(socket.messages.findIndex(m=>m.ref===hud&&m.visible===1)<socket.messages.findIndex(m=>m.ref===test.backplate&&m.visible===1));
+ for(const d of [999,99,9,0]){
+  test.setKombiTarget('map');assert.equal(layer(test.layers.map).target,'map');assert.equal(test.cr.layers.size,5);
+  test.updateDistance(d,false);test.setKombiTarget('panel');checkPanel();assert.equal(test.current.distanceM,d);
+ }
+ socket.destroy();const retry=test.cr.timer;timers.get(retry)();timers.delete(retry);
+ socket=sockets[sockets.length-1];socket.hello();checkPanel();
+ assert(!socket.messages.some(m=>m.target==='map'));
+ test.clear();test.setGpsStatus('lost');assert(!layer(test.backplate).visible);assert(layer(hud).visible);
+ test.setMode('hud');sockets[sockets.length-1].hello();assert.equal(test.cr.layers.size,2);
+ test.setMode('both');socket=sockets[sockets.length-1];socket.hello('map:1088x480,hud:800x480');
+ test.show(frame);assert(test.panelUnavailable);assert.equal(test.cr.layers.size,2);assert(layer(test.layers.hud).visible);
+ assert(!socket.messages.some(m=>m.target==='map'||m.target==='panel'));
+ test.setKombiTarget('map');assert(!test.panelUnavailable);assert.equal(layer(test.layers.map).target,'map');
+ test.close();assert.equal(timers.size,0);
+}
+console.log('PASS PANEL: live switching, HUD first, full/short, pulse, reconnect, GPS, missing target and MAP recovery.');
 const {HudPositionEditor}=require(path.join(base,'hud-position'));
 const shared=new outputModule.exports.CameraClusterOutput({mode:'both'});sockets[sockets.length-1].hello();
 let saved={x:200,y:187,stripe:true,banner:'full',scale:100},clock=0;

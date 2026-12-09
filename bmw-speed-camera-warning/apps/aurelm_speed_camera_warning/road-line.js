@@ -16,7 +16,7 @@ function forecastLine(fix,road,track,cameras,options,states,local){
   const state=states[c.id];
   if(state&&state.phase==='rear')continue;
   let hit;
-  if(c.source==='local-user'){
+  if(c.source==='local-user'&&!c.manual){
    hit=local.preview(c,fix,4200);
    if(hit&&road)hit=road.hit(c,70);
   }else hit=pointHit(c,fix,track?track.heading:fix.headingDeg,width,4200,4200,track,road);
@@ -38,7 +38,7 @@ function forecastLine(fix,road,track,cameras,options,states,local){
   const steps=track.curvature?32:1;
   for(let i=1;i<=steps;i++)points.push(point(track,end*i/steps,0));
  }
- return {points,color,matched:!!road,timeMs:fix.timeMs,target:target&&target.id};
+ return {points,color,matched:!!road,timeMs:fix.timeMs,target:target&&target.id,camera:target};
 }
 function drawLine(line,project,clip,stroke,pose){
  // Trim the already travelled portion at the fixed arrow. Keep later bends
@@ -53,4 +53,23 @@ function drawLine(line,project,clip,stroke,pose){
   a=b;
  }
 }
-module.exports={forecastLine,drawLine};
+// One continuous stroke. Outlining each short GPS segment separately
+// paints a round cap over the preceding segment at every fix.
+function drawTrail(track,center,project,clip,stroke){
+ if(track.length<2)return;
+ let a=project(track[0]);
+ for(let i=1;i<=track.length;i++){
+  // Only bridge the small gap to the animated cursor, never a GPS jump.
+  if(i===track.length){
+   const last=track[i-1];
+   if(Math.hypot((center.lat-last.lat)*111320,(center.lon-last.lon)*111320*Math.cos(center.lat*Math.PI/180))>80)break;
+  }
+  const b=project(i===track.length?center:track[i]);
+  if(a[0]!==b[0]||a[1]!==b[1]){
+   const segment=clip(a,b);
+   if(segment)stroke(segment[0],segment[1],5,'#91a9bd');
+  }
+  a=b;
+ }
+}
+module.exports={forecastLine,drawLine,drawTrail};

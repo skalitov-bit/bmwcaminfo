@@ -49,6 +49,12 @@ def build(out, cache):
     from notification_layout import add_notification_layout
     xml=add_notification_layout(xml,ui)
     builder.unicode_resources(ui,strings)
+    # Native ID7 title cell references the same string table in both packages.
+    pages=json.loads((APP/'page-titles.json').read_text(encoding='utf-8'))
+    for key,(ru,en) in pages.items():
+        for lang,text in [('RU',ru),('EN',en)]:
+            strings[f'SID_SPEEDCAM_PAGE_{key}_{lang}']='SpeedCAM — '+text
+    if len(strings)>1024: raise ValueError('RHMI string limit exceeded')
     blobs={};modes={}
     with tarfile.open(cache/'upstream.mgu','r:gz') as t:
         for m in t.getmembers():

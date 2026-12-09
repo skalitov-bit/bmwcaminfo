@@ -58,5 +58,6 @@ output.show(event(90));output.setMode('off');assert.strictEqual(intervals.size,0
 output.setMode('hud');output.show(event(90));output.close();assert.strictEqual(intervals.size,0);assert.strictEqual(timeouts.size,0);
 const ring=api.makeRing(),alpha=(x,y)=>ring[(y*168+x)*4+3];
 assert.strictEqual(alpha(84,84),0,'Transparent center leaves limit sign intact');
-assert(alpha(84,4)>0);assert.strictEqual(alpha(84,12),0,'Gap separates outer ring and sign');
+// Both targets now have a 35px outer radius with a 1px gap to the 32px sign.
+assert.strictEqual(alpha(84,4),0);assert(alpha(84,16)>0);assert.strictEqual(alpha(84,19),0,'Gap separates outer ring and sign');
 console.log('PASS: strict +20 threshold, 80ms ignition, smooth 720ms fade, pause, monotonic fade, delayed callbacks, two targets, phase-preserving GPS updates, no repeated pixel uploads, timer cleanup.');

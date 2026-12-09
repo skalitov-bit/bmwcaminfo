@@ -5,11 +5,46 @@ const ORDER=['nav-MAP','nav-RADAR','nav-ADD','nav-MY','nav-SETTINGS',
  'action-BTN_CAM_PREV','action-BTN_CAM_NEXT','action-BTN_ZOOM',
  'action-BTN_REFRESH','action-BTN_VOICE_TEST','action-BTN_CAMERA_MENU',
  'settings-close','settings-hud-position','hud-left','hud-right','hud-up','hud-down','hud-test','hud-stripe','hud-full','hud-short','hud-smaller','hud-larger','hud-save','hud-reset','hud-back',
- 'engineering-test','engineering-back','engineering-audio','audio-scan','audio-prev','audio-next','audio-voice','audio-beeper','audio-both','audio-heard','audio-independent','audio-mode','audio-save','audio-reset','audio-back'];
+ 'engineering-test','engineering-back','engineering-audio','engineering-displays','engineering-kombi-target','motion-diagnostics','audio-scan','audio-prev','audio-next','audio-voice','audio-beeper','audio-both','audio-heard','audio-independent','audio-mode','audio-save','audio-reset','audio-back'];
+// Knob rotation follows draw order. Tilts follow the two visible columns.
+const ADD_NEIGHBOURS={
+ 'add-gps':{W:'nav-ADD',E:'add-manual',S:'add-type'},
+ 'add-manual':{W:'add-gps',S:'add-direction'},
+ 'add-type':{W:'nav-ADD',E:'add-direction',N:'add-gps',S:'add-minus'},
+ 'add-direction':{W:'add-type',N:'add-manual',S:'add-save'},
+ 'add-minus':{W:'nav-ADD',E:'add-plus',N:'add-type'},
+ 'add-plus':{W:'add-minus',E:'add-save',N:'add-type'},
+ 'add-save':{W:'add-plus',N:'add-direction'}
+};
 function install(display){
  if(!display||typeof display._toward!=='function'||typeof display._ring!=='function'||display.cameraNavigationInstalled)return false;
+ installMapControls(display);
  const original=display._toward;
  display._toward=function(direction,here){
+  const targets=this.sheet?[]:this.pageTargets||[],map=targets.find(t=>t.key==='map-control');
+  if(targets.some(t=>t.key==='add-gps')){
+   const hereKey=(this.focusKey||'').slice(4),links=ADD_NEIGHBOURS[hereKey];
+   if(links||direction==='E'){
+    const key=links?links[direction]:'add-gps';
+    const next=targets.find(t=>t.key===key)||
+     (key==='add-minus'&&targets.find(t=>t.key==='add-save'))||
+     (key==='add-plus'&&targets.find(t=>t.key==='add-type'))||
+     (key==='add-save'&&hereKey==='add-direction'&&targets.find(t=>t.key==='add-plus'))||
+     targets.find(t=>t.key===hereKey)||targets.find(t=>t.key==='add-gps');
+    return {k:'tgt:'+next.key,tgt:next};
+   }
+  }
+  if(map){
+   const target=key=>({k:'tgt:'+key,tgt:targets.find(t=>t.key===key)});
+   if(this.focusKey==='tgt:map-control'){
+    if(direction==='W')return target(this.mapReturnTab||'nav-MAP');
+    if(direction==='E')return target('map-refresh');
+    if(direction==='N'||direction==='S')map.run({step:direction==='N'?-1:1});
+    return target('map-control');
+   }
+   if(this.focusKey==='tgt:map-refresh')return target(direction==='W'?'map-control':'map-refresh');
+   if(direction==='E')return target('map-control');
+  }
   if(direction==='N'||direction==='S'){
    const ring=this._ring();
    const sequence=ORDER.map(key=>ring.find(p=>p.k==='tgt:'+key)).filter(Boolean);
@@ -39,6 +74,39 @@ function install(display){
   if(focused)paint(focused);
  };
  display.cameraNavigationInstalled=true;return true;
+}
+function installMapControls(display){
+ const focus=display._focus,ccu=display._ccu,ring=display._ring;
+ if(typeof focus!=='function'||typeof ccu!=='function')return;
+ // Only a right tilt enters the map. Scrolling past Settings must not grab the knob.
+ display._ring=function(){
+  const items=ring.call(this);
+  if(this.sheet||this.focusKey==='tgt:map-control'||this.focusKey==='tgt:map-refresh')return items;
+  return items.filter(p=>p.k!=='tgt:map-control'&&p.k!=='tgt:map-refresh');
+ };
+ display._focus=function(p){
+  const previous=this.focusKey;
+  focus.call(this,p);
+  if(this.sheet||previous===this.focusKey)return;
+  const map=(this.pageTargets||[]).find(t=>t.key==='map-control');
+  if(!map)return;
+  if(this.focusKey==='tgt:map-control'){
+   if(previous!=='tgt:map-refresh')this.mapReturnTab=/^tgt:nav-/.test(previous)?previous.slice(4):'nav-MAP';
+   map.run({hint:true});
+  }else if(previous==='tgt:map-control')map.run({hint:false});
+ };
+ display._ccu=function(v){
+  const last=this.ccuLast;
+  if(!this.sheet&&last&&this.focusKey==='tgt:map-control'){
+   const k=Number(v.frontRotaryEncoderOperation),pb=Number(v.frontRotaryEncoderPushButton),df=Number(v.frontRotaryEncoderDeflection);
+   const delta=((k-last.k+32768)&65535)-32768;
+   const map=(this.pageTargets||[]).find(t=>t.key==='map-control');
+   if(map&&delta&&Math.abs(delta)<=64&&df===0&&pb===0){
+    this.ccuLast={k,pb,df};map.run({zoom:delta});return;
+   }
+  }
+  return ccu.call(this,v);
+ };
 }
 function focusTab(display,tab){
  if(!display||!['MAP','RADAR','ADD','MY','SETTINGS'].includes(tab))return false;

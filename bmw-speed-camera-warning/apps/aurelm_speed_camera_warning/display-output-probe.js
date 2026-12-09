@@ -10,7 +10,7 @@ class DisplayOutputProbe {
   if(this.busy)throw Error('Проверка дисплеев уже выполняется.');
   if(this.o.moving&&this.o.moving())throw Error('Для проверки остановите автомобиль.');
   const output=this.output,originalMode=output.mode,originalGps=output.gpsStatus;
-  const report=this.last={summary:'Тест запускается',createdAt:new Date().toISOString(),test:'HUD + KOMBI / Стрелка 500 м',originalMode,temporaryMode:'both',phase:'starting',snapshots:[],events:[],visualConfirmation:false,
+  const report=this.last={summary:'Тест запускается',createdAt:new Date().toISOString(),test:'HUD + KOMBI / Стрелка 500 м',originalMode,kombiTarget:output.kombiTarget||'map',temporaryMode:'both',phase:'starting',snapshots:[],events:[],visualConfirmation:false,
    note:'Снимки сделаны до скрытия тестовых слоёв. Shown и успешная запись не подтверждают видимость на физических дисплеях.'};
   this.busy=true;this.cancelled=false;let client=null,listeners=[],restored=false;
   const live=()=>!this.cancelled&&!(this.o.moving&&this.o.moving());
@@ -36,7 +36,7 @@ class DisplayOutputProbe {
    for(let i=0;i<2;i++){
     await wait(i?2000:1000);
     const snapshot=await (this.o.snapshot||displayReport)(client,{appVersion:this.o.appVersion,outputMode:output.mode,duringTest:true,
-     alertActive:!!output.current,layers:Object.assign({},output.layers),backplate:output.backplate,
+     kombiTarget:report.kombiTarget,panelUnavailable:!!output.panelUnavailable,alertActive:!!output.current,layers:{[report.kombiTarget]:output.layers.map,hud:output.layers.hud},backplate:output.backplate,
      sample:i+1});
     report.snapshots.push(snapshot);check();
    }
@@ -45,7 +45,7 @@ class DisplayOutputProbe {
   finally{
    try{this.restore();}catch(e){report.cleanupError=e.message;}
    this.restore=null;this.busy=false;report.finishedAt=new Date().toISOString();
-   report.summary=['ТЕСТ: HUD + ПРИБОРКА / СТРЕЛКА 500 М',
+   report.summary=['ТЕСТ: HUD + ПРИБОРКА / СТРЕЛКА 500 М · '+report.kombiTarget.toUpperCase(),
     'Состояние: '+({completed:'снимки собраны',cancelled:'отменён',failed:'ошибка'}[report.phase]||report.phase),
     'Снимков во время показа: '+report.snapshots.length,
     'Отказов renderer: '+report.events.filter(e=>e.event==='refused').length,
