@@ -263,7 +263,7 @@ class AudioDiagnostics {
    }
    button('ДРУГОЙ АДРЕС',266,415,310,66,()=>this.selectShareAddress(1),'share-address',!this.busy&&active&&s.urls.length>1);
    button(active?'ОТКЛЮЧИТЬ':'НОВЫЙ ОТЧЁТ',590,415,310,66,()=>active?this.stopShare():this.shareReport(),'share-toggle',!this.busy);
-   button('НАЗАД',914,415,310,66,()=>{clearTimeout(this.sharePollTimer);this.screen='channels';this.change();},'share-back',!this.busy);
+   button('НАЗАД',914,415,310,66,()=>{clearTimeout(this.sharePollTimer);this.closeReport();},'share-back',!this.busy);
    txt(cv,'ДОСТУП ТОЛЬКО К ЭТОМУ ОТЧЁТУ. ВЫХОД ИЗ МЕНЮ НЕ ПРОДЛЕВАЕТ ССЫЛКУ.',286,510,18,C.muted,{maxWidth:1270});
    return;
   }

@@ -1,0 +1,147 @@
+'use strict';
+const {TYPES,enabled}=require('./notification-types');
+const {donut}=require('./support-panel');
+const i18n=require('./i18n');
+const titles=require('./page-titles.json');
+const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING'};
+const choices={range:'mapcam_distance',threshold:'mapcam_excess',voice:'mapcam_voice'};
+const displayNames={kombi:'Приборка',hud:'HUD',both:'Приборка + HUD',off:'Выключено'};
+const graphite=['#171b20','#0b0d10'];
+function icon(cv,id,x,y,c){
+ const line=(a,b,u,v)=>cv.line(x+a,y+b,x+u,y+v,3,c);
+ const path=points=>points.slice(1).forEach((p,i)=>line(points[i][0],points[i][1],p[0],p[1]));
+ const rect=(a,b,w,h,r)=>cv.strokeRoundRect(x+a,y+b,w,h,r||0,3,c);
+ const arc=(r,a,b)=>{
+  const points=[];for(let i=0;i<=24;i++){const t=(a+(b-a)*i/24)*Math.PI/180;points.push([Math.round(r*Math.cos(t)),Math.round(r*Math.sin(t))]);}
+  path(points);
+ };
+ if(id==='alerts'){path([[-18,10],[-13,3],[-13,-6],[-10,-13],[-5,-17],[5,-17],[10,-13],[13,-6],[13,3],[18,10],[-18,10]]);line(-4,16,4,16);}
+ if(id==='sound'){path([[-20,-6],[-12,-6],[-2,-16],[-2,16],[-12,6],[-20,6],[-20,-6]]);arc(11,-48,48);arc(20,-48,48);}
+ if(id==='screens'){rect(-18,-16,36,32,4);line(-18,-6,18,-6);line(-6,-6,-6,16);}
+ if(id==='maps'){path([[-18,-12],[-6,-18],[6,-12],[18,-18],[18,12],[6,18],[-6,12],[-18,18],[-18,-12]]);line(-6,-18,-6,12);line(6,-12,6,18);}
+ if(id==='language'){line(-20,-11,6,-11);line(-7,-17,-7,-11);path([[0,-10],[-6,1],[-18,11]]);line(-15,-6,-3,6);path([[0,17],[9,-4],[18,17]]);line(4,10,14,10);}
+ if(id==='support')donut(cv,x,y,32,'#15191d');
+ if(id==='power'){arc(17,-48,228);line(0,-21,0,1);}
+ if(id==='gps'){arc(15,0,360);line(-21,0,21,0);line(0,-21,0,21);}
+ if(id==='system'){rect(-14,-14,28,28,4);rect(-6,-6,12,12);for(const n of [-8,0,8]){line(n,-20,n,-14);line(n,14,n,20);line(-20,n,-14,n);line(14,n,20,n);}}
+ if(id==='phone'){rect(-11,-19,22,38,4);line(-3,13,3,13);}
+ if(id==='layer'){path([[-19,-7],[0,-17],[19,-7],[0,3],[-19,-7]]);for(const n of [1,9])path([[-19,n],[0,n+10],[19,n]]);}
+}
+class SettingsPanel{
+ constructor(){this.page='home';this.buttons=[];}
+ title(){return names[this.page];}
+ tap(x,y){const b=this.buttons.find(t=>x>=t.x&&x<t.x+t.w&&y>=t.y&&y<t.y+t.h);if(b)b.run();}
+ draw(cv,style,target,s,a){
+  const page=this.page,C=style.colors,txt=style.text,top=style.expanded?14:74;
+  this.buttons=[];
+  style.heading(cv,page==='eng'?'ИНЖЕНЕРНОЕ МЕНЮ':titles[this.title()][0].toUpperCase(),'');
+  const hit=(key,x,y,w,h,run)=>{
+   const item={x,y,w,h,run:()=>{if(a.active(page))run();}};this.buttons.push(item);
+   target(cv,x,y,w,h,()=>{if(this.buttons.indexOf(item)>=0)item.run();},key);
+  };
+  const goto=p=>()=>a.open(p);
+  const label=(v,x,y,w,size=24,color=C.text,align='left')=>txt(cv,v,x,Math.round(y+size*.35),size,color,{maxWidth:w,align});
+  const right=(v,x,y,w,size,color)=>label(v,x,y,w,size,color,'right');
+  const center=(v,x,y,w,size,color)=>label(v,x,y,w,size,color,'center');
+  const line=(x,y,u,v)=>cv.line(x,y,u,v,3,C.text);
+  const arrow=(x,y)=>{line(x-6,y-9,x+3,y);line(x+3,y,x-6,y+9);};
+  const mark=(x,y,on)=>{cv.fillRect(x-15,y-15,30,30,on?C.red:'#353c44');if(on){line(x-9,y,x-3,y+6);line(x-3,y+6,x+9,y-7);}};
+  const foot=(key,x,w,text,run,check,danger)=>{
+   cv.fillRect(x,458,w,58,danger?'#42151c':C.panel);
+   if(check!==undefined)mark(x+30,487,check);
+   if(text==='НАЗАД'){line(x+32,477,x+22,487);line(x+22,487,x+32,497);}
+   center(text,x+w/2+(check!==undefined?20:0),487,w-(check!==undefined?64:26),21);
+   hit(key,x,458,w,58,run);
+  };
+  const back=p=>foot('settings-back',266,176,'НАЗАД',goto(p));
+  const row=k=>s.rows.find(r=>r.key===k);
+  const value=k=>row(k).labels[s.index(row(k))];
+  const on=k=>s.index(row(k))===0;
+  const toggle=k=>()=>a.set(k,on(k)?1:0);
+  const count=ch=>TYPES.filter(t=>enabled(s.get,ch,t.id)).length+' / '+TYPES.length;
+  const grid=items=>{
+   const step=Math.floor((454-top)/3);
+   items.forEach(([key,id,title,sub,run],i)=>{
+    const x=266+i%2*664,y=top+Math.floor(i/2)*step,h=step-12,cy=Math.round(y+h/2);
+    cv.rampRect(x,y,650,h,0,graphite);icon(cv,id,x+54,cy,C.text);
+    label(title,x+102,cy-16,480,29);label(sub,x+102,cy+23,480,21,C.muted);
+    arrow(x+608,cy);hit(key,x,y,650,h,run);
+   });
+  };
+  if(page==='home'){
+   grid([['settings-alerts','alerts','УВЕДОМЛЕНИЯ','Типы точек и дистанция',goto('alerts')],
+    ['settings-sound','sound','ЗВУК','Голос, бипер и микшер',goto('sound')],
+    ['settings-displays','screens','ДИСПЛЕИ',displayNames[s.display],goto('screens')],
+    ['settings-city-maps','maps','КАРТЫ','Загрузка и хранение',a.maps],
+    ['settings-language','language','ЯЗЫК / LANGUAGE',i18n.language()==='en'?'English':'Русский',a.language],
+    ['settings-support','support','ПОДДЕРЖАТЬ ПРОЕКТ','CloudTips / Buy Me a Coffee',a.support]]);
+   label(s.health[0],270,486,640,19,C.muted);
+   foot('warning-setting-auto_monitor',930,322,'Автозапуск контроля',toggle('auto_monitor'),on('auto_monitor'));
+   foot('settings-close',1264,316,'ЗАКРЫТЬ ПРОГРАММУ',goto('close'));return;
+  }
+  if(page==='eng'){
+   grid([['motion-diagnostics','gps','GPS И СКОРОСТЬ','Навигация и датчик скорости',a.gps],
+    ['engineering-system','system','СИСТЕМА И БАЗА',s.version,a.system],
+    ['engineering-audio','sound','КАНАЛЫ ЗВУКА',s.health[1],a.audio],
+    ['engineering-displays','screens','ЛОГ HUD + ПРИБОРКА','Совместный вывод',a.log],
+    ['engineering-kombi-target','layer','СЛОЙ ПРИБОРКИ',s.layer,a.layer],
+    ['engineering-phone','phone','ОТЧЁТ НА ТЕЛЕФОН','Доступ по Wi-Fi',a.phone]]);
+   foot('engineering-back',266,196,'НАЗАД',a.home);label(s.status||'Проверяйте на стоянке',486,487,575,18,C.muted);
+   foot('engineering-test',1080,500,'ТЕСТ ГОЛОСА И ДИСПЛЕЕВ',a.test);return;
+  }
+  if(page==='close'){
+   cv.rampRect(266,top,1314,440-top,0,graphite);icon(cv,'power',923,top+80,C.text);
+   center('Закрыть SpeedCAM?',923,top+156,1100,34);
+   center('Контроль камер остановится. Автозапуск будет отключён.',923,top+220,1190,25);
+   center(s.error||'Для возобновления откройте SpeedCAM через ярлык.',923,top+268,1190,22,s.error?C.yellow:C.muted);
+   back('home');foot('settings-cancel',946,250,'ОТМЕНА',goto('home'));
+   foot('settings-confirm',1210,370,'ЗАКРЫТЬ ПРОГРАММУ',a.close,undefined,true);return;
+  }
+  if(page==='screens'){
+   const step=Math.floor((450-top)/4);
+   Object.keys(displayNames).forEach((k,i)=>{
+    const y=top+i*step,cy=Math.round(y+(step-8)/2),active=k===s.display;
+    if(active)style.drawSelection(cv,266,y,650,step-8);else cv.rampRect(266,y,650,step-8,0,graphite);
+    label(displayNames[k],288,cy,530,27);if(active)mark(868,cy,true);
+    hit('display-'+k,266,y,650,step-8,()=>a.display(k));
+   });
+   cv.fillRect(930,top,650,442-top,C.panel);
+   label('Проекция на стекло',964,top+65,560,22,C.muted);
+   label(i18n.t(s.hud.banner==='short'?'Сокращённый':'Полный')+' / '+s.hud.scale+'%',964,top+120,550,33);
+   label(s.hud.stripe?'Полоса включена':'Полоса выключена',964,top+172,555,22,C.muted);
+   cv.rampRect(956,top+218,596,90,0,graphite);label('Настроить HUD',982,top+263,465,26);arrow(1516,top+263);
+   hit('settings-hud-position',956,top+218,596,90,a.hud);
+   back('home');label(s.status||'ВЫБЕРИТЕ ДИСПЛЕЙ',470,487,660,20,C.muted);
+   foot('settings-test',1150,430,'Проверить дисплеи',a.testScreens);return;
+  }
+  const choice=choices[page],warning=s.force&&!choice;
+  const rows=choice?row(choice).labels.map((v,i)=>[choice+'-'+i,v,'',()=>a.set(choice,i),i===s.index(row(choice))]):
+   page==='alerts'?[['banner_types','БАННЕРЫ',count('banner'),()=>a.types('banner')],['voice_types','Голосовые уведомления',count('voice'),()=>a.types('voice')],
+    ['mapcam_distance','Дистанция',value('mapcam_distance'),goto('range')],['mapcam_excess','Порог превышения',value('mapcam_excess'),goto('threshold')],
+    ['mapcam_repeat200','Повтор за 200 м',value('mapcam_repeat200'),toggle('mapcam_repeat200'),on('mapcam_repeat200')]]:
+   [['notification_volume','Общая громкость'],['mapcam_voice','Голос',value('mapcam_voice'),goto('voice')],
+    ['notification_beeper','Бипер',value('notification_beeper'),toggle('notification_beeper'),on('notification_beeper')],
+    ['beeper_sound','Звук бипера','',a.tone],['mixer','Микшер звука','Голос, бипер и музыка',a.mixer]];
+  const step=Math.floor(((warning?392:452)-top)/rows.length);
+  rows.forEach(([key,title,detail,run,checked],i)=>{
+   const y=top+i*step,h=step-7,cy=Math.round(y+h/2);
+   if(choice&&checked)style.drawSelection(cv,266,y,1314,h);else cv.rampRect(266,y,1314,h,0,graphite);
+   label(title,292,cy,choice?1120:595,25);
+   if(key==='notification_volume'){
+    for(let n=0;n<5;n++)cv.fillRect(1132+n*48,cy-8,42,16,n<=s.index(row(key))?C.red:'#343d45');
+    [-1,1].forEach(d=>{const x=d<0?988:1438;cv.fillRect(x,y+3,130,h-6,'#24292f');center(d<0?'-':'+',x+65,cy,125,34);hit(d<0?'volume-down':'volume-up',x,y,130,h,()=>a.volume(d));});return;
+   }
+   right(detail,1498,cy,580,22,C.muted);
+   if(checked===undefined)arrow(1540,cy);else if(!choice||checked)mark(1540,cy,checked);
+   hit(key==='mixer'?'settings-mixer':'warning-setting-'+key,266,y,1314,h,run);
+  });
+  if(warning){
+   label('Внимание! Включен принудительный режим тестирования голосовых уведомлений!',280,405,1260,18,C.yellow);
+   label('Для отключения зайдите в инж. меню, нажав настройки 10 раз. > Каналы звука',280,431,1260,18,C.yellow);
+  }
+  back(choice?page==='voice'?'sound':'alerts':'home');
+  if(page==='alerts'){label('Баннеры и голос настраиваются отдельно',470,487,730,19,C.muted);foot('settings-sound',1230,350,'ЗВУК',goto('sound'));}
+  if(page==='sound'){label(s.health[1],470,487,605,17,C.muted);foot('warning-setting-voice_types',1090,490,'Типы голосовых уведомлений',()=>a.types('voice'));}
+ }
+}
+module.exports={SettingsPanel};

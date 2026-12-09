@@ -19,6 +19,8 @@ panel.scrollRows(3);assert(target('map-city-future-region'));click('maps-back');
 press('map-city-@russia');assert.equal(panel.scope,'russia');press('maps-back');assert.equal(panel.scope,'countries');
 click('map-city-belarus');draw();click('maps-install');assert.equal(installedId,'belarus');
 store.installed.belarus=maps[5];draw();click('maps-show');assert.equal(shownId,'belarus');click('maps-delete');draw();assert(panel.confirm);click('maps-cancel');assert(!panel.confirm);
+click('maps-installed');assert.equal(panel.scope,'installed');assert.deepStrictEqual(panel.visibleRows().map(e=>e.id),['belarus']);
+press('maps-back');assert.equal(panel.scope,'countries');assert.equal(exited,0);
 store.busy=true;panel.enterRussia();assert.equal(panel.scope,'countries');store.busy=false;
 store.installed.moscow=maps[0];store.catalog.cities=[];draw();assert.deepStrictEqual(panel.visibleRows().map(e=>e.id),['@russia','belarus'],'installed maps stay grouped offline');click('map-city-@russia');assert.deepStrictEqual(panel.visibleRows().map(e=>e.id),['moscow']);click('maps-back');click('maps-back');assert.equal(exited,1);
 console.log('PASS countries: touch and joystick open/back, focus restoration, Russian regions, future country metadata, foreign map actions, busy guard and offline grouping');

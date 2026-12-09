@@ -56,12 +56,13 @@ const C=baseStyle.colors;
 const ACTION_IDS=['BTN_CAM_PREV','BTN_CAM_NEXT','BTN_ZOOM','BTN_REFRESH','BTN_VOICE_TEST','BTN_CAMERA_MENU'];
 mgu.run({async start(ctx){
  const {ui,settings,log,dataDir}=ctx;
+ const {SettingsPanel}=require('./settings-panel'),menu=new SettingsPanel(),engineering=new SettingsPanel();engineering.page='eng';
  const titleBar=new PageTitle(ui,log,renderSafe);
  const style=Object.assign({},baseStyle,{expanded:false,heading(cv,title,detail){
   if(!style.expanded)baseStyle.heading(cv,title,detail);
  }});
  function syncTitle(){
-  const expanded=titleBar.show(section(view,activeDialog(),warningSettings,typePanel,cityMapPanel,audioDiagnostics),i18n.language());
+  const expanded=titleBar.show(!activeDialog()&&view==='SETTINGS'?menu.title():section(view,activeDialog(),false,typePanel,cityMapPanel,audioDiagnostics),i18n.language());
   if(expanded===style.expanded)return;
   style.expanded=expanded;
   MAP.y=P.y=expanded?14:74;MAP.h=P.h=H-2-P.y;
@@ -92,7 +93,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const presentImage=ui.image.bind(ui);
  ui.image=(name,cv)=>{if(name==='MAIN_GFX'){
   drawAlertBanner(cv);
-  if(!style.expanded&&!['ENGINEERING','MOTION_DIAGNOSTICS','HUD_POSITION','SETTINGS','CITY_MAPS'].includes(view)&&(!mapcamFreshFix(fix,Date.now())||fix&&fix.warningAccuracyState==='degraded')){cv.roundRect(1060,12,520,40,0,C.bg);style.text(cv,view==='MAP'&&mapOrientation.position&&!fix?gpsMessage('lost'):presentation&&presentation.estimated?gpsMessage('reserve'):gpsHealth(fix,Date.now()),1566,40,18,C.yellow,{align:'right',maxWidth:495});}
+  if(!style.expanded&&!['ENGINEERING','SYSTEM','MOTION_DIAGNOSTICS','HUD_POSITION','SETTINGS','CITY_MAPS'].includes(view)&&(!mapcamFreshFix(fix,Date.now())||fix&&fix.warningAccuracyState==='degraded')){cv.roundRect(1060,12,520,40,0,C.bg);style.text(cv,view==='MAP'&&mapOrientation.position&&!fix?gpsMessage('lost'):presentation&&presentation.estimated?gpsMessage('reserve'):gpsHealth(fix,Date.now()),1566,40,18,C.yellow,{align:'right',maxWidth:495});}
  }return presentImage(name,cv);};
  function applyNativeLanguage(){
   if(typeof ui.text!=='function')return;
@@ -172,7 +173,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   if(displayProbe.busy||hudEditor.busy)return;
   clusterOutput.setGpsStatus(gpsOutputStatus.update(fix,Date.now(),presentation&&presentation.estimated,notificationPolicy.monitoring()&&!audioPage()&&view!=='HUD_POSITION'));
  }
- const hudEditor=new HudPositionEditor({store:hudPositionStore,output:clusterOutput,change:()=>renderSafe(),apply:p=>clusterOutput.setHudPosition(p),back:()=>{hudEditor.stop();view='SETTINGS';warningSettings=true;renderSafe();},moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3||vehicleSpeed.snapshot().valid&&vehicleSpeed.snapshot().speedKmh>3)});let refreshInFlight=null,refreshBusy=false,refreshStartedAt=0,refreshError=false,refreshDetails=[],refreshStatus='База готова';
+ const hudEditor=new HudPositionEditor({store:hudPositionStore,output:clusterOutput,change:()=>renderSafe(),apply:p=>clusterOutput.setHudPosition(p),back:()=>{hudEditor.stop();view='SETTINGS';renderSafe();},moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3||vehicleSpeed.snapshot().valid&&vehicleSpeed.snapshot().speedKmh>3)});let refreshInFlight=null,refreshBusy=false,refreshStartedAt=0,refreshError=false,refreshDetails=[],refreshStatus='База готова';
  const notificationTypes=require('./notification-types');
  const bannerEnabled=c=>notificationTypes.enabled(k=>settings.get(k),'banner',c);
  const voiceEnabled=c=>notificationTypes.enabled(k=>settings.get(k),'voice',c);
@@ -198,9 +199,9 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const beeper=new OverspeedBeeper({log:m=>log.warn(m)});
  function syncBeeper(){if(gpsSuspended||audioPage()){beeper.stop();return;}beeper.update(beepState(notificationSession.current,fix,Date.now(),notificationPolicy.monitoring(),voice.pending>0||notificationSession.busy,settings.get('notification_volume'),forceAudioEnabled(),settings.get('notification_beeper')));}
  localCameras.forEach(c=>{if(c.road)roadGuidance.zones[c.id]=prepare({id:c.id,lat:c.lat,lon:c.lon,roads:[{id:'user-road-'+c.id,pts:c.road.pts,camM:c.road.camM,dir:c.direction==='forward'?1:0}]});});
- let warningSettings=false,warningSettingIndex=0,settingsTaps=0,lastSettingsTap=0;
- const WARNING_ROW_STEP=31,WARNING_ROW_HEIGHT=29;
- const typePanel=new (require('./notification-type-panel').NotificationTypePanel)(settings,()=>renderSafe(),()=>{view='SETTINGS';warningSettings=true;renderSafe();});
+ let settingsTaps=0,lastSettingsTap=0;
+
+ const typePanel=new (require('./notification-type-panel').NotificationTypePanel)(settings,()=>renderSafe(),()=>{view='SETTINGS';renderSafe();});
  function openTypes(channel){typePanel.open(channel);view='NOTIFICATION_TYPES';renderSafe();}
  function drawTypes(){const cv=ctx.canvas(W,H).clear(C.bg);typePanel.draw(cv,style,pageTarget);drawTabs(cv,'SETTINGS');return ui.image('MAIN_GFX',cv);}
  const warningRows=[
@@ -216,35 +217,19 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   {key:'mapcam_repeat200',label:'Повтор за 200 м',values:['on','off'],labels:['Включён','Выключен']}
  ];
  function warningValue(r){const value=String(settings.get(r.key)||r.default||r.values[0]);return Math.max(0,r.values.indexOf(value));}
- function changeWarningSetting(){const r=warningRows[warningSettingIndex];if(r.key==='banner_types'||r.key==='voice_types'){openTypes(r.key==='banner_types'?'banner':'voice');return;}if(r.key==='beeper_sound'){openBeeperSounds();return;}settings.set(r.key,r.values[(warningValue(r)+1)%r.values.length]);if(r.key.indexOf('mapcam_')===0){mapcamWarnings.configure(mapcamOptions());roadGuidance.configure(mapcamOptions());clearLiveAlerts();}else syncBackgroundNotification();renderSafe();}
+ function openSettingsPage(page){settingsTaps=lastSettingsTap=0;menu.page=page;view='SETTINGS';renderSafe();}
+ function setPreference(key,index){
+  const r=warningRows.find(r=>r.key===key);
+  if(!r||r.values[index]===undefined)return;
+  settings.set(key,r.values[index]);
+  if(key.indexOf('mapcam_')===0){mapcamWarnings.configure(mapcamOptions());roadGuidance.configure(mapcamOptions());clearLiveAlerts();}
+  else syncBackgroundNotification();
+  if(menu.page==='range'||menu.page==='threshold')menu.page='alerts';
+  if(menu.page==='voice')menu.page='sound';
+  renderSafe();
+ }
  function changeVolume(delta){const r=warningRows.find(r=>r.key==='notification_volume');const next=Math.max(0,Math.min(r.values.length-1,warningValue(r)+delta));settings.set(r.key,r.values[next]);renderSafe();}
  function clearLiveAlerts(keepSession,keepMotion){if(!keepMotion){motion.reset();presentation=null;}const hadAlert=!!activeAlert;beeper.stop();activeAlert=null;alertUntil=0;backgroundNotification.clear();if(!displayProbe.busy&&!hudEditor.busy)clusterOutput.clear();if(!keepSession)notificationSession.suspend();if(hadAlert&&mainScreenVisible)renderSafe();}
- function drawWarningSettings(){
-  const cv=ctx.canvas(W,H).clear(C.bg);style.heading(cv,'УВЕДОМЛЕНИЯ','');hudPositionButton(cv);
-  if(style.expanded)txt(cv,audioHealth.lines(voice.lastError,beeper.lastError)[0],290,43,21,C.muted,{maxWidth:530});
-  cv.strokeRoundRect(850,12,340,44,0,2,C.muted);txt(cv,'МИКШЕР ЗВУКА',1020,42,22,C.text,{align:'center'});pageTarget(cv,850,12,340,44,openMixerSettings,'settings-mixer');
-  cv.roundRect(266,74,1314,398,0,C.panel);
-  warningRows.forEach((r,i)=>{const y=88+i*WARNING_ROW_STEP,on=i===warningSettingIndex;
-   if(on)style.drawSelection(cv,288,y,1270,WARNING_ROW_HEIGHT);
-   else cv.roundRect(288,y,1270,WARNING_ROW_HEIGHT,0,'#111214');
-   txt(cv,r.label,310,y+23,21,C.text,{maxWidth:570});if(r.key!=='notification_volume')txt(cv,r.labels[warningValue(r)],900,y+23,21,C.text,{maxWidth:630});
-   if(r.key==='notification_volume'){
-    for(let step=0;step<5;step++){
-     const h=8+step*5,x=900+step*38;
-     cv.fillRect(x,y+28-h,26,h,step<=warningValue(r)?C.red:'#24262a');
-    }
-    for(const b of [{x:1370,t:'−'},{x:1470,t:'+'}]){cv.roundRect(b.x,y,70,WARNING_ROW_HEIGHT,0,'#24262a');txt(cv,b.t,b.x+35,y+24,26,C.text,{align:'center'});}
-   }
-  });
-  if(forceAudioEnabled()){
-   cv.fillRect(288,405,1270,48,'#000000');
-   txt(cv,'Внимание! Включен принудительный режим тестирования голосовых уведомлений!',310,424,18,C.yellow,{maxWidth:1226});
-   txt(cv,'Для отключения зайдите в инж. меню, нажав настройки 10 раз. > Каналы звука',310,446,18,C.yellow,{maxWidth:1226});
-  }
-  drawTabs(cv,'SETTINGS');drawActionLegend(cv,'SETTINGS');
-  warningRows.forEach((r,i)=>{const y=88+i*WARNING_ROW_STEP;pageTarget(cv,288,y,r.key==='notification_volume'?1060:1270,WARNING_ROW_HEIGHT,()=>{warningSettingIndex=i;changeWarningSetting();},'warning-setting-'+r.key);if(r.key==='notification_volume'){pageTarget(cv,1370,y,70,WARNING_ROW_HEIGHT,()=>{warningSettingIndex=i;changeVolume(-1);},'volume-down');pageTarget(cv,1470,y,70,WARNING_ROW_HEIGHT,()=>{warningSettingIndex=i;changeVolume(1);},'volume-up');}});
-  return ui.image('MAIN_GFX',cv);
- }
  const cameras=()=>{
   if(mapPreview)return []; // Road preview cannot steal the live 10/5 camera cache.
   if(city!=='russia'&&!cameraIndex.nearMap)return database.recordsFor(city).concat(localCameras);
@@ -485,36 +470,23 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   clusterOutput.setMode(mode);lastAlert='РЕЖИМ ВЫВОДА: '+displayModeLabel(mode);alertUntil=Date.now()+5000;
   log.info('CAMERA_DISPLAY_MODE '+mode);renderSafe();
  }
- function cycleDisplayMode(step){let i=DISPLAY_MODES.indexOf(cameraDisplayMode);if(i<0)i=0;setDisplayMode(DISPLAY_MODES[(i+step+DISPLAY_MODES.length)%DISPLAY_MODES.length]);}
  function openHudPosition(){hudEditor.open();view='HUD_POSITION';renderSafe();}
  function drawHudPosition(){const cv=ctx.canvas(W,H).clear(C.bg);hudEditor.draw(cv,style,pageTarget);drawTabs(cv,'SETTINGS');return ui.image('MAIN_GFX',cv);}
- function hudPositionButton(cv){cv.strokeRoundRect(1220,12,360,44,0,2,C.muted);txt(cv,'ПОЛОЖЕНИЕ HUD',1400,42,22,C.text,{align:'center'});pageTarget(cv,1220,12,360,44,openHudPosition,'settings-hud-position');}
- function drawSettings(){
-  if(warningSettings)return drawWarningSettings();
-  const cv=ctx.canvas(W,H).clear(C.bg);style.heading(cv,'НАСТРОЙКИ','');hudPositionButton(cv);
-  if(style.expanded)txt(cv,'ВЫБЕРИТЕ ДИСПЛЕЙ',290,45,26,C.text,{maxWidth:530});
-  cv.strokeRoundRect(850,12,340,44,0,1,C.red);
-  txt(cv,'ЗАКРЫТЬ ПРОГРАММУ',1020,42,21,C.text,{align:'center',maxWidth:320});
-  pageTarget(cv,850,12,340,44,closeProgram,'settings-close');
-  cv.roundRect(266,74,1314,398,0,C.panel);
-  if(!style.expanded)txt(cv,'ВЫБЕРИТЕ ДИСПЛЕЙ',290,116,24,C.muted,{maxWidth:1230});
-  [['kombi','KOMBI'],['hud','HUD'],['both','KOMBI + HUD'],['off','ВЫКЛ.']].forEach((entry,i)=>{
-   const x=290+i*319,on=cameraDisplayMode===entry[0];
-   const top=style.expanded?84:142;
-   if(on)style.drawSelection(cv,x,top,295,246-top);
-   else{cv.roundRect(x,top,295,246-top,0,'#111214');cv.strokeRoundRect(x,top,295,246-top,0,1,'#303a46');}
-   txt(cv,entry[1],x+147,style.expanded?167:195,30,on?C.text:C.muted,{align:'center',maxWidth:260});
-   if(on)txt(cv,'ВЫБРАНО',x+147,style.expanded?207:225,16,C.text,{align:'center',maxWidth:260});
-  });
-  txt(cv,'ТЕКУЩИЙ РЕЖИМ: '+displayModeLabel(cameraDisplayMode),290,296,25,C.text,{maxWidth:880});
-  cv.strokeRoundRect(1220,270,340,50,0,1,C.muted);txt(cv,'КАРТЫ ГОРОДОВ',1390,302,22,C.text,{align:'center'});pageTarget(cv,1220,270,340,50,openCityMaps,'settings-city-maps');
-  cv.strokeRoundRect(1220,330,340,50,0,1,C.muted);txt(cv,'SET LANGUAGE',1390,362,22,C.text,{align:'center'});pageTarget(cv,1220,330,340,50,openLanguage,'settings-language');
-  cv.strokeRoundRect(1220,390,340,50,0,1,C.muted);require('./support-panel').donut(cv,1251,415,22,C.panel);txt(cv,'ПОДДЕРЖАТЬ ПРОЕКТ',1414,422,21,C.text,{align:'center',maxWidth:270});pageTarget(cv,1220,390,340,50,openSupport,'settings-support');
-  txt(cv,closeError||'ПОСЛЕ ЗАКРЫТИЯ: ЗАПУСК ТОЛЬКО ЧЕРЕЗ ЯРЛЫК SPEEDCAM',290,346,20,closeError?C.yellow:C.muted,{maxWidth:880});
-  const audioLines=audioHealth.lines(voice.lastError,beeper.lastError);
-  txt(cv,audioLines[0],290,391,20,C.text,{maxWidth:900});
-  txt(cv,audioLines[1],290,433,17,C.muted,{maxWidth:900});
-  drawTabs(cv,'SETTINGS');drawActionLegend(cv,'SETTINGS');return ui.image('MAIN_GFX',cv);
+ function drawSettings(panel=menu){
+  const cv=ctx.canvas(W,H).clear(C.bg);
+  const state={rows:warningRows,index:warningValue,get:k=>settings.get(k),display:cameraDisplayMode,
+   hud:clusterOutput.hudPosition||hudPositionStore.load(),force:forceAudioEnabled(),error:closeError,
+   health:audioHealth.lines(voice.lastError,beeper.lastError),version:'SpeedCAM '+APP_VERSION+' / '+currentRenderMode(),
+   status:Date.now()<alertUntil?lastAlert:'',layer:clusterOutput.panelUnavailable&&clusterOutput.kombiTarget==='panel'?'PANEL НЕДОСТУПЕН':clusterOutput.kombiTarget.toUpperCase()};
+  drawTabs(cv,'SETTINGS');
+  panel.draw(cv,style,pageTarget,state,{active:page=>panel.page===page&&view===(panel===menu?'SETTINGS':'ENGINEERING'),open:openSettingsPage,set:setPreference,volume:changeVolume,
+   types:openTypes,tone:openBeeperSounds,mixer:openMixerSettings,display:setDisplayMode,hud:openHudPosition,
+   maps:openCityMaps,language:openLanguage,support:openSupport,close:closeProgram,
+   gps:openMotionDiagnostics,system:()=>{view='SYSTEM';renderSafe();},layer:switchKombiTarget,
+   phone:()=>{clearLiveAlerts();view='AUDIO_CHANNELS';audioDiagnostics.reportHome='engineering';audioDiagnostics.shareReport();},
+   home:()=>openSettingsPage('home'),audio:openAudioChannels,log:openDisplayDiagnostics,
+   test:testCameraOutputs,testScreens:()=>testCameraOutputs(true)});
+  return ui.image('MAIN_GFX',cv);
  }
  let closeError='',closeRequested=false;
  function closeProgram(){
@@ -526,11 +498,10 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   }catch(e){closeError='НЕ УДАЛОСЬ ЗАКРЫТЬ: '+String(e.message||e);renderSafe();}
  }
  function drawAudioChannels(){const cv=ctx.canvas(W,H).clear(C.bg);audioDiagnostics.draw(cv,style,pageTarget,()=>{view='ENGINEERING';renderSafe();});drawTabs(cv,'SETTINGS');return ui.image('MAIN_GFX',cv);}
- function openBeeperSounds(){clearLiveAlerts();audioDiagnostics.beeperBack=()=>{view='SETTINGS';warningSettings=true;renderSafe();};view='AUDIO_CHANNELS';audioDiagnostics.beeperPanel.open();}
- function openMixerSettings(){clearLiveAlerts();audioDiagnostics.mixerBack=()=>{view='SETTINGS';warningSettings=true;renderSafe();};view='AUDIO_CHANNELS';audioDiagnostics.mixerPanel.open();}
+ function openBeeperSounds(){clearLiveAlerts();audioDiagnostics.beeperBack=()=>{view='SETTINGS';renderSafe();};view='AUDIO_CHANNELS';audioDiagnostics.beeperPanel.open();}
+ function openMixerSettings(){clearLiveAlerts();audioDiagnostics.mixerBack=()=>{view='SETTINGS';renderSafe();};view='AUDIO_CHANNELS';audioDiagnostics.mixerPanel.open();}
  function openAudioChannels(){clearLiveAlerts();audioDiagnostics.mixerBack=null;audioDiagnostics.reportHome='audio';audioDiagnostics.screen='channels';view='AUDIO_CHANNELS';renderSafe();audioDiagnostics.loadSaved();}
  function openDisplayDiagnostics(){clearLiveAlerts();audioDiagnostics.reportHome='engineering';view='AUDIO_CHANNELS';audioDiagnostics.testDisplays();}
- function engineeringTools(){return [['КАНАЛЫ ЗВУКА',openAudioChannels,'engineering-audio'],['ЛОГ HUD + ПРИБОРКА',openDisplayDiagnostics,'engineering-displays']];}
  function openCarplayDucking(){clearLiveAlerts();view='AUDIO_CHANNELS';audioDiagnostics.openDuck();renderSafe();}
  function openAudioWizard(){clearLiveAlerts();view='AUDIO_WIZARD';audioWizard.open();renderSafe();}
  function drawAudioWizard(){const cv=ctx.canvas(W,H).clear(C.bg);audioWizard.draw(cv,style,pageTarget,()=>{view='ENGINEERING';renderSafe();});drawTabs(cv,'SETTINGS');return ui.image('MAIN_GFX',cv);}
@@ -563,17 +534,11 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   clusterOutput.setKombiTarget(target);
   renderSafe();
  }
- function drawEngineering(){
+ function drawSystem(){
   const cv=ctx.canvas(W,H).clear(C.bg),mem=process.memoryUsage(),wc=database.warningCache;
   const rendering=require('./render-diagnostics').read(ctx.display);
-  style.heading(cv,'ИНЖЕНЕРНОЕ МЕНЮ','');
-  if(style.expanded)txt(cv,'SpeedCAM '+APP_VERSION+' / '+currentRenderMode(),288,43,24,C.text,{maxWidth:490});
-  const panel=clusterOutput.kombiTarget==='panel',ink=panel?C.yellow:C.text;
-  cv.strokeRoundRect(808,12,392,44,0,2,ink);
-  txt(cv,panel?(clusterOutput.panelUnavailable?'PANEL НЕДОСТУПЕН':'ПРИБОРКА · PANEL'):'ПРИБОРКА · MAP',1004,42,22,ink,{align:'center',maxWidth:368});
-  pageTarget(cv,808,12,392,44,switchKombiTarget,'engineering-kombi-target');
-  cv.strokeRoundRect(1220,12,360,44,0,2,'#a9becf');txt(cv,'GPS / СКОРОСТЬ',1400,42,22,C.text,{align:'center'});
-  pageTarget(cv,1220,12,360,44,openMotionDiagnostics,'motion-diagnostics');
+  style.heading(cv,'СИСТЕМА И БАЗА','');
+  if(style.expanded)txt(cv,'SpeedCAM '+APP_VERSION+' / '+currentRenderMode(),288,43,24,C.text,{maxWidth:820});
   cv.roundRect(266,74,650,274,0,C.panel);cv.roundRect(936,74,644,274,0,C.panel);
   const age=fix&&Number.isFinite(fix.timeMs)?Math.max(0,Date.now()-fix.timeMs):null;
   const left=[
@@ -594,22 +559,19 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   ];
   left.concat(rendering.left,['БАННЕР В ФОНЕ: '+(backgroundNotification.transport.available?'ДОСТУПЕН':'ОТКЛЮЧЁН / RHMI')]).forEach((s,i)=>txt(cv,s,288,100+i*26,19,i>=6?C.yellow:C.text,{maxWidth:606}));
   right.concat(rendering.right,[recovery.label()+' / ПЕРЕЗАПУСКИ: '+(Number(process.env.SPEEDCAM_RESTART_COUNT)||0)]).forEach((s,i)=>txt(cv,s,958,100+i*26,19,i>=6?C.yellow:C.text,{maxWidth:600}));
-  [['ТЕСТ ГОЛОСА И ДИСПЛЕЕВ',266,650],['НАЗАД В НАСТРОЙКИ',936,644]].forEach(([label,x,w])=>{
-   cv.roundRect(x,366,w,64,0,C.panel);cv.strokeRoundRect(x,366,w,64,0,2,'#a9becf');txt(cv,label,x+w/2,406,23,C.text,{align:'center',maxWidth:w-40});
-  });
-  engineeringTools().forEach(([label,run,key],i)=>{const x=266+i*670;cv.fillRect(x,442,644,60,C.panel);txt(cv,label,x+322,481,22,C.text,{align:'center',maxWidth:620});pageTarget(cv,x,442,644,60,run,key);});
-  drawTabs(cv,'SETTINGS');
-  pageTarget(cv,266,366,650,64,()=>{settingsTaps=0;lastSettingsTap=0;testCameraOutputs();},'engineering-test');
-  pageTarget(cv,936,366,644,64,()=>{settingsTaps=0;lastSettingsTap=0;openView('SETTINGS');},'engineering-back');
+  cv.fillRect(266,442,1314,60,C.panel);txt(cv,'НАЗАД',923,481,22,C.text,{align:'center'});
+  pageTarget(cv,266,442,1314,60,backToEngineering,'system-back');drawTabs(cv,'SETTINGS');
   return ui.image('MAIN_GFX',cv);
  }
- function testCameraOutputs(){
+ function backToEngineering(){view='ENGINEERING';renderSafe();}
+ function testCameraOutputs(silent){
   lastAlert='ТЕСТ КАМЕРЫ · '+displayModeLabel(cameraDisplayMode);alertUntil=Date.now()+10000;
   if(cameraDisplayMode!=='off'){
    clusterOutput.show({type:'camera',stage:1,distanceM:500,camera:{id:'camera-output-test',name:'ТЕСТОВАЯ КАМЕРА',type:'Стационарная камера скорости',mapcamTypeCode:1,limit:60},speedKmh:0});
    setTimeout(()=>{if(clusterOutput.current&&clusterOutput.current.camera&&clusterOutput.current.camera.id==='camera-output-test')clusterOutput.clear();},10000);
   }
   renderSafe();
+  if(silent===true)return;
   voice.test().then(ok=>{if(!ok)log.warn('VOICE TEST FAILED: '+String(voice.lastError||'unknown'));
    lastAlert=(ok?'ГОЛОС: OK':'ГОЛОС: ОШИБКА · '+String(voice.lastError||'неизвестная ошибка').slice(0,55))+' · ВЫВОД: '+displayModeLabel(cameraDisplayMode);
    alertUntil=Date.now()+10000;renderSafe();
@@ -655,11 +617,11 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   const buttonView=cityMaps.notice?'HDD_DIALOG':view;if(buttonView===nativeButtonView)return;nativeButtonView=buttonView;
   for(const id of nativeActionIds)for(const method of ['visible','enabled']){
    const extra=['BTN_REFRESH','BTN_VOICE_TEST','BTN_CAMERA_MENU'].includes(id);
-   const hidden=!!activeDialog()||view==='MAP'||view==='ADD'||view==='ADD_COORDS'||(view==='ENGINEERING'||view==='MOTION_DIAGNOSTICS'||view==='HUD_POSITION'||view==='NOTIFICATION_TYPES'||audioPage())||extra&&(view==='SETTINGS'&&id!=='BTN_REFRESH'||id==='BTN_CAMERA_MENU'&&view==='MY');
+   const hidden=!!activeDialog()||view==='MAP'||view==='ADD'||view==='ADD_COORDS'||(view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||view==='HUD_POSITION'||view==='NOTIFICATION_TYPES'||audioPage())||extra&&(view==='SETTINGS'&&id!=='BTN_REFRESH'||id==='BTN_CAMERA_MENU'&&view==='MY');
    if(typeof ui[method]==='function')Promise.resolve(ui[method](id,!hidden)).catch(e=>log.warn('BUTTON_STATE_FAILED '+id+' '+String(e)));
   }
  }
- function render(){syncBackgroundNotification();if(!mainScreenVisible)return;syncTitle();if(activeDialog()==='language')return drawLanguage();syncNativeButtons();if(activeDialog()==='hdd')return drawHddDialog();if(activeDialog()==='support')return drawSupport();if(view==='NOTIFICATION_TYPES')return drawTypes();if(view==='CITY_MAPS')return drawCityMaps();if(view==='HUD_POSITION')return drawHudPosition();if(view==='MOTION_DIAGNOSTICS')return drawMotionDiagnostics();if(view==='AUDIO_WIZARD')return drawAudioWizard();if(view==='AUDIO_CHANNELS')return drawAudioChannels();if(view==='RADAR')return drawRadar();if(view==='ENGINEERING')return drawEngineering();if(view==='ADD_COORDS')return drawCoordinateEditor();if(view==='ADD')return drawAddCamera();if(view==='MY')return drawMyCameras();if(view==='SETTINGS')return drawSettings();return drawMainMap();}
+ function render(){syncBackgroundNotification();if(!mainScreenVisible)return;syncTitle();if(activeDialog()==='language')return drawLanguage();syncNativeButtons();if(activeDialog()==='hdd')return drawHddDialog();if(activeDialog()==='support')return drawSupport();if(view==='NOTIFICATION_TYPES')return drawTypes();if(view==='CITY_MAPS')return drawCityMaps();if(view==='HUD_POSITION')return drawHudPosition();if(view==='MOTION_DIAGNOSTICS')return drawMotionDiagnostics();if(view==='AUDIO_WIZARD')return drawAudioWizard();if(view==='AUDIO_CHANNELS')return drawAudioChannels();if(view==='RADAR')return drawRadar();if(view==='ENGINEERING')return drawSettings(engineering);if(view==='SYSTEM')return drawSystem();if(view==='ADD_COORDS')return drawCoordinateEditor();if(view==='ADD')return drawAddCamera();if(view==='MY')return drawMyCameras();if(view==='SETTINGS')return drawSettings();return drawMainMap();}
  let renderQueued=false,renderRunning=false,renderTimer=null,lastRenderAt=0,renderCount=0;
  function animatedScreen(){return mapMoving()||mainScreenVisible&&((notificationPolicy.destination()==='canvas'&&activeAlert&&Date.now()<alertUntil)||view==='MAP'&&(mapPulseVisible||refreshBusy));}
  function softwareScreen(){return !!(ctx.display&&typeof ctx.display.active==='function'&&!ctx.display.active('MAIN'));}
@@ -816,8 +778,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   });
  }
  function drawActionLegend(cv,mode){
-  const items=mode==='SETTINGS'?['НАЗАД','ВПЕРЁД','УВЕДОМЛЕНИЯ','ДИСПЛЕИ']:
-   ['НАЗАД','ВПЕРЁД','УДАЛИТЬ','ПОДТВЕРДИТЬ','ДОБАВИТЬ'];
+  const items=['НАЗАД','ВПЕРЁД','УДАЛИТЬ','ПОДТВЕРДИТЬ','ДОБАВИТЬ'];
   const gap=12,width=(style.content.w-gap*(items.length-1))/items.length;
   items.forEach((label,i)=>{const x=266+i*(width+gap);cv.roundRect(x,ACTION_BAR.y,width,ACTION_BAR.h,0,C.panel);txt(cv,(i+1)+'  '+label,x+width/2,ACTION_BAR.baseline,17,C.muted,{align:'center',maxWidth:width-28});
    if(label!=='—')pageTarget(cv,x,ACTION_BAR.y,width,ACTION_BAR.h,()=>{settingsTaps=0;lastSettingsTap=0;const run=actionHandlers[ACTION_IDS[i]];if(run)run();},'action-'+ACTION_IDS[i]);
@@ -834,7 +795,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(target==='MAP'||target==='RADAR'){view=target;}
   else if(target==='MY'){view='MY';localCameraIndex=0;deletePending=false;}
   else if(target==='ADD'){view='ADD';deletePending=false;beginAddCamera();}
-  else{view='SETTINGS';}
+  else{menu.page='home';view='SETTINGS';}
   log.info('TOUCH_TAB_OPEN '+target);
   renderSafe();
  }
@@ -859,20 +820,9 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(view==='HUD_POSITION'){hudEditor.tap(x,y);return;}
   if(view==='NOTIFICATION_TYPES'){typePanel.tap(x,y);return;}
   if(view==='CITY_MAPS'){cityMapPanel.tap(x,y);return;}
-  if(view==='SETTINGS'&&!warningSettings&&x>=1220&&x<1560&&y>=390&&y<440){openSupport();return;}
-  if(view==='SETTINGS'&&!warningSettings&&x>=1220&&x<1560&&y>=330&&y<380){openLanguage();return;}
-  if(view==='SETTINGS'&&!warningSettings&&x>=1220&&x<1560&&y>=270&&y<320){openCityMaps();return;}
-  if(view==='SETTINGS'&&warningSettings&&x>=850&&x<1190&&y>=12&&y<56){openMixerSettings();return;}
-  if(view==='SETTINGS'&&!warningSettings&&x>=850&&x<1190&&y>=12&&y<56){closeProgram();return;}
-  if(view==='SETTINGS'&&x>=1220&&x<1580&&y>=12&&y<56){openHudPosition();return;}
-  if(view==='MOTION_DIAGNOSTICS'){if(x>=266&&x<1580&&y>=442&&y<502){view='ENGINEERING';renderSafe();}return;}
-  if(view==='ENGINEERING'){
-   if(x>=808&&x<1200&&y>=12&&y<56){switchKombiTarget();return;}
-   if(x>=1220&&x<1580&&y>=12&&y<56){openMotionDiagnostics();return;}
-   if(y>=442&&y<502&&x>=266&&x<1580){const i=Math.floor((x-266)/670);if((x-266)%670<644)engineeringTools()[i][1]();return;}
-   if(y>=366&&y<430){if(x>=266&&x<916)testCameraOutputs();else if(x>=936&&x<1580)openView('SETTINGS');}
-   return;
-  }
+  if(view==='SETTINGS')return menu.tap(x,y);
+  if(view==='MOTION_DIAGNOSTICS'||view==='SYSTEM'){if(x>=266&&x<1580&&y>=442&&y<502)backToEngineering();return;}
+  if(view==='ENGINEERING')return engineering.tap(x,y);
   if(view==='MAP'){
    if((mapPreview||mapSelection.manualId!==null)&&x>=MAP.x+190&&x<MAP.x+420&&y>=MAP.y&&y<MAP.y+42)return mapControl();
    if(mapOrientation.position&&!mapPreview&&Math.abs(x-MAP.x-MAP.w/2)<=36&&Math.abs(y-MAP.y-MAP.h+48)<=36)return mapControl();
@@ -882,14 +832,6 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    if(button){changeZoom(button.step,false);return;}
    const cameraButton=CAMERA_BUTTONS.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
    if(cameraButton){changeSelectedCamera(cameraButton.step);return;}
-  }
-  if(view==='SETTINGS'&&warningSettings&&x>=288&&x<1558){
-   const row=Math.floor((y-88)/WARNING_ROW_STEP);
-   if(row>=0&&row<warningRows.length&&y<88+row*WARNING_ROW_STEP+WARNING_ROW_HEIGHT){warningSettingIndex=row;if(warningRows[row].key==='notification_volume'&&x>=1370){if(x<1440)changeVolume(-1);else if(x>=1470&&x<1540)changeVolume(1);}else changeWarningSetting();}return;
-  }
-  if(view==='SETTINGS'&&!warningSettings&&y>=(style.expanded?84:142)&&y<246){
-   const column=Math.floor((x-290)/319);
-   if(column>=0&&column<4&&x<290+column*319+295)setDisplayMode(DISPLAY_MODES[column]);
   }
  }
  function cycleView(){
@@ -1001,13 +943,13 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  }
  ctx.onTap(handlePageTap);
  bindAction('BTN_CAMERA_MENU',()=>{if(view!=='MAP'&&view!=='ADD'&&view!=='MY'&&view!=='SETTINGS')cycleView();});
- bindAction('BTN_CAM_PREV',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){openView('SETTINGS');return;}if(view==='SETTINGS'){if(warningSettings){warningSettingIndex=(warningSettingIndex+warningRows.length-1)%warningRows.length;renderSafe();}else cycleDisplayMode(-1);return;}if(view==='ADD'){if(cameraType===1)return;cameraLimit=Math.max(20,cameraLimit-10);renderSafe();}else if(view==='MY'){deletePending=false;localCameraIndex=Math.max(0,localCameraIndex-1);renderSafe();}else{changeSelectedCamera(-1);}});
- bindAction('BTN_CAM_NEXT',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){if(warningSettings){warningSettingIndex=(warningSettingIndex+1)%warningRows.length;renderSafe();}else cycleDisplayMode(1);return;}if(view==='ADD'){if(cameraType===1)return;cameraLimit=Math.min(130,cameraLimit+10);renderSafe();}else if(view==='MY'){deletePending=false;localCameraIndex=Math.min(Math.max(0,localCameras.length-1),localCameraIndex+1);renderSafe();}else{changeSelectedCamera(1);}});
- bindAction('BTN_ZOOM',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){warningSettings=true;renderSafe();return;}if(view==='ADD'){cameraType=(cameraType+1)%CAMERA_TYPES.length;renderSafe();}else if(view==='MY'){if(localCameras.length){deletePending=true;renderSafe();}}else{changeZoom(1,true);}});
- bindAction('BTN_REFRESH',()=>{if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){warningSettings=false;renderSafe();return;}if(view==='ADD'){if(cameraDraft&&cameraDraft.manual){openCoordinates(2);return;}cameraDirection=cameraDirection==='forward'?'both':'forward';renderSafe();}else if(view==='MY'){removeSelectedCamera();}else refresh();});
+ bindAction('BTN_CAM_PREV',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){openView('SETTINGS');return;}if(view==='SETTINGS'){return;}if(view==='ADD'){if(cameraType===1)return;cameraLimit=Math.max(20,cameraLimit-10);renderSafe();}else if(view==='MY'){deletePending=false;localCameraIndex=Math.max(0,localCameraIndex-1);renderSafe();}else{changeSelectedCamera(-1);}});
+ bindAction('BTN_CAM_NEXT',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){return;}if(view==='ADD'){if(cameraType===1)return;cameraLimit=Math.min(130,cameraLimit+10);renderSafe();}else if(view==='MY'){deletePending=false;localCameraIndex=Math.min(Math.max(0,localCameras.length-1),localCameraIndex+1);renderSafe();}else{changeSelectedCamera(1);}});
+ bindAction('BTN_ZOOM',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){openSettingsPage('alerts');return;}if(view==='ADD'){cameraType=(cameraType+1)%CAMERA_TYPES.length;renderSafe();}else if(view==='MY'){if(localCameras.length){deletePending=true;renderSafe();}}else{changeZoom(1,true);}});
+ bindAction('BTN_REFRESH',()=>{if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){openSettingsPage('screens');return;}if(view==='ADD'){if(cameraDraft&&cameraDraft.manual){openCoordinates(2);return;}cameraDirection=cameraDirection==='forward'?'both':'forward';renderSafe();}else if(view==='MY'){removeSelectedCamera();}else refresh();});
  bindAction('BTN_VOICE_TEST',()=>{if(view==='MAP'||view==='SETTINGS')return;if(view==='ADD'){saveLocalCamera();return;}if(view==='MY'){deletePending=false;beginAddCamera();view='ADD';renderSafe();return;}testCameraOutputs();});
  settings.onChange(k=>{if(k==='kombi_target'){clusterOutput.setKombiTarget(settings.get(k));renderSafe();return;}if(k==='ui_language'){i18n.setLanguage(settings.get(k));applyNativeLanguage();renderSafe();return;}if(k.indexOf('notification_banner_type_')===0||k.indexOf('notification_voice_type_')===0){notificationSession.clear();clearLiveAlerts();updateWarnings();renderSafe();return;}if(k==='audio_force_notifications'){notificationSession.clear();beeper.stop();updateWarnings();renderSafe();return;}if(k==='notification_volume'||k==='notification_beeper'){syncBeeper();renderSafe();return;}if(k==='auto_monitor'){if(k==='auto_monitor'&&!notificationPolicy.monitoring()){radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();}syncBackgroundNotification();renderSafe();return;}if(k.indexOf('mapcam_')===0){mapcamWarnings.configure(mapcamOptions());roadGuidance.configure(mapcamOptions());clearLiveAlerts();renderSafe();return;}if(k==='city'){city=String(settings.get('city')||'russia');resetForecast();roadGuidance.reset();renderSafe();}else if(k==='camera_display'){cameraDisplayMode=String(settings.get('camera_display')||'kombi');clusterOutput.setMode(cameraDisplayMode);renderSafe();}});
- gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';warningSettings=true;}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v){mapMotion.reset();titleBar.hide();}notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
+ gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v){mapMotion.reset();titleBar.hide();}notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
  // This timer is independent of ctx.loop(), which stops when MAIN is hidden.
  const motionTimer=setInterval(motionTick,100);
  const backgroundTimer=setInterval(()=>{hudEditor.tick();if(!mapcamFreshFix(fix,Date.now()))handleGpsLoss();syncBackgroundNotification();},250);
@@ -1019,8 +961,8 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  if(typeof ctx.onLayout==='function')ctx.onLayout(()=>renderSafe());
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
-  if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.107 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+  if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
+ log.info('SpeedCAM 0.9.108 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

@@ -140,12 +140,17 @@ async function run(){
       await tap(100,160);check('RADAR');await tap(100,265);check('ADD');
       await tap(1280,46);check('ADD_COORDS');await tap(400,470);check('ADD');
       await tap(100,360);check('MY');await tap(100,470);check('SETTINGS');
-      await tap(1400,35);check('HUD_POSITION');
+      for(const k of ['alerts','sound','displays','city-maps','language','support'])assert((wire?wire.d.pageTargets:pageTargets).some(b=>b.key==='settings-'+k),k);
       const targets=()=>wire?wire.d.pageTargets:pageTargets;
       const button=async key=>{const b=targets().find(t=>t.key===key);assert(b,key);await tap(b.x+b.w/2,b.y+b.h/2);};
-      await button('hud-back');await button('action-BTN_ZOOM');check('WARNINGS');
+      await button('settings-displays');check('DISPLAYS');await button('settings-hud-position');check('HUD_POSITION');
+      await button('hud-back');check('DISPLAYS');await button('settings-back');check('SETTINGS');
+      await button('settings-close');check('CLOSE_APP');await button('settings-cancel');assert.equal(manualCloses,0);
+      await button('settings-alerts');check('WARNINGS');
+      await button('warning-setting-mapcam_distance');check('DISTANCE');await button('settings-back');
+      await button('warning-setting-mapcam_excess');check('THRESHOLD');await button('settings-back');
       await button('warning-setting-banner_types');check('BANNERS');await button('type-back');
-      await button('settings-mixer');check('MIXER');
+      await button('settings-sound');check('SOUND');await button('warning-setting-mapcam_voice');check('VOICE_MODE');await button('settings-back');await button('settings-mixer');check('MIXER');
       await tap(100,45);check('MAP');
       const n=titleWrites.length;visibleHandler('MAIN',false);visibleHandler('MAIN',true);await settle();check('MAP');assert.equal(titleWrites.length,n+1);
       gpsHandler({fix:{lat:56.63,lon:47.928,headingDeg:0,accuracyM:5,speedKmh:0,timeMs:Date.now()},state:'fixed'});
@@ -230,12 +235,12 @@ async function run(){
       assert(pageTargets.some(t=>t.key==='settings-language')||wire,'Language button on settings');
       texts.length=0;tapHandler(100,50);await settle();save('03-map-en');
       assert(!texts.includes('SET LANGUAGE'),'Selection not requested again');
-      tapHandler(100,459);await settle();tapHandler(1390,352);await settle();save('04-language-switch');
+      tapHandler(100,459);await settle();tapHandler(510,360);await settle();save('04-language-switch');
       tapHandler(580,270);await settle();assert.equal(settings.ui_language,'ru');assert.equal(l.language(),'ru');
-      tapHandler(1390,352);await settle();tapHandler(1000,270);await settle();
-      if(wire){const b=wire.d.pageTargets.find(t=>t.key==='action-BTN_ZOOM');assert(b);wire.tap(b.x+b.w/2,b.y+b.h/2);}else buttons.BTN_ZOOM();await settle();save('05-notifications-en');
+      tapHandler(510,360);await settle();tapHandler(1000,270);await settle();
+      if(wire){const b=wire.d.pageTargets.find(t=>t.key==='settings-alerts');assert(b);wire.tap(b.x+b.w/2,b.y+b.h/2);}else buttons.BTN_ZOOM();await settle();save('05-notifications-en');
       tapHandler(400,101);await settle();save('06-banner-types-en');
-      tapHandler(1380,500);await settle();tapHandler(400,132);await settle();save('07-voice-types-en');
+      tapHandler(1380,500);await settle();tapHandler(400,175);await settle();save('07-voice-types-en');
       assert(!warnings.some(w=>/UI_RENDER_FAILED|ReferenceError|TypeError/.test(w)),warnings.join('\n'));
       console.log('PASS first-run language dialog, persistent selection, switch back, notification lists and controller targets');return;
     }
@@ -307,7 +312,7 @@ async function run(){
       wire.tap(571,94);await settle();assert.equal(counter(),beforeCounter);
       const old=activeStore.pending;wire.tap(1532,468);await settle();assert.notStrictEqual(activeStore.pending,old);
       await activeStore.pending;
-      await press('nav-SETTINGS');await press('settings-close');assert.equal(manualCloses,1,'Joystick activates close via lifecycle bridge');
+      await press('nav-SETTINGS');await press('settings-displays');await press('display-both');assert.equal(settings.camera_display,'both');await press('settings-back');await press('settings-close');assert.equal(manualCloses,0);await press('settings-confirm');assert.equal(manualCloses,1,'Joystick activates close via lifecycle bridge');
       console.log('PASS real application + packaged Display + RenderClient: touch and controller wire events');
       return;
     }
@@ -384,11 +389,11 @@ async function run(){
       for(let row=0;row<520;row++)assert.deepStrictEqual(alertCanvas.d.subarray(row*1600*4,(row*1600+266)*4),lastCanvas.d.subarray(row*1600*4,(row*1600+266)*4),'Warning must not cover sidebar');
       fs.writeFileSync(path.join(previewDir,'06-warning-example.png'),alertCanvas.png());
     }
-    for(const [y,title,fileName] of [[263,'🛰 GPS: ОЖИДАНИЕ КООРДИНАТ','02-add'],[361,'ПОКА НЕТ СОХРАНЁННЫХ КАМЕР','03-my-cameras'],[459,'ВЫБЕРИТЕ ДИСПЛЕЙ','04-settings']]){
+    for(const [y,title,fileName] of [[263,'🛰 GPS: ОЖИДАНИЕ КООРДИНАТ','02-add'],[361,'ПОКА НЕТ СОХРАНЁННЫХ КАМЕР','03-my-cameras'],[459,'ДИСПЛЕИ','04-settings']]){
       texts.length=0;tapHandler(100,y);await settle();assert(texts.some(t=>t.includes(title)),'Sidebar opens '+title);save(fileName);
     }
     const staticImages=images;loopHandler();await settle();assert.strictEqual(images,staticImages,'An unchanged settings screen must not redraw on every loop tick');
-    tapHandler(980,180);await settle();assert.strictEqual(settings.camera_display,'both','Display tile selects KOMBI + HUD');
+    tapHandler(525,244);await settle();tapHandler(500,295);await settle();assert.strictEqual(settings.camera_display,'both','Display tile selects KOMBI + HUD');
     buttons.BTN_ZOOM();await settle();save('05-warning-settings');
     const forceBeforeNotice=settings.audio_force_notifications;
     texts.length=0;settings.audio_force_notifications='on';changeHandler('audio_force_notifications');await settle();
@@ -402,25 +407,25 @@ async function run(){
     tapHandler(1000,366);await settle();assert.strictEqual(settings.notification_banner_type_school,'on');
     tapHandler(1000,366);await settle();assert.strictEqual(settings.notification_banner_type_school,'off');
     tapHandler(1380,500);await settle();
-    tapHandler(400,132);await settle();save('notification-voice-types');
+    tapHandler(400,175);await settle();save('notification-voice-types');
     if(native)assert(pageTargets.some(t=>t.key==='type-voice-bump'),'Bump voice checkbox available to joystick');
     tapHandler(1000,400);await settle();assert.strictEqual(settings.notification_voice_type_bump,'on');
     tapHandler(1000,400);await settle();assert.strictEqual(settings.notification_voice_type_bump,'off');
     tapHandler(1380,500);await settle();
     const voiceBefore=settings.mapcam_voice;
-    tapHandler(280,140);tapHandler(400,118);await settle();assert.strictEqual(settings.mapcam_voice,voiceBefore,'Padding and row gaps must not change settings');
-    tapHandler(400,164);await settle();assert.strictEqual(settings.mapcam_voice,'off','Voice defaults to speeding; next option is off');
-    tapHandler(400,196);await settle();assert.strictEqual(settings.notification_beeper,'off','Touch disables beeper independently of voice');
+    tapHandler(1400,480);await settle();tapHandler(255,140);tapHandler(400,146);await settle();assert.strictEqual(settings.mapcam_voice,voiceBefore,'Padding and row gaps must not change settings');
+    tapHandler(400,175);await settle();tapHandler(400,375);await settle();assert.strictEqual(settings.mapcam_voice,'off','Voice defaults to speeding; next option is off');
+    tapHandler(400,260);await settle();assert.strictEqual(settings.notification_beeper,'off','Touch disables beeper independently of voice');
     assert.strictEqual(settings.mapcam_voice,'off');
-    tapHandler(400,196);await settle();assert.strictEqual(settings.notification_beeper,'auto');
+    tapHandler(400,260);await settle();assert.strictEqual(settings.notification_beeper,'auto');
     assert.strictEqual(settings.notification_volume,'40','Fresh startup selects volume level 2');
-    tapHandler(1400,257);await settle();assert.strictEqual(settings.notification_volume,'20','Volume minus selects the first of five levels');
-    tapHandler(1500,257);await settle();assert.strictEqual(settings.notification_volume,'40');
-    for(let i=0;i<3;i++)tapHandler(1500,257);
-    tapHandler(1500,257);assert.strictEqual(settings.notification_volume,'100','Volume maximum clamps');
-    for(let i=0;i<11;i++)tapHandler(1400,257);
+    tapHandler(1050,100);await settle();assert.strictEqual(settings.notification_volume,'20','Volume minus selects the first of five levels');
+    tapHandler(1500,100);await settle();assert.strictEqual(settings.notification_volume,'40');
+    for(let i=0;i<3;i++)tapHandler(1500,100);
+    tapHandler(1500,100);assert.strictEqual(settings.notification_volume,'100','Volume maximum clamps');
+    for(let i=0;i<11;i++)tapHandler(1050,100);
     assert.strictEqual(settings.notification_volume,'20','Volume minimum clamps at the first of five levels');
-    for(let i=0;i<2;i++)tapHandler(1500,257);
+    for(let i=0;i<2;i++)tapHandler(1500,100);
     await settle();save('14-volume-settings');
     settings.mapcam_voice='always';
     tapHandler(100,50);await settle();
@@ -439,21 +444,21 @@ async function run(){
     await new Promise(resolve=>setTimeout(resolve,30));
     buttons.BTN_ZOOM();await new Promise(resolve=>setTimeout(resolve,30));
     assert(texts.some(t=>t.includes('УВЕДОМЛЕНИЯ')));
-    texts.length=0;buttons.BTN_REFRESH();await settle();assert(texts.includes('ВЫБЕРИТЕ ДИСПЛЕЙ'),'Button 4 opens displays');assert.strictEqual(settings.mapcam_voice,'always','Opening displays preserves voice settings');buttons.BTN_ZOOM();await settle();tapHandler(400,164);assert.strictEqual(settings.mapcam_voice,'speeding');
-    buttons.BTN_CAM_NEXT();tapHandler(400,288);assert.strictEqual(settings.mapcam_excess,'10');
+    texts.length=0;buttons.BTN_REFRESH();await settle();assert(texts.includes('ВЫБЕРИТЕ ДИСПЛЕЙ'),'Button 4 opens displays');assert.strictEqual(settings.mapcam_voice,'always','Opening displays preserves voice settings');buttons.BTN_ZOOM();await settle();tapHandler(1400,480);await settle();tapHandler(400,175);await settle();tapHandler(400,250);await settle();assert.strictEqual(settings.mapcam_voice,'speeding');
+    buttons.BTN_ZOOM();await settle();tapHandler(400,325);await settle();tapHandler(400,211);await settle();assert.strictEqual(settings.mapcam_excess,'10');
     assert(texts.includes('Авто: база + скорость'),'Automatic distance is visible in settings');
-    buttons.BTN_CAM_NEXT();tapHandler(400,319);assert.strictEqual(settings.mapcam_distance,'base');
-    tapHandler(400,319);assert.strictEqual(settings.mapcam_distance,'500');
-    tapHandler(400,350);assert.strictEqual(settings.auto_monitor,'off');
-    tapHandler(400,350);assert.strictEqual(settings.auto_monitor,'on');
-    tapHandler(400,381);assert.strictEqual(settings.mapcam_repeat200,'off');tapHandler(400,381);assert.strictEqual(settings.mapcam_repeat200,'on');
+    tapHandler(400,255);await settle();tapHandler(400,170);await settle();assert.strictEqual(settings.mapcam_distance,'base');
+    tapHandler(400,255);await settle();tapHandler(400,215);await settle();assert.strictEqual(settings.mapcam_distance,'500');
+    tapHandler(400,480);await settle();tapHandler(1050,480);await settle();assert.strictEqual(settings.auto_monitor,'off');
+    tapHandler(1050,480);await settle();buttons.BTN_ZOOM();await settle();assert.strictEqual(settings.auto_monitor,'on');
+    tapHandler(400,405);await settle();assert.strictEqual(settings.mapcam_repeat200,'off');tapHandler(400,405);await settle();assert.strictEqual(settings.mapcam_repeat200,'on');
     if(native)assert(!pageTargets.some(t=>/warning-setting-(central_notifications|radar_no_duplicate)/.test(t.key)),'Removed preferences have no joystick targets');
-    tapHandler(400,226);await settle();assert.equal(audioDiagnostic.screen,'beeper-sounds');save('beeper-sounds-list');
+    tapHandler(1400,480);await settle();tapHandler(400,325);await settle();assert.equal(audioDiagnostic.screen,'beeper-sounds');save('beeper-sounds-list');
     tapHandler(1100,270);await settle();assert.equal(audioDiagnostic.beeperPanel.id,'7');assert(!audioDiagnostic.savedSound);
     tapHandler(900,454);await settle();assert.equal(audioDiagnostic.savedSound,'7');save('beeper-sounds-saved');
-    tapHandler(1350,454);await settle();assert(texts.includes('УВЕДОМЛЕНИЯ'));save('beeper-notification-settings');
-    tapHandler(1020,34);await settle();assert.equal(audioDiagnostic.screen,'mixer');assert.equal(audioRequests.slice(-1)[0].action,'audio-mixer-get');
-    tapHandler(1400,454);await settle();assert(texts.includes('УВЕДОМЛЕНИЯ'),'Mixer Back returns to notification settings');
+    tapHandler(1350,454);await settle();assert(texts.includes('ЗВУК'));save('beeper-notification-settings');
+    tapHandler(1020,410);await settle();assert.equal(audioDiagnostic.screen,'mixer');assert.equal(audioRequests.slice(-1)[0].action,'audio-mixer-get');
+    tapHandler(1400,454);await settle();assert(texts.includes('ЗВУК'),'Mixer Back returns to notification settings');
     gpsHandler({state:'lost',fix:null});loopHandler();
     await new Promise(resolve=>setTimeout(resolve,30));
     assert(!warnings.some(w=>/UI_RENDER_FAILED|render:|ReferenceError|TypeError/.test(w)),warnings.join('\n'));
@@ -464,8 +469,8 @@ async function run(){
     const settingsBefore=JSON.stringify(settings),voiceBeforeEngineering=voiceTests;
     buttons.BTN_CAM_NEXT();buttons.BTN_ZOOM();buttons.BTN_REFRESH();await settle();
     assert.strictEqual(JSON.stringify(settings),settingsBefore,'Unused engineering keys must not change user settings');
-    tapHandler(500,397);await settle();assert.strictEqual(voiceTests,voiceBeforeEngineering+1,'Engineering test button uses the existing output test');
-    texts.length=0;tapHandler(1200,397);await settle();assert(!texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Back button exits engineering');
+    tapHandler(1280,480);await settle();assert.strictEqual(voiceTests,voiceBeforeEngineering+1,'Engineering test button uses the existing output test');
+    texts.length=0;tapHandler(355,480);await settle();assert(!texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Back button exits engineering');
     tapHandler(100,50);texts.length=0;
     for(let i=0;i<9;i++)tapHandler(100,459);
     await settle();assert(!texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Leaving resets unlock sequence');
@@ -545,7 +550,7 @@ async function run(){
       input();
       for(const id of ['MAP','RADAR','ADD','MY','SETTINGS'])assert(pageTargets.some(t=>t.key==='nav-'+id));
       assert(!pageTargets.some(t=>t.key.startsWith('action-')));
-      for(const [id,title] of [['RADAR','РАДАР'],['ADD','ДОБАВИТЬ КАМЕРУ'],['MY','МОИ КАМЕРЫ'],['SETTINGS','НАСТРОЙКИ'],['MAP','КАРТА КАМЕР']]){texts.length=0;await press('nav-'+id);assert(texts.includes(title)||(id==='SETTINGS'&&texts.includes('УВЕДОМЛЕНИЯ')),'Knob + press opens '+id);}
+      for(const [id,title] of [['RADAR','РАДАР'],['ADD','ДОБАВИТЬ КАМЕРУ'],['MY','МОИ КАМЕРЫ'],['SETTINGS','НАСТРОЙКИ'],['MAP','КАРТА КАМЕР']]){texts.length=0;await press('nav-'+id);assert(texts.includes(title)||(id==='SETTINGS'&&texts.includes('ЗВУК')),'Knob + press opens '+id);}
       await press('nav-ADD');save('add-coordinates');await press('add-manual');
       for(const key of ['5','5','dot','7','5','1','2','4','4','field-1','3','7','dot','6','1','8','4','2','3'])await press('coord-'+key);
       save('coordinate-editor');await press('coord-apply');save('manual-point');
@@ -575,14 +580,14 @@ async function run(){
       for(const id of ['BTN_CAM_PREV','BTN_CAM_NEXT','BTN_ZOOM','BTN_REFRESH','BTN_VOICE_TEST','BTN_CAMERA_MENU'])assert.strictEqual(nativeButtonState[id],false,'Engineering hides native numbered button '+id);
       assert(!pageTargets.some(t=>t.key.startsWith('action-')),'Engineering has no numbered action targets');
       focus('nav-SETTINGS');
-      for(const key of ['engineering-test','engineering-back']){knob++;input();assert.strictEqual(controller.focusKey,'tgt:'+key,'Engineering rotation order');}
-      for(const key of ['engineering-test','nav-SETTINGS']){knob--;input();assert.strictEqual(controller.focusKey,'tgt:'+key,'Engineering reverse rotation');}
-      for(const key of ['engineering-test','engineering-back']){input(0,7);assert.strictEqual(controller.focusKey,'tgt:'+key,'Engineering downward navigation');input();}
-      for(const key of ['engineering-test','nav-SETTINGS']){input(0,1);assert.strictEqual(controller.focusKey,'tgt:'+key,'Engineering upward navigation');input();}
+      for(const key of ['motion-diagnostics','engineering-system']){knob++;input();assert.strictEqual(controller.focusKey,'tgt:'+key,'Engineering rotation order');}
+      for(const key of ['motion-diagnostics','nav-SETTINGS']){knob--;input();assert.strictEqual(controller.focusKey,'tgt:'+key,'Engineering reverse rotation');}
+      for(const key of ['motion-diagnostics','engineering-system']){input(0,7);assert.strictEqual(controller.focusKey,'tgt:'+key,'Engineering downward navigation');input();}
+      for(const key of ['motion-diagnostics','nav-SETTINGS']){input(0,1);assert.strictEqual(controller.focusKey,'tgt:'+key,'Engineering upward navigation');input();}
       assert(!pageTargets.some(t=>t.key==='engineering-overlay'),'Separate Overlay entry removed');
       await press('motion-diagnostics');assert(texts.includes('GPS / СКОРОСТЬ'),'Joystick opens the motion diagnostics page');
       await press('motion-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick returns from motion diagnostics');
-      await press('engineering-back');await press('settings-hud-position');assert(texts.includes('ПОЛОЖЕНИЕ HUD'));
+      await press('engineering-system');assert(texts.includes('СИСТЕМА И БАЗА'));await press('system-back');await press('engineering-back');await press('settings-displays');await press('settings-hud-position');assert(texts.includes('ПОЛОЖЕНИЕ HUD'));
       const hudKeys=['hud-left','hud-right','hud-up','hud-down','hud-test','hud-stripe','hud-full','hud-short','hud-smaller','hud-larger','hud-save','hud-reset','hud-back'];
       for(const key of hudKeys)assert(pageTargets.some(t=>t.key===key),'Focusable HUD control: '+key);
       focus('hud-left');for(const key of hudKeys.slice(1)){input(0,7);assert.equal(controller.focusKey,'tgt:'+key);input();}
@@ -646,17 +651,17 @@ async function run(){
       assert(pageTargets.some(t=>t.key==='engineering-displays'));save('engineering-current');
       assert.equal(clusterFixture.kombiTarget,'map');
       await press('engineering-kombi-target');assert.equal(settings.kombi_target,'panel');assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
-      tapHandler(1004,34);assert.equal(settings.kombi_target,'map');assert.equal(clusterFixture.kombiTarget,'map');
+      tapHandler(500,360);assert.equal(settings.kombi_target,'map');assert.equal(clusterFixture.kombiTarget,'map');
       const engineeringVoiceCount=voiceTests;
       await press('engineering-test');assert.strictEqual(voiceTests,engineeringVoiceCount+1,'Joystick activates engineering output test');
       texts.length=0;await press('engineering-back');assert(!texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick back exits engineering');
       assert.strictEqual(nativeButtonState.BTN_CAM_PREV,true,'Settings actions restore on leaving engineering');
-      await press('action-BTN_REFRESH');assert(!pageTargets.some(t=>t.key==='warning-setting-auto_monitor'),'Joystick button 4 opens displays');await press('action-BTN_ZOOM');assert(pageTargets.some(t=>t.key==='warning-setting-auto_monitor'),'Joystick button 3 opens notifications');
+      await press('settings-displays');assert(pageTargets.some(t=>t.key==='display-hud'));await press('settings-back');await press('settings-alerts');assert(pageTargets.some(t=>t.key==='warning-setting-banner_types'));await press('settings-sound');
       const volumeBefore=Number(settings.notification_volume);
       await press('volume-down');assert.strictEqual(Number(settings.notification_volume),volumeBefore-20,'Joystick decreases volume');
       await press('volume-up');assert.strictEqual(Number(settings.notification_volume),volumeBefore,'Joystick increases volume');
       for(const key of ['auto_monitor','notification_beeper']){
-        const before=settings[key];await press('warning-setting-'+key);
+        if(key==='auto_monitor')await press('settings-back');else await press('settings-sound');const before=settings[key];await press('warning-setting-'+key);
         assert.notStrictEqual(settings[key],before,'Joystick changes '+key);
         if(key==='notification_beeper')await press('warning-setting-'+key);
       }
@@ -755,7 +760,7 @@ async function run(){
     for(let i=0;i<50;i++){motionClock+=100;vehicleFixture.accept({speedVehicleCentreOfGravity:81*64});motionTick();}assert.strictEqual(lastGpsOutput,'lost','Expired reserve shows persistent GPS loss');
     texts.length=0;loopHandler();await settle();assert(!texts.includes('🛰 GPS: НЕТ СИГНАЛА / РАСЧЁТ'),'Expired reserve must disappear');
     for(let i=0;i<10;i++)tapHandler(100,459);await settle();
-    tapHandler(1400,34);await settle();assert(texts.includes('GPS / СКОРОСТЬ'));save('motion-diagnostics');
+    tapHandler(500,115);await settle();assert(texts.includes('GPS / СКОРОСТЬ'));save('motion-diagnostics');
     tapHandler(923,470);await settle();
     motionClock=null;
     // Real app settings must reach the detector, not merely change the UI label.
@@ -784,10 +789,10 @@ async function run(){
     assert(beeperState&&beeperState.cameraId===speedPoint.id,'Fresh GPS resumes monitoring with app hidden');
     assert(voiceWarnings>beforeSleepVoice,'Fresh GPS resumes voice without user action');
     recoveryFixture.stop();
-    visibleHandler('MAIN',true);tapHandler(100,459);await settle();buttons.BTN_REFRESH();await settle();
+    visibleHandler('MAIN',true);tapHandler(100,459);await settle();
     assert(texts.includes('ЗАКРЫТЬ ПРОГРАММУ'),'Close button shown on settings');
-    tapHandler(1020,34);await settle();assert.equal(manualCloses,1,'Touch closes through lifecycle bridge');
-    tapHandler(1020,34);await settle();assert.equal(manualCloses,1,'Close is idempotent');
+    tapHandler(1440,480);await settle();assert.equal(manualCloses,0);tapHandler(1400,480);await settle();assert.equal(manualCloses,1,'Touch closes through lifecycle bridge');
+    tapHandler(1400,480);await settle();assert.equal(manualCloses,1,'Close is idempotent');
     activeStore.current.near=oldNear;activeStore.current.nearWarnings=oldNearWarnings;
     assert(!warnings.some(w=>/UI_RENDER_FAILED|render:|ReferenceError|TypeError/.test(w)),warnings.join('\n'));
     console.log('App startup/render smoke test passed; images:',images,'RSS MiB:',Math.round(process.memoryUsage().rss/1048576));

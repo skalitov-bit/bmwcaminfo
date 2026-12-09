@@ -4,7 +4,7 @@ function section(view,dialog,warnings,types,maps,audio){
  if(dialog)return {language:'LANGUAGE',hdd:'HDD_NOTICE',support:'SUPPORT'}[dialog];
  if(view==='SETTINGS'&&warnings)return 'WARNINGS';
  if(view==='NOTIFICATION_TYPES')return types.channel==='banner'?'BANNERS':'VOICES';
- if(view==='CITY_MAPS')return maps.showStorage?'HDD':maps.scope==='russia'?'RU_MAPS':maps.scope==='germany'?'DE_MAPS':'CITY_MAPS';
+ if(view==='CITY_MAPS')return maps.showStorage?'HDD':maps.scope==='installed'?'INSTALLED_MAPS':maps.scope==='russia'?'RU_MAPS':maps.scope==='germany'?'DE_MAPS':'CITY_MAPS';
  if(view==='AUDIO_CHANNELS')return {mixer:'MIXER','beeper-sounds':'BEEPER',share:'SHARE',report:audio.reportHome==='engineering'?'DISPLAY_LOG':'REPORT',duck:'DUCK'}[audio.screen]||view;
  return view;
 }

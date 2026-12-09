@@ -4,8 +4,8 @@
 const ORDER=['nav-MAP','nav-RADAR','nav-ADD','nav-MY','nav-SETTINGS',
  'action-BTN_CAM_PREV','action-BTN_CAM_NEXT','action-BTN_ZOOM',
  'action-BTN_REFRESH','action-BTN_VOICE_TEST','action-BTN_CAMERA_MENU',
- 'settings-close','settings-hud-position','hud-left','hud-right','hud-up','hud-down','hud-test','hud-stripe','hud-full','hud-short','hud-smaller','hud-larger','hud-save','hud-reset','hud-back',
- 'engineering-test','engineering-back','engineering-audio','engineering-displays','engineering-kombi-target','motion-diagnostics','audio-scan','audio-prev','audio-next','audio-voice','audio-beeper','audio-both','audio-heard','audio-independent','audio-mode','audio-save','audio-reset','audio-back'];
+ 'settings-alerts','settings-sound','settings-displays','settings-city-maps','settings-language','settings-support','warning-setting-auto_monitor','settings-close','display-kombi','display-hud','display-both','display-off','settings-hud-position','hud-left','hud-right','hud-up','hud-down','hud-test','hud-stripe','hud-full','hud-short','hud-smaller','hud-larger','hud-save','hud-reset','hud-back',
+ 'motion-diagnostics','engineering-system','engineering-audio','engineering-displays','engineering-kombi-target','engineering-phone','engineering-back','engineering-test','audio-scan','audio-prev','audio-next','audio-voice','audio-beeper','audio-both','audio-heard','audio-independent','audio-mode','audio-save','audio-reset','audio-back'];
 // Knob rotation follows draw order. Tilts follow the two visible columns.
 const ADD_NEIGHBOURS={
  'add-gps':{W:'nav-ADD',E:'add-manual',S:'add-type'},
