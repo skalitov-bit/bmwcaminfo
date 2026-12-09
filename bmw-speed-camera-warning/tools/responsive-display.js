@@ -14,12 +14,47 @@ function geometry(screen){
   ox:box.x+(box.w-PAGE.w*scale)/2,oy:box.y+(box.h-PAGE.h*scale)/2,box};
 }
 function enabled(d){return !!(d.spec&&d.spec.responsiveMain&&d.screen&&d.screen.name==='MAIN');}
+// Opaque RGBA, matching Canvas.drawImage. Sample at pixel centres and clamp
+// both neighbours to the page so letterboxing cannot bleed into the edges.
+// Interpolate red and blue in parallel. Each 8-bit channel has its own
+// 16-bit lane, so a weighted sum including rounding cannot carry over.
+function mixRGB(a,b,t){
+ const rb=(((a&0xff00ff)*(256-t)+(b&0xff00ff)*t+0x800080)>>>8)&0xff00ff;
+ const g=(((a&0xff00)*(256-t)+(b&0xff00)*t+0x8000)>>>8)&0xff00;
+ return rb|g;
+}
+function bilinear(out,cv,x,y,w,h){
+ const sw=cv.w,sh=cv.h;
+ const src=new Uint32Array(cv.d.buffer,cv.d.byteOffset,sw*sh);
+ const dst=new Uint32Array(out.d.buffer,out.d.byteOffset,out.w*out.h);
+ const left=Math.max(0,Math.round(x)),right=Math.min(out.w,Math.round(x+w));
+ const top=Math.max(0,Math.round(y)),bottom=Math.min(out.h,Math.round(y+h));
+ // Use the rounded raster footprint for sampling as well as clipping.
+ x=left;y=top;w=right-left;h=bottom-top;
+ const columns=new Int32Array(right*3);
+ for(let i=left;i<right;i++){
+  const u=Math.min(sw-1,Math.max(0,(i+.5-x)*sw/w-.5)),a=Math.floor(u);
+  columns[i*3]=a;columns[i*3+1]=Math.min(a+1,sw-1);
+  columns[i*3+2]=Math.round((u-a)*256);
+ }
+ for(let j=top;j<bottom;j++){
+  const v=Math.min(sh-1,Math.max(0,(j+.5-y)*sh/h-.5)),b=Math.floor(v);
+  const fy=Math.round((v-b)*256),row=b*sw,next=Math.min(b+1,sh-1)*sw;
+  let dest=j*out.w+left;
+  for(let i=left*3;i<right*3;i+=3,dest++){
+   const a=columns[i],c=columns[i+1],fx=columns[i+2];
+   const upper=mixRGB(src[row+a],src[row+c],fx);
+   const lower=mixRGB(src[next+a],src[next+c],fx);
+   dst[dest]=mixRGB(upper,lower,fy)|0xff000000;
+  }
+ }
+}
 function softwareImage(cv,screen,destination){
  if(!(cv instanceof Canvas)||cv.w!==PAGE.w||cv.h!==PAGE.h)return cv;
  const p=geometry(screen),b=p.box,cap=Math.min(1,1836/b.w,960/b.h);
  const w=Math.round(b.w*cap),h=Math.round(b.h*cap);
  const result=(destination instanceof Canvas&&destination!==cv&&destination.w===w&&destination.h===h?destination:new Canvas(w,h)).clear('#000000');
- result.drawImage(cv.d,cv.w,cv.h,(p.ox-b.x)*cap,(p.oy-b.y)*cap,cv.w*p.scale*cap,cv.h*p.scale*cap);
+ bilinear(result,cv,(p.ox-b.x)*cap,(p.oy-b.y)*cap,cv.w*p.scale*cap,cv.h*p.scale*cap);
  return result;
 }
 class SoftwareFrames {
@@ -61,8 +96,47 @@ function snapshot(d){
   touchEvents:d.touchEvents||0,ccuEvents:d.ccuEvents||0,recoveryAttempts:d.recoveryAttempts||0,
   path:g&&g.path||null,layout:'wide-no-bar'};
 }
+// Keep input coordinates and scene geometry unchanged. Only snap thin UI
+// dividers and frames on the MAIN recorder, never the shared renderer.
+function alignPage(cv,p){
+ cv.pixelX=p.ox;cv.pixelY=p.oy;
+ if(cv.pixelAligned)return cv;
+ cv.pixelAligned=true;
+ const line=cv.line,stroke=cv.strokeRoundRect,fill=cv.fillRect;
+ function edge(n,k,o){return (Math.round(n*k+o)-o)/k;}
+ cv.line=function(x,y,u,v,width,color){
+  if(width>0&&width<=3&&(x===u||y===v)){
+   const k=this.textScale,t=Math.max(1,Math.round(width*k));
+   if(y===v)y=v=edge(y,k,this.pixelY-t/2);
+   else x=u=edge(x,k,this.pixelX-t/2);
+   width=t/k;
+  }
+  return line.call(this,x,y,u,v,width,color);
+ };
+ cv.strokeRoundRect=function(x,y,w,h,r,width,color){
+  if(width>0&&width<=3&&w>=4&&h>=4){
+   const k=this.textScale,right=edge(x+w,k,this.pixelX),bottom=edge(y+h,k,this.pixelY);
+   x=edge(x,k,this.pixelX);y=edge(y,k,this.pixelY);
+   w=right-x;h=bottom-y;width=Math.max(1,Math.round(width*k))/k;
+  }
+  return stroke.call(this,x,y,w,h,r,width,color);
+ };
+ cv.fillRect=function(x,y,w,h,color){
+  const k=this.textScale;
+  if(h>0&&h<=3&&w>=4){y=edge(y,k,this.pixelY);h=Math.max(1,Math.round(h*k))/k;}
+  if(w>0&&w<=3&&h>=4){x=edge(x,k,this.pixelX);w=Math.max(1,Math.round(w*k))/k;}
+  return fill.call(this,x,y,w,h,color);
+ };
+ return cv;
+}
 function install(Display){
  const proto=Display.prototype;
+ const canvas=proto.canvas;
+ proto.canvas=function(w,h){
+  const cv=canvas.call(this,w,h);
+  if(enabled(this)&&w===PAGE.w&&h===PAGE.h&&this.active())alignPage(cv,this.place);
+  return cv;
+ };
  const place=proto._place,chrome=proto._drawChrome,claim=proto._claimTabs;
  const ownable=proto.ownable,head=proto.headH,bar=proto.barH;
  proto._place=function(){

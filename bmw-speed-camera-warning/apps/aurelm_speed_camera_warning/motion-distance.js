@@ -31,6 +31,7 @@ class MotionDistance{
   const before=this.value(),s=this.speed(),phase=hit.state&&hit.state.phase||'point';
   let factor=0;
   if(Number.isFinite(fix.headingDeg))factor=Math.cos(diff(fix.headingDeg,bearing(fix,hit.camera))*Math.PI/180);
+  if(phase==='point'&&(hit.roadConfirmed||hit.state&&hit.state.roadConfirmed))factor=1;
   if(phase==='rear'&&hit.distanceM<1)factor=-1;
   if(phase==='section')factor=old&&old.key===key&&fix.timeMs>old.fix.timeMs&&fix.speedKmh>5?Math.max(0,Math.min(1,(old.distance-hit.distanceM)/((fix.timeMs-old.fix.timeMs)/1000)/(fix.speedKmh/3.6))):0;
   factor=Math.max(-1,Math.min(1,Number.isFinite(factor)?factor:0));

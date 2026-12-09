@@ -5,6 +5,16 @@ function project(lat,lon,center,scale,area,heading,located){
  const h=(heading||0)*Math.PI/180,right=east*Math.cos(h)-north*Math.sin(h),forward=east*Math.sin(h)+north*Math.cos(h);
  return [area.x+area.w/2+right*scale,area.y+(located?area.h-48:area.h/2)-forward*scale];
 }
+// Compute the rotation once per displayed frame, shared by every map layer.
+function frameProjector(center,scale,area,heading,located){
+ const h=heading*Math.PI/180,c=Math.cos(h),s=Math.sin(h);
+ const sx=111320*Math.cos(center.lat*Math.PI/180)*scale,sy=111320*scale;
+ const x=area.x+area.w/2,y=area.y+(located?area.h-48:area.h/2);
+ return (lat,lon)=>{
+  const east=(lon-center.lon)*sx,north=(lat-center.lat)*sy;
+  return [x+east*c-north*s,y-east*s-north*c];
+ };
+}
 class MapOrientation{
  constructor(){this.heading=0;this.time=-Infinity;}
  update(fix){
@@ -24,4 +34,4 @@ class MapPosition extends MapOrientation{
   return this.heading;
  }
 }
-module.exports={project,MapOrientation,MapPosition};
+module.exports={project,frameProjector,MapOrientation,MapPosition};

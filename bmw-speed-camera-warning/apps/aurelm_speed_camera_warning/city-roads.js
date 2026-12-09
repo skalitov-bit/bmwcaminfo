@@ -26,11 +26,13 @@ class CityRoads{
   for(let x=Math.floor(Math.max(b[0],q[0])*100);x<=Math.floor(Math.min(b[2],q[2])*100);x++)for(let y=Math.floor(Math.max(b[1],q[1])*100);y<=Math.floor(Math.min(b[3],q[3])*100);y++){const k=x+','+y;if(this.meta.cells[k])keys.push(k);}
   return keys.sort((a,b)=>{const aa=a.split(',').map(Number),bb=b.split(',').map(Number);return Math.pow(aa[0]-p.lon*100,2)+Math.pow(aa[1]-p.lat*100,2)-Math.pow(bb[0]-p.lon*100,2)-Math.pow(bb[1]-p.lat*100,2);}).slice(0,320);
  }
+ async readCell(k){const v=this.meta.cells[k],b=await range(this.file,this.start+v[0],v[1]),raw=await inflate(b,v[2]);
+    const rows=validateRoads(JSON.parse(raw.toString('utf8')));if(rows.length!==v[3])throw Error('MAP_CELL_COUNT');return rows;
+ }
  async ensure(p,radius,bounds){if(this.closed)return false;const keys=this.contains(p)?this.keys(p,Math.min(6500,radius),bounds):[],sig=keys.slice().sort().join('|');if(sig===this.wanted)return this.pending||false;
   // One reader at a time: callers retry the newest viewport after this batch.
   if(this.pending)return this.pending;this.wanted=sig;const gen=this.generation,start=Date.now();
-  this.pending=(async()=>{for(const k of keys){if(this.closed||gen!==this.generation)return false;if(this.cache.has(k))continue;const v=this.meta.cells[k],b=await range(this.file,this.start+v[0],v[1]),raw=await inflate(b,v[2]);if(this.closed||gen!==this.generation)return false;
-    const rows=validateRoads(JSON.parse(raw.toString('utf8')));if(rows.length!==v[3])throw Error('MAP_CELL_COUNT');this.cache.set(k,{rows,bytes:v[2]});this.cacheBytes+=v[2];this.stats.reads++;this.stats.bytes+=v[1];}
+  this.pending=(async()=>{for(const k of keys){if(this.closed||gen!==this.generation)return false;if(this.cache.has(k))continue;const v=this.meta.cells[k],rows=await this.readCell(k);if(this.closed||gen!==this.generation)return false;this.cache.set(k,{rows,bytes:v[2]});this.cacheBytes+=v[2];this.stats.reads++;this.stats.bytes+=v[1];}
    if(this.closed||gen!==this.generation)return false;const want=new Set(keys);for(const [k,v] of this.cache){if(!want.has(k)){this.cache.delete(k);this.cacheBytes-=v.bytes;}}
    // Budget is decoded JSON bytes, not an RSS promise. Dense views keep nearest cells.
    let bytes=0;this.rows=[];for(const k of keys){const v=this.cache.get(k);if(!v)continue;if(bytes+v.bytes>12*1024*1024){this.cache.delete(k);this.cacheBytes-=v.bytes;continue;}bytes+=v.bytes;this.rows.push.apply(this.rows,v.rows);}

@@ -1,6 +1,6 @@
 'use strict';
 // Independent implementation of the verified MC85 point/section rules.
-// No Android runtime, MapCam executable code or inferred OSM roads are used.
+// An optional directed road prediction replaces the point sector when available.
 const {warningRange,isSpeeding,MAX_WARNING_RANGE_M}=require('./notification-rules');
 const {usable,geometryAccuracy}=require('./gps-quality');
 const R=6371000, DEG=Math.PI/180, M=111320;
@@ -37,7 +37,7 @@ function pathSegments(camera){
  }
  return {segments,total};
 }
-function projectPath(path,fix,heading){
+function projectPath(path,fix,heading,road){
  let hit=null;
  path.segments.forEach((s,i)=>{
   if(diff(heading,s.heading)>=20)return;
@@ -48,10 +48,19 @@ function projectPath(path,fix,heading){
   // Before the first point use the point sector, not a falsely entered section.
   if(t<0&&i===0)return;
   const along=s.start+clamp*s.len, end=i===path.segments.length-1&&t>1;
+  if(road&&!end&&road.acceptsSection){
+   // Compare a nearby point on the section, not its potentially distant end.
+   const u=Math.min(1,clamp+35/s.len);
+   if(u>clamp&&!road.acceptsSection({lat:s.a.lat+(s.b.lat-s.a.lat)*u,lon:s.a.lon+(s.b.lon-s.a.lon)*u,heading:s.heading}))return;
+  }
   if(!hit||lateral<hit.lateral)hit={lateral,along,end,distanceM:Math.max(0,path.total-along)};
  });return hit;
 }
-function pointHit(camera,fix,heading,width,range,maxRange=2000,trajectory){
+function pointHit(camera,fix,heading,width,range,maxRange=2000,trajectory,road){
+ if(road){
+  const hit=road.hit(camera,width);
+  return hit&&hit.distanceM<=Math.min(range,maxRange)?hit:null;
+ }
  if(adjacentRoad(camera,trajectory))return null;
  const curved=curveHit(camera,trajectory,width,range,maxRange);
  if(curved)return curved;
@@ -85,21 +94,22 @@ class MapcamWarnings{
  constructor(options){this.options=Object.assign({distanceM:0,excessKmh:0,voice:'always',hours:false},options||{});
   this.reset();}
  configure(options){Object.assign(this.options,options);this.reset();}
- reset(){this.states=Object.create(null);this.previous=null;this.previousTrajectory=null;this.heading=null;this.paths=Object.create(null);}
+ reset(){this.states=Object.create(null);this.previous=null;this.previousRoad=null;this.previousTrajectory=null;this.heading=null;this.paths=Object.create(null);}
  // Loss of GPS clears live control. Rejoining a section starts a partial observation.
- suspend(){this.states=Object.create(null);this.previous=null;this.previousTrajectory=null;this.heading=null;}
- update(fix,cameras,now,trajectory){
+ suspend(){this.states=Object.create(null);this.previous=null;this.previousRoad=null;this.previousTrajectory=null;this.heading=null;}
+ update(fix,cameras,now,trajectory,road){
   now=Number.isFinite(now)?now:Date.now();
   if(!freshFix(fix,now)){this.suspend();return [];}
   trajectory=withDensity(trajectory,cameras);
   const previous=this.previous;
   if(previous&&fix.timeMs<=previous.timeMs)return [];
+  const previousRoad=this.previousRoad;this.previousRoad=road||null;
   const previousTrajectory=this.previousTrajectory;this.previousTrajectory=trajectory||null;
   this.previous=fix;
   if(!previous)return [];
   const dt=(fix.timeMs-previous.timeMs)/1000,moved=distance(previous,fix);
   if(dt>3||moved>Math.max(60,Math.max(previous.speedKmh,fix.speedKmh)/3.6*dt*2+15)){
-   this.states=Object.create(null);this.previousTrajectory=null;this.heading=null;return [];
+   this.states=Object.create(null);this.previousRoad=null;this.previousTrajectory=null;this.heading=null;return [];
   }
   if(moved>2&&fix.speedKmh>5)this.heading=bearing(previous,fix);
   if(this.heading===null)return [];
@@ -112,13 +122,13 @@ class MapcamWarnings{
    let state=this.states[id];
    const canEnter=fix.speedKmh>15&&moved>0.01;
    if(!state&&!canEnter)return;
-   const closingKmh=fix.speedKmh*Math.max(0,Math.cos(diff(this.heading,bearing(fix,c))*DEG));
+   const closingKmh=road?fix.speedKmh:fix.speedKmh*Math.max(0,Math.cos(diff(this.heading,bearing(fix,c))*DEG));
    // Once acquired, braking must not shrink the range and hide a live warning.
    const range=Math.max(state&&state.warningRangeM||0,warningRange(c,o,closingKmh));
    let path=null,hit=null;
    if(SECTION_TYPES.indexOf(c.mapcamTypeCode)>=0&&Array.isArray(c.mapcamPath)&&c.mapcamPath.length>=2){
     path=this.paths[id]||(this.paths[id]=pathSegments(c));
-    hit=projectPath(path,fix,this.heading);
+    hit=projectPath(path,fix,this.heading,state&&state.phase==='section'?null:road);
    }
    const section=hit&&!hit.end;
    const width=state?state.width:c.mapcamAngleDeg;
@@ -137,11 +147,11 @@ class MapcamWarnings{
      // Normal point control ends on a passed sample even when it missed the plane.
      if(state.distanceM<120&&d<150&&diff(this.heading,bearing(fix,c))>150){finish();return;}
     }
-    hit=pointHit(c,fix,this.heading,Number.isFinite(width)?width:60,range,MAX_WARNING_RANGE_M,trajectory);
+    hit=pointHit(c,fix,this.heading,Number.isFinite(width)?width:60,range,MAX_WARNING_RANGE_M,trajectory,road);
    }
    if(!hit)return;
    // Two consistent positions are required. Allow the first to be just outside entry distance.
-   if(!state&&!section&&!pointHit(c,previous,this.heading,Number.isFinite(width)?width:60,range+250,MAX_WARNING_RANGE_M+250,previousTrajectory))return;
+   if(!state&&!section&&!pointHit(c,previous,this.heading,Number.isFinite(width)?width:60,range+250,MAX_WARNING_RANGE_M+250,previousTrajectory,previousRoad))return;
    if(!state){state=this.states[id]={camera:c,phase:section?'section':'point',width:c.mapcamAngleDeg,
       startedAt:fix.timeMs,lastSeenAt:now,distanceM:hit.distanceM,travelledM:0,averageKmh:null,
       partialSection:!!section&&hit.along>70,speedingAlerted:false};}
@@ -153,9 +163,10 @@ class MapcamWarnings{
    }
    // Never silently downgrade a lost section to point-based average control.
    if(state.phase==='section'&&!section)return;
+   state.roadConfirmed=!!hit.roadConfirmed;
    state.warningRangeM=range;state.closingSpeedKmh=closingKmh;
    state.distanceM=hit.distanceM;state.lastSeenAt=now;seen[id]=true;
-   if(state.phase==='point')state.approachHeading=this.heading;
+   if(state.phase==='point')state.approachHeading=hit.roadConfirmed&&hit.distanceM<100?hit.roadHeading:this.heading;
    if(state.phase==='point'&&hit.distanceM<250&&state.width<100)state.width*=1.5;
    const averageControl=c.averageControl===true||c.mapcamTypeCode===4;
    const useAverage=averageControl&&section&&path.total>=300;

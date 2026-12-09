@@ -25,7 +25,10 @@ const {CameraClusterOutput}=require('./cluster-output');
 const {GpsOutputStatus}=require('./gps-output-status');
 const {HudPositionStore,HudPositionEditor}=require('./hud-position');
 const {ApproachTrajectory,alignment:trajectoryAlignment,halfWidth:trajectoryWidth,point:trajectoryPoint,withDensity}=require('./approach-trajectory');
-const {project:projectMap,MapPosition}=require('./map-projection');
+const {RoadPrediction}=require('./road-prediction');
+const {forecastLine,drawLine}=require('./road-line');
+const {MapMotion}=require('./map-motion');
+const {frameProjector,MapPosition}=require('./map-projection');
 const {MapcamWarnings,freshFix:mapcamFreshFix}=require('./mapcam-warnings');
 const {category,hudLabels}=require('./camera-label');
 const style=require('./screen-style');
@@ -123,14 +126,19 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const gps=new BmwPosition(ctx,{vehicle:()=>vehicleSpeed.snapshot()}),roadGuidance=new RoadGuidanceWarnings([]),voice=new CameraVoiceAlerts({assetDir:__dirname,getVolume:()=>settings.get('notification_volume'),log:(m)=>log.warn(m)});
  let vehicleSpeed=new VehicleSpeed(ctx);const motion=new MotionDistance({vehicle:()=>vehicleSpeed.snapshot()});
  const approachTrajectory=new ApproachTrajectory();
- const mapOrientation=new MapPosition();
+ const roadPrediction=new RoadPrediction(cityMaps);
+ let mapLine=null,warningRequest=0;
+ function resetForecast(){warningRequest++;mapLine=null;mapMotion.reset();roadPrediction.reset();approachTrajectory.reset();}
+ const mapOrientation=new MapPosition(),mapMotion=new MapMotion();
+ let viewportKey='',viewportTime=0;
+ function mapMoving(){return mainScreenVisible&&view==='MAP'&&!mapPreview&&!activeDialog()&&mapMotion.active(monotonicMs())&&mapcamFreshFix(fix,Date.now());}
  const recovery=new RuntimeRecovery({resume:resumeMonitoring,log:m=>log.info(m)});
  function resumeMonitoring(){
   // Stale positions/section progress must never survive a sleep interval.
   // Keep the disk catalog, 10/5 region cache, settings and audio backend intact.
   hudEditor.stop();audioWizard.stop('Восстановление после паузы');audioDiagnostics.stop();
   if(audioPage()||view==='HUD_POSITION')view='ENGINEERING';
-  fix=null;gpsQuality.reset();approachTrajectory.reset();radarCamera=null;gpsTrack=[];captureFixes=[];cameraDraft=null;
+  fix=null;gpsQuality.reset();resetForecast();radarCamera=null;gpsTrack=[];captureFixes=[];cameraDraft=null;
   clearLiveAlerts();notificationSession.clear();mapcamWarnings.reset();roadGuidance.reset();
   motion.lastGps=null;motion.previousGps=null;motion.gpsEvents=[];gpsSuspended=false;
   vehicleSpeed.close();vehicleSpeed=new VehicleSpeed(ctx);
@@ -236,7 +244,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const selected=()=>{const rows=cameras();index=Math.max(0,Math.min(index,rows.length-1));return rows[index]||null;};
  const txt=style.text;
  const ln=(cv,a,b,w,c)=>cv.line(a[0],a[1],b[0],b[1],w,c);
- function xy(lat,lon,center,scale){return projectMap(lat,lon,center,scale,MAP,mapOrientation.position&&!mapPreview?mapOrientation.heading:0,!!mapOrientation.position&&!mapPreview);}
+
  function clipMapLine(a,b){
   let lo=0,hi=1;const dx=b[0]-a[0],dy=b[1]-a[1];
   for(const [p,q] of [[-dx,a[0]-MAP.x-12],[dx,MAP.x+MAP.w-12-a[0]],[-dy,a[1]-MAP.y-42],[dy,MAP.y+MAP.h-12-a[1]]]){
@@ -271,26 +279,38 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  }
  function drawMap(cv){
   cv.roundRect(MAP.x,MAP.y,MAP.w,MAP.h,0,'#040506');
-  const center=mapPreview||(mapOrientation.position|| (city==='mari-el'?{lat:56.58,lon:48.05}:{lat:56.630,lon:47.928})),scale=.145*zoom*(city==='mari-el'&&!mapPreview?.045:1);
-  cityMaps.ensure(center,6500,viewportBounds(center,scale,mapOrientation.position&&!mapPreview?mapOrientation.heading:0,MAP,!!mapOrientation.position&&!mapPreview));
+  const located=!!mapOrientation.position&&!mapPreview;
+  const pose=located&&mapcamFreshFix(fix,Date.now())?mapMotion.sample(vehicleSpeed.snapshot(),monotonicMs()):null;
+  const heading=pose?pose.heading:located?mapOrientation.heading:0;
+  const center=mapPreview||pose||(mapOrientation.position|| (city==='mari-el'?{lat:56.58,lon:48.05}:{lat:56.630,lon:47.928})),scale=.145*zoom*(city==='mari-el'&&!mapPreview?.045:1);
+  const xy=frameProjector(center,scale,MAP,heading,located);
+  // Only measured positions trigger disk reads. Keep enough room for up to
+  // 1.2 seconds of visual travel, with a retry after a viewport change.
+  const source=mapPreview||mapOrientation.position||center;
+  const key=[source.lat,source.lon,scale,located,mapOrientation.heading,cityMaps.generation].join(':');
+  if(key!==viewportKey||Date.now()-viewportTime>=1000){
+   viewportKey=key;viewportTime=Date.now();
+   cityMaps.ensure(source,6500,viewportBounds(source,scale,located?mapOrientation.heading:0,MAP,located));
+  }
   for(let x=MAP.x+40;x<MAP.x+MAP.w;x+=80)ln(cv,[x,MAP.y+8],[x,MAP.y+MAP.h-8],1,C.grid);
   for(let y=MAP.y+30;y<MAP.y+MAP.h;y+=60)ln(cv,[MAP.x+8,y],[MAP.x+MAP.w-8,y],1,C.grid);
   const roadReader=cityMaps.reader&&cityMaps.reader.contains(center)?cityMaps.reader:null;
-  if(roadReader)cityRoadRenderer.draw(cv,roadReader,center,scale,mapOrientation.position&&!mapPreview?mapOrientation.heading:0,MAP,(lat,lon)=>xy(lat,lon,center,scale),clipMapLine,txt);
+  if(roadReader)cityRoadRenderer.draw(cv,roadReader,center,scale,heading,MAP,xy,clipMapLine,txt);
+  else cityRoadRenderer.window=null;
   (city==='yoshkar-ola'?cityMap.roads:[]).forEach(r=>{
    const a=xy(r[1],r[2],center,scale),b=xy(r[3],r[4],center,scale);
    if(Math.max(a[0],b[0])<MAP.x||Math.min(a[0],b[0])>MAP.x+MAP.w||Math.max(a[1],b[1])<MAP.y||Math.min(a[1],b[1])>MAP.y+MAP.h)return;
    const clipped=clipMapLine(a,b);if(clipped){ln(cv,clipped[0],clipped[1],9,C.edge);ln(cv,clipped[0],clipped[1],5,C.road);}
   });
   const trajectory=mapPreview?null:approachTrajectory.value(Date.now());
-  // Schematic road: observed GPS track behind and measured-trajectory forecast
-  // ahead. No invented neighbouring roads or inferred map geometry.
+  const line=!mapPreview&&mapLine&&mapcamFreshFix(fix,Date.now())&&mapLine.timeMs===fix.timeMs?mapLine:null;
+  // Retain the measured trail and the schematic corridor outside map coverage.
   const road=(a,b,predicted)=>{const clipped=clipMapLine(a,b);if(!clipped)return;
    ln(cv,clipped[0],clipped[1],16,predicted?'#354b59':'#4c545b');
    ln(cv,clipped[0],clipped[1],12,predicted?'#14232e':'#252c32');
   };
   if(mapOrientation.position&&!mapPreview){for(let i=1;i<gpsTrack.length;i++)road(xy(gpsTrack[i-1].lat,gpsTrack[i-1].lon,center,scale),xy(gpsTrack[i].lat,gpsTrack[i].lon,center,scale),false);}
-  if(trajectory){
+  if(trajectory&&!(line&&line.matched)){
    const project=(along,side)=>{const p=trajectoryPoint(trajectory,along,side);return xy(p.lat,p.lon,center,scale);};
    const draw=(a,b,w,color)=>{const clipped=clipMapLine(a,b);if(clipped)ln(cv,clipped[0],clipped[1],w,color);};
    // Extend only the drawing; the camera-selection horizon stays unchanged.
@@ -313,6 +333,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
     draw(a,b,2,faded);
    }
   }
+  if(line)drawLine(line,p=>xy(p.lat,p.lon),clipMapLine,(a,b,w,c)=>ln(cv,a,b,w,c),pose);
   const selectedId=(selected()||{}).id;let selectedPoint=null;const visiblePoints=[];
   mapped().forEach(c=>{const p=xy(c.lat,c.lon,center,scale);if(p[0]>=MAP.x+14&&p[0]<=MAP.x+MAP.w-14&&p[1]>=MAP.y+54&&p[1]<=MAP.y+MAP.h-14){visiblePoints.push({camera:c,p});if(c.id===selectedId)selectedPoint=p;else pin(cv,p[0],p[1],false);}});
   mapPulseVisible=!!selectedPoint;
@@ -333,7 +354,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
     labels.push({x,y,w,h});cv.fillRect(x,y,w,h,'#080d12');txt(cv,String(c.limit),x+w/2,y+21,21,active?C.yellow:C.text,{align:'center'});break;
    }
   });
-  if(mapOrientation.position&&!mapPreview){const position=mapOrientation.position,p=xy(position.lat,position.lon,center,scale);drawGpsPointer(cv,p[0],p[1],mapcamFreshFix(fix,Date.now()));}
+  if(mapOrientation.position&&!mapPreview){const p=xy(center.lat,center.lon);drawGpsPointer(cv,p[0],p[1],mapcamFreshFix(fix,Date.now()));}
   cv.strokeRoundRect(MAP.x,MAP.y,MAP.w,MAP.h,0,1,'#303a46');
   txt(cv,'МАСШТАБ '+String(zoom)+'×',MAP.x+18,MAP.y+25,15,C.muted);
   txt(cv,roadReader?'OpenStreetMap contributors / ODbL 1.0':mapOrientation.position?'СХЕМА ТРАЕКТОРИИ / КАРТА ГОРОДА НЕ УСТАНОВЛЕНА':'КАРТЫ ГОРОДОВ: НАСТРОЙКИ',MAP.x+18,MAP.y+MAP.h-15,14,C.muted,{maxWidth:650});
@@ -576,7 +597,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  }
  function render(){syncBackgroundNotification();if(!mainScreenVisible)return;if(activeDialog()==='language')return drawLanguage();syncNativeButtons();if(activeDialog()==='hdd')return drawHddDialog();if(activeDialog()==='support')return drawSupport();if(view==='NOTIFICATION_TYPES')return drawTypes();if(view==='CITY_MAPS')return drawCityMaps();if(view==='HUD_POSITION')return drawHudPosition();if(view==='MOTION_DIAGNOSTICS')return drawMotionDiagnostics();if(view==='AUDIO_WIZARD')return drawAudioWizard();if(view==='AUDIO_CHANNELS')return drawAudioChannels();if(view==='RADAR')return drawRadar();if(view==='ENGINEERING')return drawEngineering();if(view==='ADD')return drawAddCamera();if(view==='MY')return drawMyCameras();if(view==='SETTINGS')return drawSettings();return drawMainMap();}
  let renderQueued=false,renderRunning=false,renderTimer=null,lastRenderAt=0,renderCount=0;
- function animatedScreen(){return mainScreenVisible&&((notificationPolicy.destination()==='canvas'&&activeAlert&&Date.now()<alertUntil)||view==='MAP'&&(mapPulseVisible||refreshBusy));}
+ function animatedScreen(){return mapMoving()||mainScreenVisible&&((notificationPolicy.destination()==='canvas'&&activeAlert&&Date.now()<alertUntil)||view==='MAP'&&(mapPulseVisible||refreshBusy));}
  function softwareScreen(){return !!(ctx.display&&typeof ctx.display.active==='function'&&!ctx.display.active('MAIN'));}
  function renderSafe(){
   renderQueued=true;
@@ -590,17 +611,20 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    renderQueued=false;renderRunning=true;
    const started=Date.now();
    Promise.resolve().then(render).catch(e=>log.warn('UI_RENDER_FAILED '+String(e&&e.stack||e))).then(()=>{
-    const elapsed=Date.now()-started;lastRenderAt=Date.now();renderRunning=false;renderCount++;
+    const elapsed=Date.now()-started;lastRenderAt=mapMoving()?started:Date.now();renderRunning=false;renderCount++;
     if(elapsed>250)log.warn('UI_RENDER_SLOW ms='+elapsed+' count='+renderCount+' view='+view);
-    if(renderQueued)renderSafe();
+    if(renderQueued||mapMoving())renderSafe();
    });
   },delay);
  }
  function gpsChanged(s){if(recovery.tick())return;const previousHealth=gpsHealth(fix,Date.now()),hadAlert=!!activeAlert;const nextSource=s&&s.fix&&(s.fix.positionSource||'nmea');
-  if(nextSource&&gps.lastAppliedSource&&nextSource!==gps.lastAppliedSource){gpsQuality.reset();approachTrajectory.reset();gpsTrack=[];captureFixes=[];cameraDraft=null;motion.reset();motion.lastGps=null;motion.previousGps=null;clearLiveAlerts();notificationSession.clear();mapcamWarnings.reset();roadGuidance.reset();}
+  if(nextSource&&gps.lastAppliedSource&&nextSource!==gps.lastAppliedSource){gpsQuality.reset();resetForecast();gpsTrack=[];captureFixes=[];cameraDraft=null;motion.reset();motion.lastGps=null;motion.previousGps=null;clearLiveAlerts();notificationSession.clear();mapcamWarnings.reset();roadGuidance.reset();}
   if(nextSource)gps.lastAppliedSource=nextSource;
   gpsStatus=s||gpsStatus;fix=gpsQuality.update(s&&s.fix?s.fix:null,Date.now());motion.observeGps(fix);if(fix){
   mapOrientation.update(fix);
+  if(mainScreenVisible&&view==='MAP'&&!mapPreview&&!activeDialog()){
+   mapMotion.observe(fix,mapOrientation.heading,vehicleSpeed.snapshot(),monotonicMs(),Date.now());
+  }else mapMotion.reset();
   if((trustedPosition(fix)||Number.isFinite(fix.accuracyM)&&fix.accuracyM<=15)&&Number.isFinite(fix.speedKmh)&&fix.speedKmh>=8&&Number.isFinite(fix.headingDeg)){
    let prev=gpsTrack[gpsTrack.length-1];let dx=prev?(fix.lon-prev.lon)*111320*Math.cos(fix.lat*Math.PI/180):Infinity,dy=prev?(fix.lat-prev.lat)*111320:Infinity;
    if(prev&&(fix.timeMs-prev.timeMs>5000||Math.hypot(dx,dy)>80)){gpsTrack=[];prev=null;dx=Infinity;dy=Infinity;}
@@ -613,25 +637,46 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    else if(!Number.isFinite(capturePosition.speedKmh)||capturePosition.speedKmh>5){captureStatus='Остановитесь рядом с камерой';captureFixes=[];}
    else {captureFixes.push({lat:capturePosition.lat,lon:capturePosition.lon,accuracyM:capturePosition.accuracyM,timeMs:capturePosition.timeMs});if(captureFixes.length>5)captureFixes.shift();captureStatus='Сбор координат: '+captureFixes.length+'/5';if(captureFixes.length===5){const lat=captureFixes.reduce((a,x)=>a+x.lat,0)/5,lon=captureFixes.reduce((a,x)=>a+x.lon,0)/5,accuracy=Math.max(...captureFixes.map(x=>x.accuracyM)),spread=Math.max(...captureFixes.map(x=>Math.hypot((x.lat-lat)*111320,(x.lon-lon)*111320*Math.cos(lat*Math.PI/180))));if(spread>15){cameraDraft=null;captureStatus=gpsMessage('unstable');captureFixes.shift();}else{cameraDraft={lat,lon,accuracyM:accuracy};captureStatus='Координаты получены';}}}
   }
-  updateWarnings();}else{handleGpsLoss();}
+  if(updateWarnings()&&(view==='MAP'||view==='RADAR'))return;}else{handleGpsLoss();}
   if(['MAP','RADAR','ADD','ENGINEERING','MOTION_DIAGNOSTICS'].includes(view)||animatedScreen()||hadAlert!==!!activeAlert||previousHealth!==gpsHealth(fix,Date.now()))renderSafe();}
- function updateWarnings(){
+ function updateWarnings(ready){
+  const request=++warningRequest;
   if(hudEditor.busy)return;
   if(audioPage()){if(view==='AUDIO_CHANNELS'&&audioDiagnostics.moving()&&audioDiagnostics.busy)audioDiagnostics.stop();if(view==='AUDIO_WIZARD'&&audioWizard.moving()&&(audioWizard.busy||audioWizard.report&&audioWizard.report.status==='running'))audioWizard.stop('Движение: тест остановлен');clearLiveAlerts();return;}
-  if(!notificationPolicy.monitoring()){radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();return;}
+  if(!notificationPolicy.monitoring()){mapLine=null;radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();return;}
   const now=Date.now();
   if(!mapcamFreshFix(fix,now)){handleGpsLoss();return;}
   syncGpsOutput();
   if(gpsSuspended){gpsSuspended=false;clusterOutput.clear();}
+  const track=ready?ready.track:approachTrajectory.update(fix,now);
+  // Do not wait on disk indefinitely or let an old fix trigger a warning.
+  if(!ready&&Object.keys(cityMaps.installed).length){
+   const sample=fix;
+   const finish=road=>{
+    if(request!==warningRequest||sample!==fix||cityMaps.closed)return;
+    clearTimeout(deadline);
+    updateWarnings({road,track});
+    if(mainScreenVisible&&(view==='MAP'||view==='RADAR'))renderSafe();
+   };
+   const deadline=setTimeout(()=>finish(null),250);
+   roadPrediction.predict(sample,track).then(finish,err=>{
+    if(request===warningRequest)log.warn('ROAD_PREDICTION '+err.message);
+    finish(null);
+   });
+   return true;
+  }
+  if(!ready&&roadPrediction.reader)roadPrediction.reset();
+  const road=ready&&ready.road;
   const near=monitoringCameras().filter(c=>!notificationTypes.hazardKind(c)||bannerEnabled(c)||voiceEnabled(c));
-  const trajectory=withDensity(approachTrajectory.update(fix,now),near);
+  const trajectory=withDensity(track,near);
   // Moderate accuracy changes the display label, not acquisition or audio rules.
-  const events=mapcamWarnings.update(fix,near,now,trajectory).concat(roadGuidance.update(fix,localCameras,now));
+  const events=mapcamWarnings.update(fix,near,now,trajectory,road).concat(roadGuidance.update(fix,road?localCameras.filter(c=>road.hit(c,70)):localCameras,now));
   const states=Object.assign({},roadGuidance.states,mapcamWarnings.states);
   Object.keys(states).forEach(id=>{states[id].accuracyDegraded=fix.warningAccuracyState==='degraded';states[id].trajectory=trajectoryAlignment(states[id].camera,trajectory,states[id]);});
   const current=notificationSession.update(states,fix,mapcamWarnings.heading,events);
-  const visualCurrent=notificationSession.visualCurrent;
-  radarCamera=selectRadar(visualCurrent,near.filter(bannerEnabled),fix,mapcamWarnings.heading,roadGuidance,trajectory);
+  const visualCurrent=notificationSession.visualCurrent,visibleCandidates=near.filter(bannerEnabled);
+  radarCamera=selectRadar(visualCurrent,visibleCandidates,fix,mapcamWarnings.heading,roadGuidance,trajectory,road);
+  mapLine=forecastLine(fix,road,trajectory,visibleCandidates,mapcamOptions(),states,roadGuidance);
   motion.anchor(radarCamera,fix);presentation=motion.value();
   events.forEach(e=>{
    if(e.type==='end')lastAlert='КОНТРОЛЬ ЗАВЕРШЁН · '+e.camera.name;
@@ -653,7 +698,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(hudEditor.busy)return;
   const repaintLostMap=!gpsSuspended&&mainScreenVisible&&view==='MAP';
   if(!gpsSuspended){
-   approachTrajectory.reset();
+   resetForecast();
    gpsSuspended=true;mapcamWarnings.suspend();roadGuidance.reset();
    // Cancel queued announcements and endpoint confirmation; calculated positions
    // are NEVER passed to the warning engines or the database query.
@@ -851,20 +896,20 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  bindAction('BTN_REFRESH',()=>{if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){warningSettings=false;renderSafe();return;}if(view==='ADD'){cameraDirection=cameraDirection==='forward'?'both':'forward';renderSafe();}else if(view==='MY'){removeSelectedCamera();}else refresh();});
  bindAction('BTN_VOICE_TEST',()=>{if(view==='MAP'||view==='SETTINGS')return;if(view==='ADD'){saveLocalCamera();return;}if(view==='MY'){deletePending=false;beginAddCamera();view='ADD';renderSafe();return;}testCameraOutputs();});
  settings.onChange(k=>{if(k==='ui_language'){i18n.setLanguage(settings.get(k));applyNativeLanguage();renderSafe();return;}if(k.indexOf('notification_banner_type_')===0||k.indexOf('notification_voice_type_')===0){notificationSession.clear();clearLiveAlerts();updateWarnings();renderSafe();return;}if(k==='audio_force_notifications'){notificationSession.clear();beeper.stop();updateWarnings();renderSafe();return;}if(k==='notification_volume'||k==='notification_beeper'){syncBeeper();renderSafe();return;}if(k==='auto_monitor'){if(k==='auto_monitor'&&!notificationPolicy.monitoring()){radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();}syncBackgroundNotification();renderSafe();return;}if(k.indexOf('mapcam_')===0){mapcamWarnings.configure(mapcamOptions());roadGuidance.configure(mapcamOptions());clearLiveAlerts();renderSafe();return;}if(k==='city'){city=String(settings.get('city')||'russia');index=0;roadGuidance.reset();renderSafe();}else if(k==='camera_display'){cameraDisplayMode=String(settings.get('camera_display')||'kombi');clusterOutput.setMode(cameraDisplayMode);renderSafe();}});
- gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';warningSettings=true;}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
+ gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';warningSettings=true;}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v)mapMotion.reset();notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
  // This timer is independent of ctx.loop(), which stops when MAIN is hidden.
  const motionTimer=setInterval(motionTick,100);
  const backgroundTimer=setInterval(()=>{hudEditor.tick();if(!mapcamFreshFix(fix,Date.now()))handleGpsLoss();syncBackgroundNotification();},250);
  recovery.start();
  if(ctx.app&&typeof ctx.app.on==='function'){
   ctx.app.on('appStatusProxyReady',()=>recovery.recover('СВЯЗЬ MGU'));
-  ctx.app.on('shutdown',()=>{recovery.stop();hudEditor.stop();audioWizard.stop('Выключение приложения');audioDiagnostics.stop();clearInterval(motionTimer);vehicleSpeed.close();clearInterval(backgroundTimer);clearInterval(audioHealthTimer);clearInterval(refreshTimer);audioHealth.close();gps.stop();clearLiveAlerts();store.close();cityMaps.close();clusterOutput.close();});
+  ctx.app.on('shutdown',()=>{recovery.stop();hudEditor.stop();audioWizard.stop('Выключение приложения');audioDiagnostics.stop();clearInterval(motionTimer);vehicleSpeed.close();clearInterval(backgroundTimer);clearInterval(audioHealthTimer);clearInterval(refreshTimer);audioHealth.close();gps.stop();clearLiveAlerts();store.close();resetForecast();cityMaps.close();clusterOutput.close();});
  }
  if(typeof ctx.onLayout==='function')ctx.onLayout(()=>renderSafe());
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
   if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.105 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+ log.info('SpeedCAM 0.9.106 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

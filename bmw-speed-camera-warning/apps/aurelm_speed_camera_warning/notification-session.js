@@ -108,7 +108,7 @@ class NotificationSession {
   });
  }
 }
-function selectRadar(current,cameras,fix,heading,roadEngine,trajectory){
+function selectRadar(current,cameras,fix,heading,roadEngine,trajectory,road){
  if(!freshFix(fix,Date.now()))return null;
  if(current)return {camera:current.camera,distanceM:current.distanceM,state:current,active:true};
  if(!Number.isFinite(heading)||fix.speedKmh<=5)return null;
@@ -116,8 +116,9 @@ function selectRadar(current,cameras,fix,heading,roadEngine,trajectory){
  let best=null;
  for(const c of cameras){
   if(c.warningEnabled===false)continue;
-  const hit=c.source==='local-user'?roadEngine.preview(c,fix,4200):pointHit(c,fix,heading,Number.isFinite(c.mapcamAngleDeg)?c.mapcamAngleDeg:60,4200,4200,trajectory);
-  if(hit){const candidate={camera:c,distanceM:hit.distanceM,active:false,trajectory:alignment(c,trajectory,hit)};if(!best||compareWarnings(candidate,best)<0)best=candidate;}
+  if(c.source==='local-user'&&road&&!road.hit(c,70))continue;
+  const hit=c.source==='local-user'?roadEngine.preview(c,fix,4200):pointHit(c,fix,heading,Number.isFinite(c.mapcamAngleDeg)?c.mapcamAngleDeg:60,4200,4200,trajectory,road);
+  if(hit){const candidate={camera:c,distanceM:hit.distanceM,active:false,roadConfirmed:!!hit.roadConfirmed,trajectory:alignment(c,trajectory,hit)};if(!best||compareWarnings(candidate,best)<0)best=candidate;}
  }
  return best;
 }
