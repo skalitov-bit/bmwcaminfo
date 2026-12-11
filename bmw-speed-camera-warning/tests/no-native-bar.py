@@ -18,10 +18,14 @@ for ext in ('mgu','tgz'):
         assert not next(s for s in spec['screens'] if s['name']=='MAIN').get('buttons')
         xmls=[n for n in members if n.endswith('/application.xml')]
         uis=[n for n in members if n.endswith('/uiDescription.json')]
-        assert xmls and uis
+        assert any('rhmiData' in Path(n).parts for n in xmls)
+        assert any('rhmiData' in Path(n).parts for n in uis)
         for name in xmls:
             tree=ET.fromstring(archive.extractfile(members[name]).read())
             assert not tree.findall(".//layoutGroup[@name='Bar']"),name
+            if 'rhmiDataStartWidget' in Path(name).parts:
+                assert tree.find(".//container[@type='logical']//component[@type='startWidget']") is not None,name
+                continue
             main=tree.find(".//container[@id='%s']" % spec['stateIds']['MAIN'])
             assert main is not None
             if app.get('responsiveMain'):assert main.attrib['widget']=='LT_State_Wide',name
@@ -29,6 +33,11 @@ for ext in ('mgu','tgz'):
             assert tree.findall(".//container[@id='9000']"),'Popup layout must survive'
         for name in uis:
             ui=json.load(archive.extractfile(members[name]))
+            if 'rhmiDataStartWidget' in Path(name).parts:
+                assert any(c['name']=='startWidgetLogical' and any(
+                    item['type']=='startWidget' for item in c['components'].values()
+                ) for c in ui['containers'].values()),name
+                continue
             main=next(c for c in ui['containers'].values() if c['name']=='MAIN')
             assert not any(c['name'].startswith('BTN_') for c in main['components'].values()),name
             assert any(c['name']=='MAIN_GFX' for c in main['components'].values()),name
