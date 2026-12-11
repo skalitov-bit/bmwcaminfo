@@ -1,10 +1,37 @@
 {
   "id": "aurelm_speed_camera_warning",
   "title": "SpeedCAM",
+  "startWidget": {
+    "name": "SpeedCAM",
+    "layout": "LT_Table_OnlineApps_DriveRecorderWidget",
+    "image": "BackgroundImage1",
+    "size": [
+      384,
+      256
+    ],
+    "cells": {
+      "ErrorInfo": [
+        false,
+        "Bool"
+      ],
+      "background": [
+        true,
+        "Bool"
+      ],
+      "ProgressbarVisible": [
+        false,
+        "Bool"
+      ],
+      "TextRecordings": [
+        "",
+        "Text"
+      ]
+    }
+  },
   "nativeHeader": true,
   "responsiveMain": true,
   "description": "База камер по России: компактная база, названия комплексов и предупреждения KOMBI/HUD.",
-  "version": "0.9.108",
+  "version": "0.9.109",
   "vendor": "Andrug05",
   "loggingId": "SCAM",
   "iconGlyph": "camera",
@@ -121,6 +148,22 @@
         [
           "off",
           "Выкл."
+        ]
+      ]
+    },
+    {
+      "key": "large_widget",
+      "label": "Большой виджет",
+      "type": "choice",
+      "default": "map",
+      "options": [
+        [
+          "map",
+          "Карта"
+        ],
+        [
+          "radar",
+          "Радар"
         ]
       ]
     },

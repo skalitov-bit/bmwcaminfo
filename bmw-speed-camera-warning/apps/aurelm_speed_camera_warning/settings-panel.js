@@ -109,8 +109,12 @@ class SettingsPanel{
    label('Проекция на стекло',964,top+65,560,22,C.muted);
    label(i18n.t(s.hud.banner==='short'?'Сокращённый':'Полный')+' / '+s.hud.scale+'%',964,top+120,550,33);
    label(s.hud.stripe?'Полоса включена':'Полоса выключена',964,top+172,555,22,C.muted);
-   cv.rampRect(956,top+218,596,90,0,graphite);label('Настроить HUD',982,top+263,465,26);arrow(1516,top+263);
-   hit('settings-hud-position',956,top+218,596,90,a.hud);
+   cv.rampRect(956,top+196,596,66,0,graphite);label('Настроить HUD',982,top+229,465,26);arrow(1516,top+229);
+   hit('settings-hud-position',956,top+196,596,66,a.hud);
+   cv.rampRect(956,top+272,596,66,0,graphite);
+   label('Большой виджет',982,top+305,322,24);
+   right(s.get('large_widget')==='radar'?'РАДАР':'КАРТА',1512,top+305,175,24,C.yellow);
+   hit('settings-large-widget',956,top+272,596,66,a.toggleWidget);
    back('home');label(s.status||'ВЫБЕРИТЕ ДИСПЛЕЙ',470,487,660,20,C.muted);
    foot('settings-test',1150,430,'Проверить дисплеи',a.testScreens);return;
   }

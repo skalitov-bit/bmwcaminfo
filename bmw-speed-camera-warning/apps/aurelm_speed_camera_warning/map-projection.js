@@ -34,4 +34,12 @@ class MapPosition extends MapOrientation{
   return this.heading;
  }
 }
-module.exports={project,frameProjector,MapOrientation,MapPosition};
+function clipSegment(a,b,left,top,right,bottom){
+ let lo=0,hi=1;const dx=b[0]-a[0],dy=b[1]-a[1];
+ for(const [p,q] of [[-dx,a[0]-left],[dx,right-a[0]],[-dy,a[1]-top],[dy,bottom-a[1]]]){
+  if(p===0){if(q<0)return null;continue;}
+  const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return null;
+ }
+ return [[a[0]+lo*dx,a[1]+lo*dy],[a[0]+hi*dx,a[1]+hi*dy]];
+}
+module.exports={project,frameProjector,MapOrientation,MapPosition,clipSegment};

@@ -11,6 +11,7 @@ import json
 from pathlib import Path, PurePosixPath
 import sys
 import tarfile
+import tempfile
 import urllib.request
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -124,6 +125,29 @@ def build(out, cache):
             put_json(name,ui)
         elif (name.startswith('rhmiData/strings/') or name.startswith('source/rhmiData/variantGroups/Common/texts/')):
             put_json(name,strings)
+    if app.get('startWidget'):
+        # The pinned SDK emits the installed layout. Store also needs the same
+        # resources in its ID7 package layout so MainApp can register the widget.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            widget=Path(temp_dir)/'rhmiDataStartWidget'
+            builder.build_start_widget(app,app['id'],icon_path,str(widget))
+            for f in widget.rglob('*'):
+                if not f.is_file():continue
+                rel=f.relative_to(widget).as_posix()
+                data=f.read_bytes()
+                blobs['rhmiDataStartWidget/'+rel]=data
+                package='source/rhmiDataStartWidget/'
+                if rel=='application.json':
+                    desc=json.loads(data)
+                    a=desc['application']
+                    desc['application']={k:a[k] for k in ('uuid','type','name','vendor','version','defaultLanguage','stringBundleUuid','resourceBundleUuid','entryPoints')}
+                    desc['application']['uiDescriptions']=[{'applicationFilePath':'./uiDescriptions/ID7/application.xml','uiDescriptionFilePath':'./uiDescriptions/ID7/uiDescription.json','hmi':['ID7']}]
+                    desc['application']['variantGroups']=[{'stringsPath':'./variantGroups/Common/texts','resourcesPath':'./variantGroups/Common/images','hmi':['ID7'],'brands':['BMW']}]
+                    put_json(package+rel,desc)
+                else:
+                    folder,name=rel.split('/',1)
+                    target={'uiDescription':'uiDescriptions/ID7','strings':'variantGroups/Common/texts','resources':'variantGroups/Common/images'}[folder]
+                    blobs[package+target+'/'+name]=data
     # Include the project licence and camera/OSM attribution in both installation formats.
     blobs['source/LICENSE']= (ROOT.parent/'LICENSE').read_bytes()
     blobs['source/DATA-NOTICE.txt']=(ROOT/'DATA-NOTICE.txt').read_bytes()

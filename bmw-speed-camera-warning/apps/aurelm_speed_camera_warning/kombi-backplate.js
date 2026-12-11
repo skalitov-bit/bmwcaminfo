@@ -4,16 +4,16 @@
 // unchanged, inset by (20,9) in this 460x134 backing layer.
 const W=460,H=134,S=2,IW=W*S,IH=H*S,INSET_X=20,INSET_Y=9;
 const SCALE=.85*1.05,EDGE=460*.0065*1.2;
-const BACKGROUND_OPACITY=.65; // 35% transparency; top accent fades at both ends.
+const BACKGROUND_OPACITY=.60; // 40% transparency; top accent fades at both ends.
 function roundedPoints(){
  const out=[];
  const curve=(a,b,c,d)=>{for(let j=0;j<=48;j++){const t=j/48,u=1-t;out.push([0,1].map(k=>u*u*u*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t*t*t*d[k]));}};
  curve([13.8,H],[45,33],[50,0],[105,0]);
  // Straight top joins both curves tangentially; no lower red border.
  curve([W-105,0],[W-50,0],[W-45,33],[W-13.8,H]);
- // Shift each shoulder inwards 2 display pixels at the top and outwards
+ // Shift each shoulder inwards 5 display pixels at the top and outwards
  // 2 at the bottom, after accounting for the backing's internal scale.
- for(const point of out)point[0]+=(point[0]<W/2?1:-1)*(2-4*point[1]/H)/SCALE;
+ for(const point of out)point[0]+=(point[0]<W/2?1:-1)*(5-7*point[1]/H)/SCALE;
  return out;
 }
 function layout(targets,target){

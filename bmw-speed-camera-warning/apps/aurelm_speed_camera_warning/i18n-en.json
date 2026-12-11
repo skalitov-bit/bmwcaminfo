@@ -1,4 +1,5 @@
 {
+  "БОЛЬШОЙ ВИДЖЕТ": "LARGE WIDGET",
   "Прошивка не объявила отдельную регулировку CarPlay с известными единицами. Громкость не менялась.": "Firmware does not expose separate CarPlay volume with known units. Volume unchanged.",
   "Сначала включите музыку CarPlay.": "Start CarPlay music first.",
   "Настройка канала изменилась извне. Новое значение сохранено.": "Channel volume changed externally. New value retained.",

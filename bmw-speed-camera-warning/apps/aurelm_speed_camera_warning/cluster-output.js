@@ -144,12 +144,16 @@ function hudTitle(value,maxWidth){
  }
  return result;
 }
+function fullHudStripe(px,e){
+ const g=hudGeometry(e),red=!noLimit(e.camera)&&e.type==='speeding';
+ stripe.draw(px.slice(g.stripeLeft*S*4),IW,g.stripeWidth*S,5*S,e,red?ALERT_RED:rgba(255,205,74));
+}
 function makeFrame(e,centered){
  const layout=hudGeometry(e);
- const px=Buffer.alloc(IW*IH*4),red=!noLimit(e.camera)&&e.type==='speeding',white=rgba(245,249,252),muted=rgba(169,190,207),accent=red?ALERT_RED:rgba(255,205,74);
+ const px=Buffer.alloc(IW*IH*4),white=rgba(245,249,252),muted=rgba(169,190,207);
  const label=(value,x,y,size,color,options)=>clusterText.draw(px,IW,IH,S,value,x,y,size,color,options);
  // Preserve transparency so OEM cluster information remains visible around the card.
- if(!centered)stripe.draw(px.slice(layout.stripeLeft*S*4),IW,Math.round(layout.stripeWidth*S),5*S,e,accent);
+ if(!centered)fullHudStripe(px,e);
  cameraIcon(px,e.camera,centered);
  const titles=hudLabels(e.camera);
  // The top row sits above the sign: use its full width without shrinking type.
@@ -385,7 +389,7 @@ class CameraClusterOutput{
   },PULSE.frameMs);
  }
  show(event){
-  if(!event||!event.camera||!this.cr)return;
+  if(!event||!event.camera||this.closed)return;
   this.current=Object.assign({},event,{stripeStartM:stripe.start(event,this.current)});
   if(this.hideTimer)clearTimeout(this.hideTimer);
   if(this.missingTimer)clearTimeout(this.missingTimer);this.missingTimer=null;
@@ -422,7 +426,7 @@ class CameraClusterOutput{
   const changed=this.current.phase!==state.phase||this.current.type!==(state.speeding?'speeding':'camera')||previousAverage!==nextAverage||this.current.useAverage!==state.useAverage||this.current.partialSection!==state.partialSection||!!this.current.accuracyDegraded!==!!state.accuracyDegraded;
   if((this.current.phase==='section')!==(state.phase==='section'))this.current.stripeStartM=Math.max(1,distance);
   Object.assign(this.current,{distanceM:distance,phase:state.phase,type:state.speeding?'speeding':'camera',speedKmh:state.speedKmh,measuredSpeedKmh:state.speedKmh,averageKmh:state.averageKmh,useAverage:state.useAverage,partialSection:state.partialSection,accuracyDegraded:!!state.accuracyDegraded});
-  this._syncBlink(this.current);
+  if(this.cr)this._syncBlink(this.current);
   if(Number.isFinite(distance)&&changed)this._draw(this.current);
   if(this.hideTimer)clearTimeout(this.hideTimer);
   this.hideTimer=setTimeout(()=>this.clear(),5000);
@@ -443,4 +447,5 @@ class CameraClusterOutput{
  }
  close(){this.closed=true;this.clear();if(this.cr)this.cr.close();this.cr=null;}
 }
-module.exports={CameraClusterOutput};
+const fullHud={IW,H,S,layout:FULL,frame:makeFrame,distanceRect:DISTANCE_RECT,distancePixels,drawStripe:fullHudStripe,shouldBlink};
+module.exports={CameraClusterOutput,footer,staticFrameKey,fullHud};

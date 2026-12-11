@@ -4,14 +4,21 @@ const base=path.resolve(process.argv[2]||path.join(__dirname,'../apps/aurelm_spe
 const backing=require(path.join(base,'kombi-backplate'));
 const p=backing.makePixels(),at=(x,y)=>Array.from(p.slice((Math.floor(y*2)*backing.IW+Math.floor(x*2))*4,(Math.floor(y*2)*backing.IW+Math.floor(x*2))*4+4));
 assert.strictEqual(p.length,920*268*4);
-assert.strictEqual(at(0,0)[3],0);assert.strictEqual(at(230,60)[3],166,'35% transparent background (65% opacity)');
+assert.strictEqual(at(0,0)[3],0);assert.strictEqual(at(230,60)[3],153,'40% transparent background (60% opacity)');
 assert.deepStrictEqual(at(230,8),[211,44,54,255],'Red top');
 assert(at(230,125)[0]<10,'No red bottom border');
 assert(at(230,126.5)[0]<10,'No antialias red fringe at the open bottom edge');
 assert.strictEqual(at(230,130)[3],0,'Agreed reduced height');
 assert.strictEqual(at(20,60)[3],0,'Agreed reduced width');
-assert.strictEqual(at(59,60)[3],166,'Side is translucent background without a red border');
-assert(at(59,60)[0]<40,'No red accent on the side');
+assert.strictEqual(at(62,60)[3],153,'Side is translucent background without a red border');
+assert(at(62,60)[0]<40,'No red accent on the side');
+function span(y){
+ const xs=[];
+ for(let x=0;x<backing.W;x+=1/backing.S)if(at(x,y)[3]>35)xs.push(x);
+ return [xs[0],xs[xs.length-1]];
+}
+assert.deepStrictEqual(span(8),[108,351.5],'Both upper shoulders move inward by three display pixels');
+assert.deepStrictEqual(span(126),[35,424.5],'Bottom width is preserved');
 assert(at(120,8)[0]<at(140,8)[0]&&at(140,8)[0]<at(230,8)[0],'Upper accent fades towards the shoulder');
 assert(at(110,9.5)[0]<40&&at(230,9.5)[0]>200,'Upper accent narrows at its ends');
 assert.strictEqual(at(40,60)[3],0,'Upper shoulders are inset');
@@ -58,4 +65,4 @@ o.setGpsStatus('lost');assert(!o.cr.items[bg].opts.visible,'Compact GPS status h
 o.setGpsStatus('');assert(!o.cr.items[bg].opts.visible);
 o.setMode('hud');o.show(e);assert.strictEqual(o.backplate,null,'No backing on HUD');
 o.close();
-console.log('PASS: 35% transparent backing, tapered fading upper accent only, open bottom, centred target bounds, unchanged HUD/information, 1000 partial updates without backing upload, resize/reconnect/GPS/mode cleanup.');
+console.log('PASS: 40% transparent backing, tapered fading upper accent only, open bottom, centred target bounds, unchanged HUD/information, 1000 partial updates without backing upload, resize/reconnect/GPS/mode cleanup.');

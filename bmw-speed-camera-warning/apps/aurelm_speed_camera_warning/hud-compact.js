@@ -90,4 +90,4 @@ function gps(status){
  label(px,IW,IH,value,GEOMETRY.cameraCenter,H-21,FONT.shortNotice,GOLD,fit(value,FONT.shortNotice,196));
  return px;
 }
-module.exports={FULL,FONT,fit,unknownLimit,GEOMETRY,DISTANCE,FOOTER,frame,distance,status,gps};
+module.exports={FULL,FONT,fit,unknownLimit,GEOMETRY,DISTANCE,FOOTER,frame,distance,status,gps,patch};
