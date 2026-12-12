@@ -4,16 +4,21 @@ const {isDummy,policeKind}=require('./point-kind');
 const {hazardKind}=require('./notification-types');
 const {controlsSpeed}=require('./notification-priority');
 const {inflateSync}=require('zlib');
-const HOLD=1000,STEP=300,FRAME=33;
+const GROW=480,FRAME=33,DIAMETER=32*1.2;
+// Keep the housing clear of the compact HUD halo and live distance patches.
 const layouts={
- hud:{cx:85,cy:65,x:176,y:28,r:19,gap:43},
- map:{cx:117,cy:58,x:210,y:26,r:19,gap:42},
- short:{cx:69,cy:68,x:100,y:20,r:14,gap:35}
+ hud:{cx:79.5,cy:68.5},
+ map:{cx:111.5,cy:57.5},
+ short:{cx:60,cy:70.5},
+ central:{cx:93,cy:87,scale:140/60,staticSigns:true},
+ widget:{cx:38,cy:34,scale:.9,staticSigns:true}
 };
-// The central alert uses its 1456 x 174 design space; the map tile is 384 x 256.
-layouts.central={cx:93,cy:87,x:449,y:46,r:38,gap:86,scale:140/60};
-layouts.widget={cx:37,cy:34,x:136,y:34,r:19,gap:42,scale:.9};
+// Original lens centres and the travel beyond each lens, in logical pixels.
 const slots=[[-15,10],[-15,-10],[5,0]];
+// Centre the odd-sized 77 px sprites on half texture pixels. Each opaque
+// disc covers its 8.5 px lens, including the side facing the other badges.
+const opened=[[-18.75,19.25],[-18.75,-19.25],[14.75,.25]];
+const original=[[-18,16.5],[-18,-16.5],[12,0]];
 function camera(c){return !!c&&!policeKind(c)&&!hazardKind(c);}
 function mask(c){
  if(!camera(c)||isDummy(c))return 0;
@@ -32,9 +37,8 @@ function sprite(size,id){
  }
  return cache[key];
 }
-// Native sizes for both endpoints. Only the moving badge needs resampling.
+// The HUD and KOMBI use native resolution once the rings have opened.
 function paint(px,stride,source,w,h,left,top,width,height){
- // An update of the live distance may contain just a slice of a moving badge.
  const x0=Math.max(0,-left),x1=Math.min(width,stride-left);
  const y0=Math.max(0,-top),y1=Math.min(height,px.length/(stride*4)-top);
  if(x0>=x1)return;
@@ -58,21 +62,28 @@ function start(event,previous,now){
 function sample(event,now){
  if(!event||!Number.isFinite(event.controlStartedAt))return null;
  const bits=mask(event.camera),ms=Math.max(0,now-event.controlStartedAt);
- const count=(bits&1)+((bits>>1)&1)+((bits>>2)&1);
- if(!count||ms>=HOLD+count*STEP)return null;
- return {ms,key:ms<HOLD?'hold':Math.floor((ms-HOLD)/FRAME)};
+ if(!bits||ms>=GROW)return null;
+ return {ms,key:Math.floor(ms/FRAME)};
 }
-function position(g,id,index,count,ms){
- const t=Math.max(0,Math.min(1,(ms-HOLD-index*STEP)/STEP)),u=t*t*(3-2*t);
- const start=g.x+(index-(count-1)/2)*g.gap;
- const scale=g.scale||1,tx=g.cx+slots[id][0]*scale,ty=g.cy+slots[id][1]*scale;
- // Both axes share the eased progress so the centre follows the straight segment.
- const x=start+(tx-start)*u,y=g.y+(ty-g.y)*u;
- const d=Math.round(36*scale+(4*g.r-36*scale)*Math.pow(1-u,1.55));
- return {x:Math.round(2*x-d/2),y:Math.round(2*y-d/2),w:d,h:d,id};
+function position(g,id,ms){
+ // Start moving immediately, easing to rest as the ring reaches full size.
+ // Use one time curve for both axes and diameter, independent of lens size.
+ const t=Math.max(0,Math.min(1,ms/GROW)),u=t*(1+t-t*t);
+ const scale=g.scale||1;
+ const first=2*Math.round(3*scale),last=g.staticSigns?2*Math.round(32*scale):Math.round(2*DIAMETER*scale);
+ const width=first+Math.floor((last-first)*u);
+ // Interpolate between pixel-aligned endpoints so even fractional widget
+ // scales cannot leave a one-pixel tail outside the final update rectangle.
+ const edge=(center,axis)=>{
+  const start=Math.round(2*(center+slots[id][axis]*scale));
+  const end=2*(center+(g.staticSigns?original:opened)[id][axis]*scale);
+  const finalEdge=Math.round(end-last/2);
+  return Math.round(start+(finalEdge+last/2-start)*u-width/2);
+ };
+ return {x:edge(g.cx,0),y:edge(g.cy,1),w:width,h:width,id};
 }
 function badge(px,stride,p,x=0,y=0){
- const n=p.w===36?36:p.w<=56?56:76;
+ const n=p.w<12?8:p.w<=36?36:p.w<=64?64:77;
  paint(px,stride,sprite(n,p.id),n,n,p.x-x,p.y-y,p.w,p.h);
 }
 function drawCamera(px,stride,layout,c,empty){
@@ -80,7 +91,7 @@ function drawCamera(px,stride,layout,c,empty){
  paint(px,stride,sprite('camera'),144,128,g.cx*2-72,g.cy*2-64,144,128);
  if(empty)return;
  const bits=mask(c);
- for(let i=0;i<3;i++)if(bits&(1<<i))badge(px,stride,position(g,i,0,1,Infinity));
+ for(let i=0;i<3;i++)if(bits&(1<<i))badge(px,stride,position(g,i,Infinity));
 }
 function bounds(points){
  const x=Math.min(...points.map(p=>p.x)),y=Math.min(...points.map(p=>p.y));
@@ -92,36 +103,20 @@ function copyRect(src,stride,r,out){
   src.copy(out,y*r.w*4,start,start+r.w*4);
  }
 }
-// One shared clock, no additional cluster layers. Retain only the fixed area
-// under the animation until the last badge lands. Never replay stale digits.
+// The final footprint contains every frame and never touches live text.
 class Intro{
  constructor(bits,now){
   this.ids=[0,1,2].filter(i=>bits&(1<<i));
-  this.started=now;this.end=HOLD+this.ids.length*STEP;this.targets={};
+  this.started=now;this.end=GROW;this.targets={};
  }
- positions(g,ms){return this.ids.map((id,j)=>position(g,id,j,this.ids.length,ms));}
- attach(target,layout,frame,stride,ms,distance){
+ positions(g,ms){return this.ids.map(id=>position(g,id,ms));}
+ attach(target,layout,frame,stride,ms){
   const g=layouts[layout],points=this.positions(g,ms);
-  const area=bounds(this.positions(g,0).concat(this.positions(g,this.end)));
+  const area=bounds(this.positions(g,this.end));
   const base=Buffer.alloc(area.w*area.h*4);
   copyRect(frame,stride,area,base);
-  this.targets[target]={g,points,area,base,distance,patch:Buffer.alloc(base.length)};
+  this.targets[target]={g,points,area,base,patch:Buffer.alloc(base.length)};
   for(const p of points)badge(frame,stride,p);
- }
- updateDigits(target,digits){
-  const state=this.targets[target];
-  if(!state)return;
-  const {area,base,distance:d,points}=state;
-  const x=Math.max(area.x,d.x),endX=Math.min(area.x+area.w,d.x+d.w);
-  const endY=Math.min(area.y+area.h,d.y+d.h);
-  if(x>=endX||endY<=d.y)return;
-  // Save the clean digits for the next animation tick before compositing
-  // the current badges onto the outgoing distance-only update.
-  for(let y=Math.max(area.y,d.y);y<endY;y++){
-   const src=((y-d.y)*d.w+x-d.x)*4;
-   digits.copy(base,((y-area.y)*area.w+x-area.x)*4,src,src+(endX-x)*4);
-  }
-  for(const p of points)badge(digits,d.w,p,d.x,d.y);
  }
  update(ms,send){
   for(const key of Object.keys(this.targets)){
@@ -133,7 +128,7 @@ class Intro{
    }
    if(!changed.length)continue;
    state.points=next;
-   // Recompose overlapping icons, then send only the old/new bounding box.
+   // Restore the clean housing under the growing edges.
    base.copy(patch);
    for(const p of next)badge(patch,area.w,p,area.x,area.y);
    const r=bounds(changed);
@@ -143,21 +138,10 @@ class Intro{
   }
  }
 }
-// The settings miniature is only 22–39 px wide. Draw its outlines with the
-// same primitives on the GPU recorder and the fallback PNG canvas.
+// Reuse the settled artwork for the settings miniature at the chosen scale.
 function preview(cv,layout,x,y,k){
- const g=layouts[layout],cx=x+g.cx*k,cy=y+g.cy*k;
- const white='#f3f8ff',red='#ed3542',black='#030609';
- const rect=(a,b,w,h,r,t)=>cv.strokeRoundRect(cx+a*k,cy+b*k,w*k,h*k,r*k,Math.max(1,t*k),white);
- rect(-30,-24.75,60,49.5,4,2);rect(-26,-21,43,42,6,1.3);
- for(const line of [[20,11],[24,7]])cv.line(cx+line[0]*k,cy-line[1]*k,cx+line[0]*k,cy+line[1]*k,2*k,white);
- for(const slot of slots){
-  const u=cx+slot[0]*k,v=cy+slot[1]*k;
-  cv.circle(u,v,8.9*k,red);cv.circle(u,v,7.3*k,black);
- }
- const line=(a,b,c,d)=>cv.line(cx+a*k,cy+b*k,cx+c*k,cy+d*k,Math.max(1,1.4*k),white);
- line(-20,11,-18,7);line(-18,7,-12,7);line(-12,7,-10,11);line(-15,11,-12,8);
- cv.circle(cx-15*k,cy-13*k,1.9*k,white);line(-19,-7,-11,-7);line(-19,-6,-11,-12);
- rect(2,-5.5,6,11,1,1.2);
+ const icons=require('./control-canvas');
+ icons.housing(cv,layout,x,y,k);
+ icons.badges(cv,layout,{controlMask:13},null,x,y,k);
 }
-module.exports={camera,mask,sprite,layouts,position,start,sample,drawCamera,preview,Intro,HOLD,STEP,FRAME};
+module.exports={camera,mask,sprite,layouts,position,start,sample,drawCamera,preview,Intro,GROW,FRAME};

@@ -63,38 +63,60 @@ if(require.main===module){
  assert.equal(controls.mask({mapcamTypeCode:13,controlMask:2}),1);
  for(const code of [20,22,102])assert.equal(controls.mask({mapcamTypeCode:code,controlMask:13}),0);
  assert.equal(controls.mask({camera_family:'dummy',mapcamTypeCode:1,controlMask:13}),0);
- // Check every millisecond, including frames between the normal 33 ms ticks.
- for(const [layout,stride,cx,cy,size,gap] of [['hud',840,176,28,38,43],['map',840,210,26,38,42],['short',488,100,20,28,35]]){
+ // Start on the original lenses and travel continuously as the rings grow.
+ const lenses=[[-15,10],[-15,-10],[5,0]];
+ for(const layout of Object.keys(controls.layouts)){
+  const g=controls.layouts[layout],scale=g.scale||1;
+  const animated=['hud','map','short'].includes(layout);
+  const opened=animated?[[-18.75,19.25],[-18.75,-19.25],[14.75,.25]]:[[-18,16.5],[-18,-16.5],[12,0]];
   for(let bits=1;bits<=7;bits++){
    const intro=new controls.Intro(bits,0);
-   intro.attach(layout,layout,Buffer.alloc(stride*454*4),stride,0);
-   const {g,area}=intro.targets[layout];
+   assert.equal(intro.end,480);
    const start=intro.positions(g,0),end=intro.positions(g,intro.end);
-   start.forEach((p,j)=>{
-    assert.equal(p.w,size*2);assert.equal(p.h,size*2);
-    assert.equal(p.x+p.w/2,2*cx+(2*j-start.length+1)*gap);
-    assert.equal(p.y+p.h/2,2*cy);
-    const q=end[j],slot=[[-15,10],[-15,-10],[5,0]][q.id];
-    assert.equal(q.x+q.w/2,2*(g.cx+slot[0]));assert.equal(q.y+q.h/2,2*(g.cy+slot[1]));
-   });
-   for(let ms=controls.HOLD;ms<=intro.end;ms++){
+   const last=start.map(()=>0);
+   assert.deepStrictEqual(start.map(p=>p.id),[0,1,2].filter(i=>bits&(1<<i)));
+   for(let ms=0;ms<=intro.end;ms++){
     const points=intro.positions(g,ms);
     points.forEach((p,j)=>{
      const x=p.x+p.w/2,y=p.y+p.h/2;
-     const t=Math.max(0,Math.min(1,(ms-controls.HOLD-j*controls.STEP)/controls.STEP));
-     const u=t*t*(3-2*t);
-     for(const axis of ['x','y']){
-      const a=start[j][axis]+start[j].w/2,b=end[j][axis]+end[j].w/2;
-      assert(Math.abs(p[axis]+p.w/2-(a+(b-a)*u))<=.500001,'Straight path within pixel rounding');
+     assert.equal(p.w,p.h);assert(p.w>=last[j]);last[j]=p.w;
+     assert.equal(p.w,points[0].w,'Simultaneous growth');
+     const lens=lenses[p.id],dest=opened[p.id];
+     const t=ms/intro.end,ratio=t+t*t-t*t*t;
+     for(const [axis,center,actual] of [[0,g.cx,x],[1,g.cy,y]]){
+      const a=Math.round(2*(center+lens[axis]*scale)),b=animated?2*(center+dest[axis]):Math.round(2*(center+dest[axis]*scale));
+      assert(Math.abs(actual-(a+(b-a)*ratio))<=.500001,'Straight path from the first frame');
      }
-     assert(p.x>=area.x&&p.x+p.w<=area.x+area.w&&p.y>=area.y&&p.y+p.h<=area.y+area.h);
-     if(layout==='short'&&(t===0||t===1))assert(Math.hypot(x-260,y-136)>=64+p.w/2,'Sign clear at rest');
+     if(ms===controls.FRAME){
+      assert(p.w>start[j].w&&p.w<2*17*scale,'First tick grows inside the lens');
+      const dx=x-start[j].x-start[j].w/2,dy=y-start[j].y-start[j].h/2;
+      assert(dx*(dest[0]-lens[0])+dy*(dest[1]-lens[1])>0,'First tick moves toward the destination');
+     }
+     const box=end[j];
+     assert(p.x>=box.x&&p.y>=box.y&&p.x+p.w<=box.x+box.w&&p.y+p.h<=box.y+box.h,'Animation fits dirty rectangle');
+     assert.equal(start[j].w,2*Math.round(3*scale));
+     assert.equal(end[j].w,animated?Math.round(64*1.2):2*Math.round(32*scale));
+     assert.deepStrictEqual(p,controls.position(g,p.id,ms));
+     if(layout==='short'){
+      assert(Math.hypot(x-260,y-136)>=70+p.w/2,'Clear of flashing halo');
+      assert(p.y+p.h<=compact.DISTANCE.y&&p.y>=64);
+     }
+     if(layout==='hud')assert(p.x+p.w<=238&&p.y>=60&&(p.y+p.h<=198||p.x+p.w<=160));
+     if(layout==='map')assert(p.x+p.w<=306&&(p.y>=48||p.x+p.w<=238)&&(p.y+p.h<=180||p.x+p.w<=224));
+     if(layout==='widget')assert(p.x>=8&&p.x+p.w<=144&&p.y>=8&&p.y+p.h<=128);
+     if(layout==='central')assert(p.x>=8&&p.x+p.w<=388&&p.y>=0&&p.y+p.h<=348);
      for(let i=0;i<j;i++){
       const q=points[i];
       assert(Math.hypot(x-q.x-q.w/2,y-q.y-q.h/2)>=(p.w+q.w)/2,'Badges stay separate');
      }
     });
    }
+   assert.deepStrictEqual(end,intro.positions(g,Infinity),'Final frame matches settled positions');
+   if(animated)end.forEach((p,j)=>{
+    const dx=p.x+p.w/2-start[j].x-start[j].w/2;
+    const dy=p.y+p.h/2-start[j].y-start[j].h/2;
+    assert(Math.hypot(dx,dy)+8.5*2<=p.w/2*392/400,'Opened badge covers its lens inside the visible rim');
+   });
   }
  }
  for(const banner of ['full','short']){
@@ -102,19 +124,19 @@ if(require.main===module){
   const event={camera:{id:'s',mapcamTypeCode:1,limit:60,camera_model:'СТРЕЛКА',controlMask:13},type:'camera',distanceM:300};
   o.show(event);verify(0);
   const uploads=o.cr.uploads;
-  advance(999);assert.equal(o.cr.uploads,uploads);
+  advance(32);assert.equal(o.cr.uploads,uploads);
   const original=o.intro;
-  for(let i=0;i<28;i++){
-   const ms=1000+i*33;
+  for(let i=1;i<=14;i++){
+   const ms=i*33;
    o.updateDistance(290-i,false);
    // A digit update between animation ticks must not slice through a badge.
-   if(i>0)verify(ms-33);
+   verify(ms-33);
    advance(ms);
-   if(i===3||i===15)o.sync({s:{speeding:i===3,distanceM:290-i,speedKmh:i===3?90:60}});
+   if(i===3||i===12)o.sync({s:{speeding:i===3,distanceM:290-i,speedKmh:i===3?90:60}});
    if(i===6)o.setKombiTarget('panel');
    assert.strictEqual(o.intro,original);verify(ms);
   }
-  advance(1900);assert(!o.intro);verify();
+  advance(480);assert(!o.intro);verify();
   o.show(event);assert(!o.intro);verify();
   for(let bits=1;bits<=7;bits++){
    const start=2000*bits;advance(start);
@@ -130,10 +152,10 @@ if(require.main===module){
  let calls=0;
  const solo=rig('full',{mode:'off',onControlFrame:()=>calls++});
  const test={camera:{id:'solo',mapcamTypeCode:1,controlMask:13},distanceM:200};
- solo.o.show(test);solo.advance(999);assert.equal(calls,0);
- solo.advance(1000);solo.advance(1300);solo.o.show(test);solo.advance(1900);
+ solo.o.show(test);solo.advance(32);assert.equal(calls,0);
+ solo.advance(33);solo.advance(245);solo.o.show(test);solo.advance(480);
  assert.equal(calls,3);assert(!solo.o.intro);assert.equal(solo.o.cr,null);
  solo.o.clear();solo.o.show(test);solo.o.close();solo.advance(4000);
  assert(!solo.tasks.size);assert.equal(calls,3);
- console.log('PASS centred starts, direct paths, control masks, legacy DB, 7 combinations, landing sequence, live metres, speed changes, HUD/KOMBI, PANEL, timer cleanup');
+ console.log('PASS original lenses, outward expansion, control masks, legacy DB, 7 combinations, simultaneous growth, live metres, speed changes, HUD/KOMBI, PANEL, timer cleanup');
 }

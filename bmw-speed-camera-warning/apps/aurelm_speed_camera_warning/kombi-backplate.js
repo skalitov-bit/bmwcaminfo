@@ -11,9 +11,12 @@ function roundedPoints(){
  curve([13.8,H],[45,33],[50,0],[105,0]);
  // Straight top joins both curves tangentially; no lower red border.
  curve([W-105,0],[W-50,0],[W-45,33],[W-13.8,H]);
- // Shift each shoulder inwards 5 display pixels at the top and outwards
- // 2 at the bottom, after accounting for the backing's internal scale.
- for(const point of out)point[0]+=(point[0]<W/2?1:-1)*(5-7*point[1]/H)/SCALE;
+ // Insets are in display pixels relative to the original curve.
+ const topInset=10,bottomInset=-2;
+ for(const point of out){
+  const inset=topInset+(bottomInset-topInset)*point[1]/H;
+  point[0]+=(point[0]<W/2?1:-1)*inset/SCALE;
+ }
  return out;
 }
 function layout(targets,target){
@@ -35,7 +38,7 @@ function gradient(t){
  }
  return stops[3][1];
 }
-// The maximum length and shoulder geometry match the original full accent.
+// Keep the maximum stripe length and follow the current shoulder contour.
 const HALF=(W-210)*SCALE*.6*S,FADE=45*SCALE*1.2*S;
 let accent;
 function prepareAccent(pixels,points,dx,dy){

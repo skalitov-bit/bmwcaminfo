@@ -14,7 +14,7 @@ const HUD_LAYOUT={textX:FULL.center-FULL.width/2,textWidth:FULL.width,gap:FULL.g
 // above the footer baseline. Keep its patch separate from the distance patch.
 const DISTANCE_RECT={x:(HUD_LAYOUT.textX-1)*S,y:51*S,w:(HUD_LAYOUT.textWidth+2)*S,h:33*S};
 const KOMBI_DISTANCE_RECT={x:153*S,y:53*S,w:114*S,h:36*S};
-const FOOTER_RECT={x:105*S,y:90*S,w:210*S,h:26*S};
+const FOOTER_RECT={x:112*S,y:90*S,w:196*S,h:26*S};
 const HUD_FOOTER_RECT={x:0,y:84*S,w:IW,h:32*S};
 // Matching 64px side slots, centred in the free areas beside the text.
 const KOMBI_ICONS={left:117,right:303,y:H/2,size:64};
@@ -22,9 +22,11 @@ const KOMBI_ICONS={left:117,right:303,y:H/2,size:64};
 // Equal-priority layers use creation order: create the ring AFTER the card.
 // Keep both non-exclusive: priority must not suspend unrelated display layers.
 // This is priority within cluster-render, not an override of BMW slot locks.
-const ALERT_LAYER={klass:'alert',z:1000,exclusive:false,contend:true,yield:false,guide_hold:false};
-// PANEL is opt-in. Never take the stock map if the requested panel is absent.
-const PANEL_LAYER=Object.assign({},ALERT_LAYER,{contend:false,yield:true});
+// Let cluster-render yield the HUD to BMW lists (recent calls, media) and
+// pop-ups. Both the card and the ring must agree, even during a pulse.
+const ALERT_LAYER={klass:'alert',z:1000,exclusive:false,contend:false,yield:true,guide_hold:false};
+// Only the KOMBI map needs to take over from stock content. PANEL stays cooperative.
+const MAP_LAYER=Object.assign({},ALERT_LAYER,{contend:true,yield:false});
 const kombiBackplate=require('./kombi-backplate');
 // Bottom-centre of the advertised map canvas, not the whole-panel popup.
 // Physical alignment with the OEM belt area still needs on-car verification.
@@ -106,7 +108,8 @@ function footerRegions(value,centered){
  if(centered)return [FOOTER_RECT];
  // The raised caption shares vertical space with the bottom of the sign.
  // Never erase sign pixels when replacing only the footer.
- return [{x:DISTANCE_RECT.x,y:84*S,w:DISTANCE_RECT.w,h:15*S},{x:0,y:99*S,w:IW,h:17*S}];
+ // The lower left ring extends below the camera housing to x=78.5.
+ return [{x:DISTANCE_RECT.x,y:84*S,w:DISTANCE_RECT.w,h:15*S},{x:80*S,y:99*S,w:192*S,h:17*S}];
 }
 function footerPatches(value,buffer,centered){
  const full=footerPixels(value,buffer,centered),origin=centered?FOOTER_RECT:HUD_FOOTER_RECT,rects=footerRegions(value,centered);
@@ -119,12 +122,12 @@ function footerPixels(value,buffer,centered){
  const r=centered?FOOTER_RECT:HUD_FOOTER_RECT,px=buffer||Buffer.alloc(r.w*r.h*4);px.fill(0);
  const x=(centered?W/2:value.hudCenter)-r.x/S;
  const gps=value.text.indexOf('🛰')===0,textY=!centered?87:gps?96:91;
- const statusWidth=centered?(gps?208:168):HUD_LAYOUT.textWidth;
+ const statusWidth=centered?(gps?r.w/S:168):HUD_LAYOUT.textWidth;
  if(value.text){
   // A long single-line status can use the space beneath the icons. When
   // a GPS note needs that line, keep both messages in their own rectangles.
   const below=!centered&&!value.notice&&(gps||clusterText.width(value.text,FONT.status)>statusWidth);
-  const width=below?FULL.stripeWidth:statusWidth;
+  const width=below?192:statusWidth;
   const caption=banner.status(value.text,FONT.status,width);
   clusterText.draw(px,r.w,r.h,S,caption,x,(below?101:textY)-r.y/S,FONT.status,value.color,fit(width));
  }
@@ -152,8 +155,8 @@ function makeFrame(e,centered,intro=false){
  // The top row sits above the sign: use its full width without shrinking type.
  // Above the icons the cluster has 182 px clear between its shoulders.
  const center=centered?W/2:layout.titleCenter,titleWidth=centered?182:layout.stripeWidth;
- if(!intro)label(banner.title(titles.control,FONT.title,titleWidth),center,centered?8:11,FONT.title,white,fit(titleWidth));
- if(!intro&&titles.model){
+ label(banner.title(titles.control,FONT.title,titleWidth),center,centered?8:11,FONT.title,white,fit(titleWidth));
+ if(titles.model){
   label(banner.model(titles.model,MODEL_SIZE,MODEL_WIDTH),center,centered?32:33,MODEL_SIZE,muted,fit(MODEL_WIDTH));
  }
  const r=centered?KOMBI_DISTANCE_RECT:layout.distanceRect,dp=distancePixels(e,null,centered);
@@ -223,7 +226,7 @@ class CameraClusterOutput{
     return;
    }
    if(backing)this.panelUnavailable=false;
-   const opts=wire==='panel'?PANEL_LAYER:ALERT_LAYER;
+   const opts=wire==='map'?MAP_LAYER:ALERT_LAYER;
    const pos=target==='hud'?this.hudPosition:{x:backing.contentX,y:backing.contentY};
    const card=target==='hud'&&this.hudPosition.banner==='short'?compactHud.GEOMETRY:{W,H,IW,IH},ring=ringGeometry(target,this.hudPosition.banner,this.current);
    const hud=target==='hud'?hudLayerGeometry(this.hudPosition,this.current):null;
@@ -285,7 +288,7 @@ class CameraClusterOutput{
    this.introTimer=setTimeout(tick,Math.min(controls.FRAME,intro.end-elapsed));
    if(this.onControlFrame)this.onControlFrame();
   };
-  this.introTimer=setTimeout(tick,Math.max(0,controls.HOLD-sample.ms));
+  this.introTimer=setTimeout(tick,Math.min(controls.FRAME,intro.end-sample.ms));
  }
  _draw(e){
   if(!this.cr||!this.cr.ready)return;
@@ -301,8 +304,8 @@ class CameraClusterOutput{
    const map=this.layers.map?makeFrame(e,true,!!intro):null;
    if(intro){
     const elapsed=this.now()-intro.started;
-    if(frame)intro.attach('hud',short?'short':'hud',frame,short?compactHud.GEOMETRY.IW:IW,elapsed,short?compactHud.DISTANCE:DISTANCE_RECT);
-    if(map)intro.attach('map','map',map,IW,elapsed,KOMBI_DISTANCE_RECT);
+    if(frame)intro.attach('hud',short?'short':'hud',frame,short?compactHud.GEOMETRY.IW:IW,elapsed);
+    if(map)intro.attach('map','map',map,IW,elapsed);
    }
    if(this.rings.hud)this.cr.set(this.rings.hud,hudLayerGeometry(this.hudPosition,e).ring);
    this._sendFrames(frame,true,map);
@@ -394,7 +397,6 @@ class CameraClusterOutput{
   this.lastDistance=distance;this.lastStripe=progress;
   if(this.layers.map&&digitsChanged){
    this.kombiDistanceBuffer=distancePixels(this.current,this.kombiDistanceBuffer,true);
-   if(this.intro)this.intro.updateDigits('map',this.kombiDistanceBuffer);
    this.cr.pixels(this.layers.map,[KOMBI_DISTANCE_RECT],this.kombiDistanceBuffer);
   }
   if(!this.layers.hud)return;
@@ -408,7 +410,6 @@ class CameraClusterOutput{
   if(digitsChanged){
    const digits=this.distanceBuffer.slice(0,bytes);
    if(short)compactHud.distance(e,digits);else distancePixels(e,digits,false);
-   if(this.intro)this.intro.updateDigits('hud',digits);
    rects.push(r);
   }
   if(stripeChanged){

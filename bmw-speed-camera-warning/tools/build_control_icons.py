@@ -9,19 +9,22 @@ red='#ed3542'
 def pict(kind):
  im=Image.new('RGBA',(400,400))
  d=ImageDraw.Draw(im)
- d.ellipse((4,4,395,395),fill='#030609',outline=red,width=25)
+ rim=(4,4,395,395)
+ d.ellipse(rim,fill='#030609',outline=red,width=25)
  def line(pts,w=20):
   d.line(pts,white,w,joint='curve')
   for x,y in [pts[0],pts[-1]]:
    d.ellipse((x-w/2,y-w/2,x+w/2,y+w/2),white)
  if kind==0:
-  d.arc((80,98,320,338),153,387,white,23)
+  # Inset the dial equally on every side of the rim, including the half-pixel centre.
+  cx,cy=(rim[0]+rim[2])/2,(rim[1]+rim[3])/2
+  d.arc((rim[0]+76,rim[1]+76,rim[2]-76,rim[3]-76),153,387,white,23)
   for angle in [166,200,234,270,340,374]:
    a=math.radians(angle)
-   line([(200+r*math.cos(a),218+r*math.sin(a)) for r in (76,89)],12)
-  line([(200,218),(266,153)],21)
-  d.ellipse((180,198,220,238),white)
-  line([(155,276),(245,276)],17)
+   line([(cx+r*math.cos(a),cy+r*math.sin(a)) for r in (76,89)],12)
+  line([(cx,cy),(cx+66,cy-65)],21)
+  d.ellipse((cx-20,cy-20,cx+20,cy+20),white)
+  line([(cx-45,cy+76),(cx+45,cy+76)],17)
  if kind==1:
   d.ellipse((161,71,235,145),white)
   d.rounded_rectangle((122,157,273,303),radius=47,fill=white)
@@ -31,12 +34,31 @@ def pict(kind):
   d.line([(106,264),(295,264)],'#030609',37)
   line([(106,264),(295,264)],19)
  if kind==2:
-  d.rounded_rectangle((130,74,270,326),radius=25,outline=white,width=23)
-  line([(181,108),(219,108)],11)
-  line([(182,287),(218,287)],14)
+  # Solid handset with mirrored ear and mouth pieces for small HUD sizes.
+  half=[(166,234)]
+  def curve(cx,cy,x,y):
+   a,b=half[-1]
+   for i in range(1,17):
+    t=i/16
+    half.append(((1-t)**2*a+2*t*(1-t)*cx+t*t*x,
+                 (1-t)**2*b+2*t*(1-t)*cy+t*t*y))
+  curve(98,166,102,114)
+  curve(103,99,117,92)
+  half.append((143,81))
+  curve(157,76,164,90)
+  half.append((185,136))
+  curve(190,148,180,157)
+  half.append((161,174))
+  curve(171,189,188,212)
+  d.polygon(half+[(400-y,400-x) for x,y in reversed(half)],fill=white)
  return im
 @lru_cache(1024)
-def ico(i,size):return pict(i).resize((size,size),Image.Resampling.LANCZOS)
+def ico(i,size):
+ if size==8:
+  dot=Image.new('RGBA',(80,80))
+  ImageDraw.Draw(dot).ellipse((0,0,79,79),fill=red)
+  return dot.resize((8,8),Image.Resampling.LANCZOS)
+ return pict(i).resize((size,size),Image.Resampling.LANCZOS)
 
 def slots(cx,cy):return [(cx-15,cy+10),(cx-15,cy-10),(cx+5,cy)]
 @lru_cache(None)
@@ -57,7 +79,7 @@ if __name__ == '__main__':
     def pack(im):
         return base64.b64encode(zlib.compress(im.tobytes(), 9)).decode('ascii')
     atlas['camera'] = pack(camera(0,0))
-    for size in (36,56,76):
+    for size in (8,36,64,76,77):
         atlas[size] = [pack(ico(i,size)) for i in range(3)]
     dest=Path(__file__).resolve().parents[1]/'apps/aurelm_speed_camera_warning/control-icons.json'
     dest.write_text(json.dumps(atlas,separators=(',',':'))+'\n',encoding='ascii')

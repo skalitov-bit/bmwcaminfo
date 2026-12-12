@@ -13,19 +13,26 @@ const controls=require('./control-intro'),icons=require('./control-canvas');
 const area={x:0,y:0,w:384,h:256};
 const clip=(a,b)=>clipSegment(a,b,1,1,382,254);
 
-function drawBanner(cv,title,event,metres,limit,intro){
- const top=4,height=60,middle=top+height/2;
- cv.fillRect(4,top,area.w-8,height,'#0b1119ef');
+const TOP=4,HEIGHT=60,SIGN_DIAMETER=50,SIGN_STEP=SIGN_DIAMETER+8;
+const SIGNS_TOP=TOP+HEIGHT+6;
+function drawBanner(cv,title,event,metres,limit,bits){
+ const middle=TOP+HEIGHT/2;
+ cv.fillRect(4,TOP,area.w-8,HEIGHT,'#0b1119ef');
  const signed=limit>0;
  const distanceRight=signed?311:369;
  const camera=event&&controls.camera(event.camera),left=camera?72:14;
  if(camera)icons.housing(cv,'widget',0,0,1);
  const labelWidth=event?distanceRight-105-left:356;
- if(!intro)drawCaption(cv,title,left,middle,labelWidth);
+ drawCaption(cv,title,left,middle,labelWidth);
  if(event){
   text(cv,metres+' м',distanceRight,middle+font.capHeight(34)/2,34,event.type==='speeding'?'#ff5364':'#ffce42',{align:'right',maxWidth:99});
-  if(signed)speedSign(cv,limit,347,middle,25);
-  if(camera)icons.badges(cv,'widget',event.camera,intro,0,0,1);
+  if(signed)speedSign(cv,limit,347,middle,SIGN_DIAMETER/2);
+  if(bits){
+   const ids=[0,1,2].filter(id=>bits&(1<<id));
+   const firstX=(area.w-(ids.length-1)*SIGN_STEP)/2;
+   const y=SIGNS_TOP+SIGN_DIAMETER/2;
+   ids.forEach((id,i)=>icons.controlSign(cv,id,firstX+i*SIGN_STEP,y,SIGN_DIAMETER));
+  }
  }
 }
 function drawCaption(cv,title,left,middle,labelWidth){
@@ -49,7 +56,7 @@ class MapWidget{
  constructor(){this.reset();}
  reset(){
   this.roads=new CityMapRenderer();this.frames=new Map();this.next=0;this.nextLoad=0;
-  this.base=null;this.baseKey=null;this.reader=null;this.hadAlert=false;this.hasPosition=false;
+  this.base=null;this.baseKey=null;this.reader=null;this.hadAlert=false;this.hasPosition=false;this.hasSigns=false;
  }
  background(state,reader){
   const {position,heading,scale,line}=state;
@@ -58,7 +65,8 @@ class MapWidget{
   const xy=frameProjector(position,scale,area,heading,true);
   const project=p=>xy(p.lat,p.lon);
   const stroke=(a,b,w,c)=>cv.line(a[0],a[1],b[0],b[1],Math.max(1,w*.65),c);
-  if(reader)this.roads.draw(cv,reader,position,scale,heading,area,xy,clip,text);
+  if(reader)this.roads.draw(cv,reader,position,scale,heading,area,xy,clip,text,
+   this.hasSigns?SIGNS_TOP+SIGN_DIAMETER+4:0);
   else this.roads.window=null;
   drawTrail(state.track,position,project,clip,stroke);
   if(line)drawLine(line,project,clip,stroke,null);
@@ -89,7 +97,7 @@ class MapWidget{
   }
   const reader=position&&store.reader&&store.reader.contains(position)?store.reader:null;
   const lang=i18n.language();
-  const baseKey=JSON.stringify([lang,position&&position.lat,position&&position.lon,heading,scale,state.live,
+  const baseKey=JSON.stringify([lang,this.hasSigns,position&&position.lat,position&&position.lon,heading,scale,state.live,
    reader&&reader.version,line&&line.timeMs,line&&line.target,line&&line.color,track.length,
    track.length&&track[track.length-1].timeMs,cameras.map(c=>[c.id,c.lat,c.lon])]);
   const changed=baseKey!==this.baseKey||reader!==this.reader;
@@ -99,23 +107,24 @@ class MapWidget{
   }
   this.hasPosition=!!position;
  }
- update(widget,instances,getState,event,status,now,intro){
+ update(widget,instances,getState,event,status,now){
   if(!instances.length){if(this.base)this.reset();return;}
-  // Keep the road background at its usual cadence while the badges move.
-  const due=!this.base||now>=this.next;
+  // Live distance and control changes do not require reloading roads.
+  const bits=event?controls.mask(event.camera):0;
+  const due=!this.base||now>=this.next||this.hasSigns!==!!bits;
   if(!due&&!event&&!this.hadAlert)return;
   this.hadAlert=!!event;
+  this.hasSigns=!!bits;
   if(due)this.refreshMap(getState,now);
   const title=event?hudLabels(event.camera).control:status==='off'?'КОНТРОЛЬ ВЫКЛЮЧЕН':
    status?gpsMessage(status):!this.hasPosition?gpsMessage('searching'):'';
   const metres=event?Math.max(0,Math.round(event.distanceM)):null;
   const limit=event&&event.camera.limit;
-  const key=JSON.stringify([title,metres,limit,event&&event.type,event&&event.camera.id,
-   event&&controls.mask(event.camera),intro?intro.key:null]);
+  const key=JSON.stringify([title,metres,limit,event&&event.type,event&&event.camera.id,bits]);
   const pending=instances.filter(i=>{const last=this.frames.get(i.spawnId);return !last||last.key!==key||now-last.at>=5000;});
   if(!pending.length)return;
   const cv=new Canvas(area.w,area.h);cv.d.set(this.base.d);
-  if(title)drawBanner(cv,title,event,metres,limit,intro);
+  if(title)drawBanner(cv,title,event,metres,limit,bits);
   for(const i of pending){
    if(!this.frames.has(i.spawnId))for(const name of ['TextRecordings','TextCam'])widget.set(i.spawnId,name,'','Text');
    widget.image(i.spawnId,cv);this.frames.set(i.spawnId,{key,at:now});

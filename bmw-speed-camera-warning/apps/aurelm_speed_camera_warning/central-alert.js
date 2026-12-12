@@ -8,6 +8,7 @@ const {hudLabels}=require('./camera-label');
 const controls=require('./control-intro'),icons=require('./control-canvas');
 const WHITE=[245,249,252],MUTED=[169,190,207],RED=[211,44,54];
 const BANNER_ANIMATION_MS=2400;
+const SIGN_DIAMETER=108,SIGN_STEP=SIGN_DIAMETER+16;
 // Slide a fixed transparent-ended highlight. Never register a new ramp per frame.
 const GLOW=Array.from({length:15},(_,i)=>RED.concat(Math.round(36*Math.pow((1-Math.cos(2*Math.PI*i/14))/2,4))));
 function drawCentralAlert(cv,event,fallbackSpeed,bounds,animationMs){
@@ -38,40 +39,46 @@ function drawCentralAlert(cv,event,fallbackSpeed,bounds,animationMs){
   if(Math.abs(shift)>=span)continue;
   original.rampRect(start,by+1,span,bh-2,0,GLOW,start+shift,span);
  }
- const intro=controls.sample(e,now);
+ // The centre screen has enough room for every active control at full size.
+ const bits=controls.mask(c),ids=[0,1,2].filter(id=>bits&(1<<id));
+ const hasSigns=ids.length>0,signX=hasSigns?944:786;
+ const firstX=signX-ids.length*SIGN_STEP;
+ const textWidth=Math.min(510,firstX-SIGN_DIAMETER/2-20-194);
  if(!police)icons.housing(original,'central',bx,by,k);
  else iconFor(c).drawCanvas(original,bx+23*k,by+29*k,140*k,116*k,[234,242,248]);
- if(!intro){
-  const titles=hudLabels(c);
-  label(titles.control,194,13,30,WHITE,510);
-  if(titles.model)label(titles.model,194,48,26,MUTED,510);
- }
+ ids.forEach((id,i)=>icons.controlSign(original,id,bx+(firstX+i*SIGN_STEP)*k,by+h/2*k,SIGN_DIAMETER*k));
+ const titles=hudLabels(c);
+ label(titles.control,194,13,30,WHITE,textWidth);
+ if(titles.model)label(titles.model,194,48,26,MUTED,textWidth);
  const prefix=e.phase==='section'?'ДО КОНЦА ':e.phase==='rear'?'ЗА КАМЕРОЙ ':'ЧЕРЕЗ ';
- label(prefix+Math.max(0,Math.round(e.distanceM||0))+' М',194,90,46,speeding?RED:[255,205,74],510);
+ label(prefix+Math.max(0,Math.round(e.distanceM||0))+' М',194,90,46,speeding?RED:[255,205,74],textWidth);
  if(e.useAverage)label(e.partialSection?'СРЕДНЯЯ С МОМЕНТА ПОДКЛЮЧЕНИЯ':'СРЕДНЯЯ НА УЧАСТКЕ',194,146,18,MUTED,510);
+ const speedX=hasSigns?1316:1265,speedWidth=hasSigns?232:290;
+ const titleY=(h-text.capHeight(26)-12-text.capHeight(46))/2;
+ const valueY=titleY+text.capHeight(26)+12;
  if(limit!==null){
   // Same 32:26 outer/inner radius ratio and foreground as HUD/KOMBI, enlarged.
-  cv.circle(x+786,y+h/2,54,'#d32c36');
-  cv.circle(x+786,y+h/2,54*26/32,'#ffffff');
+  cv.circle(x+signX,y+h/2,SIGN_DIAMETER/2,'#d32c36');
+  cv.circle(x+signX,y+h/2,SIGN_DIAMETER/2*26/32,'#ffffff');
   const size=text.fittedSize(String(limit),54,74);
-  label(String(limit),786,h/2-text.capHeight(size)/2,size,[20,29,38],74,'center');
-  label('ОГРАНИЧЕНИЕ',864,30,24,MUTED,211);
-  label('КМ/Ч',864,74,30,WHITE,211);
+  label(String(limit),signX,h/2-text.capHeight(size)/2,size,[20,29,38],74,'center');
+  const captionX=signX+(hasSigns?72:78);
+  label('ОГРАНИЧЕНИЕ',captionX,hasSigns?titleY:30,24,MUTED,hasSigns?160:211);
+  label('КМ/Ч',captionX,hasSigns?valueY:74,30,WHITE,hasSigns?160:211);
  }else if(!police){
-  label('ЛИМИТ',748,35,32,MUTED,320);
-  label('НЕ УКАЗАН',748,80,30,MUTED,320);
+  label('ЛИМИТ',signX-38,35,32,MUTED,hasSigns?246:320);
+  label('НЕ УКАЗАН',signX-38,80,30,MUTED,hasSigns?246:320);
  }
  if(speeding){
-  const excessTitleY=(h-text.capHeight(26)-12-text.capHeight(46))/2;
-  label('ПРЕВЫШЕНИЕ',1265,excessTitleY,26,WHITE,290,'center');
+  label('ПРЕВЫШЕНИЕ',speedX,titleY,26,WHITE,speedWidth,'center');
   const excess=speed!==null&&limit!==null?'+'+Math.max(0,speed-limit)+' КМ/Ч':'НЕТ ДАННЫХ';
-  label(excess,1265,excessTitleY+text.capHeight(26)+12,46,WHITE,290,'center');
+  label(excess,speedX,valueY,46,WHITE,speedWidth,'center');
  }else{
-  label(e.useAverage?'СРЕДНЯЯ':'СКОРОСТЬ',1120,28,26,MUTED,290);
-  label(speed!==null?speed+' КМ/Ч':'НЕТ ДАННЫХ',1120,71,44,WHITE,290);
+  const left=hasSigns?speedX:1120,align=hasSigns?'center':'left';
+  label(e.useAverage?'СРЕДНЯЯ':'СКОРОСТЬ',left,hasSigns?titleY:28,26,MUTED,speedWidth,align);
+  label(speed!==null?speed+' КМ/Ч':'НЕТ ДАННЫХ',left,hasSigns?valueY:71,44,WHITE,speedWidth,align);
  }
  if(e.accuracyDegraded&&!e.estimated)label(gpsMessage('degraded'),1050,146,18,[255,205,74],660,'center');
  if(!native)cv.blit(glyphs,x,y);
- if(!police)icons.badges(original,'central',c,intro,bx,by,k);
 }
 module.exports={drawCentralAlert,BANNER_ANIMATION_MS};

@@ -13,10 +13,49 @@ function widget(big){
   set:(_,n,s)=>{labels[n]=s;},image:(_,cv)=>frames.push(cv)};
  return {frames,labels,transport,radar:new RadarWidget(transport)};
 }
-function mainImage(event,now,gpu=true){
- const cv=gpu?new Recorder(850,102):new Canvas(850,102);
- drawCentralAlert(cv,event,80,{x:0,y:0,w:850},now);
- return gpu?play(cv.words(),new Canvas(850,102)):cv;
+function mainImage(event,now,gpu=true,w=850){
+ const h=Math.ceil(w*174/1456);
+ const cv=gpu?new Recorder(w,h):new Canvas(w,h);
+ drawCentralAlert(cv,event,80,{x:0,y:0,w},now);
+ return gpu?play(cv.words(),new Canvas(w,h)):cv;
+}
+// Measure the actual red rims, including their transparent sprite margins.
+function checkSigns(cv,count,hasLimit){
+ const k=cv.w/1456;
+ for(let slot=0;slot<=3;slot++){
+  const cx=(944-124*slot)*k,cy=87*k;
+  let l=cv.w,r=-1,t=cv.h,b=-1;
+  for(let y=0;y<cv.h;y++)for(let x=Math.floor(cx-60*k);x<cx+60*k;x++){
+   const i=(y*cv.w+x)*4;
+   if(Math.abs(y-cy)>60*k||cv.d[i]<150||cv.d[i+1]>100||cv.d[i+2]>100)continue;
+   l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+  }
+  if(slot===0?!hasLimit:slot>count){assert.equal(r,-1,'No placeholder rings');continue;}
+  assert(Math.abs(r-l+1-108*k)<2&&Math.abs(b-t+1-108*k)<2,'Match speed sign diameter');
+  assert(Math.abs((r+l+1)/2-cx)<1&&Math.abs((b+t+1)/2-cy)<1,'Aligned rim centres');
+ }
+}
+function checkMapSigns(cv,count,hasLimit){
+ const red=(x,y)=>{
+  const i=(y*cv.w+x)*4;
+  return cv.d[i]>150&&cv.d[i+1]<100&&cv.d[i+2]<100;
+ };
+ const columns=[];
+ for(let x=0;x<cv.w;x++){
+  for(let y=64;y<cv.h;y++)if(red(x,y)){
+   const last=columns[columns.length-1];
+   if(!last||last.right<x-1)columns.push({left:x,right:x,top:y,bottom:y});
+   else{last.right=x;last.top=Math.min(last.top,y);last.bottom=Math.max(last.bottom,y);}
+  }
+ }
+ assert.equal(columns.length,count,'Only active controls appear below the banner');
+ columns.forEach(({left,right,top,bottom},i)=>{
+  assert(Math.abs(right-left+1-50)<=1&&Math.abs(bottom-top+1-50)<=1,'50 px map sign');
+  assert(Math.abs((left+right+1)/2-(192+(i-(count-1)/2)*58))<=.5,'Centred row');
+  assert(Math.abs((top+bottom+1)/2-95)<=.5,'Aligned below banner');
+ });
+ assert.equal(red(324,34),hasLimit,'Limit remains in the header');
+ for(let y=4;y<64;y++)for(let x=4;x<72;x++)assert(!red(x,y),'No animated badges on the camera');
 }
 module.exports={widget,mainImage,camera,Canvas,CameraClusterOutput,load};
 if(require.main===module){
@@ -40,24 +79,25 @@ if(require.main===module){
  const hold=mainImage(output.current,clock);
  assert(hold.d.some(v=>v));
  const count=atlasList.length;
- update(600);assert.equal(map.frames.length,1);assert.equal(radar.frames.length,1);
+ update(20);assert.equal(map.frames.length,1);assert.equal(radar.frames.length,1);
  output.show(e);assert.equal(output.current.controlStartedAt,5000);
- for(const ms of [1100,1200,1350,1500,1650,1800]){
+ for(const ms of [99,165,231,297,363,429]){
   update(ms);
-  assert(!same(m0,latest(map))&&!same(r0,latest(radar)),'Stationary distance still animates');
+  assert.strictEqual(latest(map),m0,'Map is not repainted on animation ticks');
+  assert(!same(r0,latest(radar)),'Radar still animates at stationary distance');
   const frozen=Object.assign({},output.current,{controlStartedAt:clock});
-  assert(!same(mainImage(frozen,clock),mainImage(output.current,clock)),'Compare with identical gradient phase');
+  assert(same(mainImage(frozen,clock),mainImage(output.current,clock)),'Static controls at identical gradient phase');
   const png=mainImage(output.current,clock,false);
   assert(png.d.some(v=>v));
  }
  assert.equal(atlasList.length,count,'No per-frame atlas registrations');
- assert(reads<map.frames.length,'Badge animation reuses the map');
- update(1900);
+ assert(reads<radar.frames.length,'Badge animation reuses the map');
+ update(480);
  const settled=[latest(map),latest(radar)];
  const staticEvent=Object.assign({},output.current,{controlStartedAt:null});
  for(const gpu of [false,true]){
   assert(same(mainImage(output.current,clock,gpu),mainImage(staticEvent,clock,gpu)));
-  assert(!same(mainImage(Object.assign({},e,{controlStartedAt:clock}),clock,gpu),mainImage(staticEvent,clock,gpu)));
+  assert(same(mainImage(Object.assign({},e,{controlStartedAt:clock}),clock,gpu),mainImage(staticEvent,clock,gpu)));
  }
  output.show(e);update(2400);
  assert(!controls.sample(output.current,clock));
@@ -68,13 +108,27 @@ if(require.main===module){
  }
  output.updateDistance(247,false);update(2450);
  assert(!same(settled[0],latest(map))&&!same(settled[1],latest(radar)),'Both widgets update live metres');
- for(let bits=1;bits<=7;bits++){
-  const test=Object.assign({},e,{camera:{id:'types'+bits,mapcamTypeCode:13,controlMask:(bits&1)|((bits&6)<<1)},controlStartedAt:0});
-  const first=mainImage(test,0),last=mainImage(test,2400);
-  assert(!same(first,last),'Every control combination has a distinct opening and settled frame');
+ const probe=widget(true);
+ for(let bits=0;bits<=7;bits++){
+  const count=[1,2,4].filter(flag=>bits&flag).length;
+  for(const limit of [60,null]){
+   const point={id:'same',mapcamTypeCode:13,limit,controlMask:(bits&1)|((bits&6)<<1)};
+   const current=Object.assign({},e,{camera:point,controlStartedAt:0});
+   probe.radar.update({current,now:()=>0},true,60,state);
+   checkMapSigns(latest(probe),count,limit!==null);
+  }
+  if(!bits)continue;
+  for(const gpu of [true,false])for(const w of [850,1456])for(const limit of [60,null]){
+   const test=Object.assign({},e,{camera:{id:'types'+bits,mapcamTypeCode:13,limit,controlMask:(bits&1)|((bits&6)<<1)},controlStartedAt:0});
+   const first=mainImage(test,0,gpu,w);
+   assert(same(first,mainImage(test,2400,gpu,w)),'No control animation on the central display');
+   checkSigns(first,count,limit!==null);
+  }
  }
+ probe.radar.update({current:null},true,60,state);
+ checkMapSigns(latest(probe),0,false);
  output.show(Object.assign({},e,{camera:Object.assign({},camera,{id:'next'})}));
- update(2500);assert(same(m0,latest(map))&&same(r0,latest(radar)));
+ update(2450);assert(same(m0,latest(map))&&same(r0,latest(radar)));
  output.clear();update(2600);assert(!same(latest(map),m0)&&!same(latest(radar),r0));
  for(const code of [20,22,102]){
   output.show({camera:{mapcamTypeCode:code,id:'test'+code,controlMask:13},distanceM:200});
@@ -82,5 +136,5 @@ if(require.main===module){
   mainImage(output.current,clock);mainImage(output.current,clock,false);
  }
  output.close();
- console.log('PASS central GPU/PNG, map and radar animation, off mode, stationary distance, unchanged text widget, clear, cache and restart');
+ console.log('PASS central GPU/PNG, centred static map signs, radar animation, off mode, live metres, text widget, clear, cache and restart');
 }

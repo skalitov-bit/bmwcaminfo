@@ -21,7 +21,7 @@ function atlas(){
    alpha[p+264*atlasW]=Math.round(a*light);
   }
  }
- sheet={size:76,cacheKey:'v1',atlasW,atlasH,alpha,icons};
+ sheet={size:76,cacheKey:'v4',atlasW,atlasH,alpha,icons};
  return sheet;
 }
 function draw(cv,id,cx,cy,width){
@@ -43,9 +43,16 @@ function badges(cv,layout,camera,sample,x,y,k){
  const bits=controls.mask(camera);
  if(!bits)return;
  const ids=[0,1,2].filter(i=>bits&(1<<i));
- ids.forEach((id,j)=>{
-  const p=controls.position(controls.layouts[layout],id,j,ids.length,sample?sample.ms:Infinity);
-  draw(cv,id+1,x+(p.x+p.w/2)*k/2,y+(p.y+p.h/2)*k/2,p.w*k/2);
+ ids.forEach(id=>{
+  const p=controls.position(controls.layouts[layout],id,sample?sample.ms:Infinity);
+  const cx=x+(p.x+p.w/2)*k/2,cy=y+(p.y+p.h/2)*k/2;
+  if(p.w<12*(controls.layouts[layout].scale||1))cv.circle(cx,cy,p.w*k/4,colors[1]);
+  else draw(cv,id+1,cx,cy,p.w*k/2);
  });
 }
-module.exports={housing,badges};
+// The central banner and map widget align the visible rim with the limit sign. The
+// source artwork has four transparent pixels per side in a 400 px square.
+function controlSign(cv,id,cx,cy,diameter){
+ draw(cv,id+1,cx,cy,diameter*400/392);
+}
+module.exports={housing,badges,controlSign};

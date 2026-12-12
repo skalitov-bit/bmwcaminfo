@@ -36,7 +36,6 @@ const {PageTitle,section}=require('./page-title');
 const cameraIcon=require('./camera-icon');
 const {policeKind,iconFor}=require('./point-kind');
 const {drawCentralAlert}=require('./central-alert');
-const controlIntro=require('./control-intro');
 const {centralDistance}=require('./central-distance');
 const {NotificationPolicy}=require('./notification-policy');
 const {NotificationSession,selectRadar}=require('./notification-session');
@@ -623,16 +622,12 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  let renderQueued=false,renderRunning=false,renderTimer=null,lastRenderAt=0,renderCount=0;
  function animatedScreen(){return mapMoving()||mainScreenVisible&&((notificationPolicy.destination()==='canvas'&&activeAlert&&Date.now()<alertUntil)||view==='MAP'&&(mapPulseVisible||refreshBusy));}
  function softwareScreen(){return !!(ctx.display&&typeof ctx.display.active==='function'&&!ctx.display.active('MAIN'));}
- function centralControlsMoving(){
-  return mainScreenVisible&&view==='MAP'&&activeAlert&&Date.now()<alertUntil&&
-   clusterOutput.intro&&monotonicMs()-clusterOutput.intro.started>=controlIntro.HOLD;
- }
  function renderSafe(){
   renderQueued=true;
   if(renderRunning||renderTimer)return;
   // HMI must encode a whole PNG per frame. Keep animation but cap that path at 4 fps.
   const frameMs=(animatedScreen()||view==='RADAR'&&presentation)?
-   (softwareScreen()?250:centralControlsMoving()?controlIntro.FRAME:100):500;
+   (softwareScreen()?250:100):500;
   const delay=Math.max(0,frameMs-(Date.now()-lastRenderAt));
   renderTimer=setTimeout(()=>{
    renderTimer=null;
@@ -719,7 +714,6 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
     useAverage:st.useAverage,partialSection:st.partialSection,accuracyDegraded:st.accuracyDegraded};
     activeAlert=e;alertUntil=now+3500;lastAlert=(e.phase==='section'?'ДО КОНЦА УЧАСТКА ':e.phase==='rear'?'ЗА КАМЕРОЙ ':'КАМЕРА ЧЕРЕЗ ')+Math.round(e.distanceM)+' м';
     if(!clusterOutput.current||clusterOutput.current.camera.id!==c.id)clusterOutput.show(e);
-    if(clusterOutput.current)e.controlStartedAt=clusterOutput.current.controlStartedAt;
    }
    clusterOutput.sync(states);
   }else if(activeAlert){clearLiveAlerts(true,true);}
@@ -762,12 +756,10 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   radarWidget.update(clusterOutput,notificationPolicy.monitoring(),fix&&fix.speedKmh,
    settings.get('large_widget')==='radar'?null:widgetMapState);
  }
- // The shared 33 ms clock runs only while the symbols are moving. Keep GPS,
- // distance estimation and PNG screen fallback on their normal schedules.
+ // Only the large radar widget needs animation ticks outside the cluster.
  function paintControls(){
   try{
-   if(mainScreenVisible&&view==='MAP'&&activeAlert&&Date.now()<alertUntil&&!softwareScreen())renderSafe();
-   if(ctx.widget&&ctx.widget.ready&&ctx.widget.instances().some(i=>i.visible&&i.big))updateWidgets();
+   if(ctx.widget&&ctx.widget.ready&&settings.get('large_widget')==='radar'&&ctx.widget.instances().some(i=>i.visible&&i.big))updateWidgets();
   }catch(e){log.warn('CONTROL_FRAME_FAILED '+String(e));}
  }
  function widgetMapState(){
@@ -985,7 +977,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
   if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.110 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+ log.info('SpeedCAM 0.9.111 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

@@ -13,8 +13,9 @@ FULL.cameraX=FULL.center-FULL.width/2-FULL.gap-60;
 FULL.signX=FULL.center+FULL.width/2+FULL.gap+32;
 const FONT={title:21.6,shortTitle:22.8,model:19.2,distance:38.4,shortDistance:42,limit:38.4,unknown:13.2,status:14.4,notice:10.8,shortNotice:13.2};
 function fit(maxWidth,options){return Object.assign({align:'center',maxWidth},options);}
-const DISTANCE={x:20*S,y:105*S,w:160*S,h:35*S};
-const FOOTER={x:0,y:140*S,w:224*S,h:43*S};
+// Leave the fully opened speed badge above the 10 Hz distance patch.
+const DISTANCE={x:20*S,y:112*S,w:160*S,h:35*S};
+const FOOTER={x:0,y:147*S,w:224*S,h:43*S};
 // Match the full HUD: 60 x 49.5 px icon, 64 px speed sign, ~2 px stroke.
 // Clear that same stroke width
 // around the overlapping sign, retaining alpha rather than painting black.
@@ -69,7 +70,7 @@ function frame(e,value,stripe,intro=false){
  if(stripe!==false)require('./hud-stripe').draw(px,IW,GEOMETRY.stripeWidth*S,5*S,e);
  // Stationary is a control category, not a hardware model: retain it in title.
  const title=policeKind(c)==='stationary'?'СТАЦИОНАРНЫЙ ПОСТ ДПС':titles.control;
- if(!intro)label(px,IW,IH,banner.title(title,FONT.shortTitle,196),GEOMETRY.cameraCenter,12,FONT.shortTitle,WHITE,fit(196));
+ label(px,IW,IH,banner.title(title,FONT.shortTitle,196),GEOMETRY.cameraCenter,12,FONT.shortTitle,WHITE,fit(196));
  const g=GEOMETRY;
  if(controls.camera(c))controls.drawCamera(px,IW,'short',c,intro);
  else iconFor(c).drawPixels(px,IW,IH,g.cameraX*S,g.cameraY*S,g.cameraWidth*S,g.cameraHeight*S,WHITE);

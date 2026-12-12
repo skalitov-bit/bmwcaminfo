@@ -10,17 +10,19 @@ assert(at(230,125)[0]<10,'No red bottom border');
 assert(at(230,126.5)[0]<10,'No antialias red fringe at the open bottom edge');
 assert.strictEqual(at(230,130)[3],0,'Agreed reduced height');
 assert.strictEqual(at(20,60)[3],0,'Agreed reduced width');
-assert.strictEqual(at(62,60)[3],153,'Side is translucent background without a red border');
-assert(at(62,60)[0]<40,'No red accent on the side');
+assert.strictEqual(at(62,60)[3],0,'The old side sample is outside the narrower plate');
+assert.strictEqual(at(65,60)[3],153,'Side is translucent background without a red border');
+assert(at(65,60)[0]<40,'No red accent on the side');
 function span(y){
  const xs=[];
  for(let x=0;x<backing.W;x+=1/backing.S)if(at(x,y)[3]>35)xs.push(x);
  return [xs[0],xs[xs.length-1]];
 }
-assert.deepStrictEqual(span(8),[108,351.5],'Both upper shoulders move inward by three display pixels');
+assert.deepStrictEqual(span(7),[121.5,338],'Both upper shoulders move inward by five more display pixels');
+assert.deepStrictEqual(span(8),[113,346.5],'The shoulders widen symmetrically');
 assert.deepStrictEqual(span(126),[35,424.5],'Bottom width is preserved');
 assert(at(120,8)[0]<at(140,8)[0]&&at(140,8)[0]<at(230,8)[0],'Upper accent fades towards the shoulder');
-assert(at(110,9.5)[0]<40&&at(230,9.5)[0]>200,'Upper accent narrows at its ends');
+assert(at(115,9)[0]>40&&at(115,9.5)[0]<40&&at(230,9.5)[0]>200,'Upper accent narrows at its ends');
 assert.strictEqual(at(40,60)[3],0,'Upper shoulders are inset');
 assert(at(45,120)[3]>0,'Backing widens towards the bottom');
 for(const dims of [[1088,480],[1280,480],[1440,540]]){

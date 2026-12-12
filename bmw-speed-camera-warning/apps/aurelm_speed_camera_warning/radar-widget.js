@@ -41,16 +41,16 @@ class RadarWidget {
   if(!widget||!widget.ready)return;
   let visible=widget.instances().filter(i=>i.visible);
   const event=output.current;
-  const intro=event&&visible.some(i=>i.big)?controls.sample(event,output.now?output.now():monotonicMs()):null;
   const status=monitoring?output.gpsStatus:'off';
   const now=Date.now();
   const maps=mapState?visible.filter(i=>i.big):[];
-  this.map.update(widget,maps,mapState,event,status,now,intro);
+  this.map.update(widget,maps,mapState,event,status,now);
   if(maps.length){
    for(const i of maps)this.sent.delete(i.spawnId);
    visible=visible.filter(i=>!i.big);
   }
   if(!visible.length){this.sent.clear();return;}
+  const intro=event&&visible.some(i=>i.big)?controls.sample(event,output.now?output.now():monotonicMs()):null;
   const value=event&&footer(event);
   const base=event?JSON.stringify([event.camera.id,staticFrameKey(event),value,!!intro]):'';
   const metres=event?Math.round(event.distanceM):null;

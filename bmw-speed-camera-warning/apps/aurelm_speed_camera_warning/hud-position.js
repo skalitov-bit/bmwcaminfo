@@ -115,7 +115,7 @@ class HudPositionEditor{
    // Preview is on opaque black; the actual HUD uses a transparent cutout.
    cv.circle(bx+g.signX*scale,by+g.signY*scale,(g.signRadius+g.signGap)*scale,'#000000');
    sign(bx+g.signX*scale,by+g.signY*scale);
-   t('300 м',bx+g.cameraCenter*scale,by+137*scale,FONT.shortDistance*scale,C.yellow,{align:'center'});
+   t('300 м',bx+g.cameraCenter*scale,by+144*scale,FONT.shortDistance*scale,C.yellow,{align:'center'});
   }else{
    const cx=bx+FULL.center*scale;
    if(this.draft.stripe)require('./hud-stripe').preview(cv,cx-FULL.stripeWidth*scale/2,by,FULL.stripeWidth,scale,[211,44,54]);

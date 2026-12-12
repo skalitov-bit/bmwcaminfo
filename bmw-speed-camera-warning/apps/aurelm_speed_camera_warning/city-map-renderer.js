@@ -57,10 +57,13 @@ class CityMapRenderer{
   }
   const t=process.hrtime(start);this.stats={segments:this.lines.length,labels:this.labels.length,prepareMs:t[0]*1000+t[1]/1e6,limited};
  }
- draw(cv,reader,center,scale,heading,area,project,clip,text){this.prepare(reader,center,scale,heading,area,project,clip);
+ draw(cv,reader,center,scale,heading,area,project,clip,text,labelsTop=0){this.prepare(reader,center,scale,heading,area,project,clip);
   // Draw outlines once, then interiors: intersections do not have capped seams.
   for(const inner of [false,true])for(const l of this.lines){const major=l[4]<=3,w=major?8:4,color=l[5]?'#263039':inner?(major?'#303b47':'#232c35'):(major?'#56616c':'#39444f');cv.line(l[0],l[1],l[2],l[3],inner?Math.max(1,w-3):w,color);}
-  this.labels.forEach(l=>{cv.fillRect(l[1]-98,l[2]-16,196,23,'#070a0dc0');text(cv,l[0],l[1],l[2]+2,15,'#b9c2cc',{align:'center',maxWidth:190});});
+  this.labels.forEach(l=>{
+   if(l[2]-16<labelsTop)return;
+   cv.fillRect(l[1]-98,l[2]-16,196,23,'#070a0dc0');text(cv,l[0],l[1],l[2]+2,15,'#b9c2cc',{align:'center',maxWidth:190});
+  });
  }
 }
 module.exports={CityMapRenderer,viewportBounds};

@@ -51,7 +51,8 @@ function checkLayers(socket,visible,hudPosition){
   assert.strictEqual(card.w,420);assert.strictEqual(card.h,116);assert.strictEqual(ring.w,84);
   for(const layer of pair){
    assert.strictEqual(layer.class,'alert');assert.strictEqual(layer.z,1000);
-   assert.strictEqual(layer.contend,1);assert.strictEqual(layer.yield,0);
+   assert.strictEqual(layer.contend,target==='hud'?0:1,'Only MAP may reclaim a stock slot');
+   assert.strictEqual(layer.yield,target==='hud'?1:0,'Both HUD layers must give way to BMW lists');
    assert.strictEqual(layer.guide_hold,0,'Neither card nor ring may suppress the OEM maneuver box');
    assert(layer.x>=0&&layer.y>=0&&layer.x+layer.w<=(target==='map'?1088:800)&&layer.y+layer.h<=480,'Layer stays inside its target');
   }
@@ -84,7 +85,7 @@ const reconnect=output.cr.timer;assert(timers.has(reconnect));timers.get(reconne
 sockets[1].hello();checkLayers(sockets[1],true,{x:0,y:364});
 assert.strictEqual(output.cr.layers.size,5,'Reconnect does not allocate duplicate layers');
 // The protocol's yield field must also be transmitted and remembered by set().
-const ref=output.layers.hud;
+const ref=output.layers.map;
 output.cr.set(ref,{yield:true});
 assert.strictEqual(sockets[1].messages.slice(-1)[0].yield,1);
 output.cr.set(ref,{yield:false});
@@ -127,6 +128,10 @@ for(const banner of ['full','short']){
   assert.equal(layer(test.rings.map).x+42,layer(test.layers.map).x+303);
   assert.equal(layer(test.rings.map).y+42,layer(test.layers.map).y+58);
   assert.equal(test.layers.hud,hud);assert.equal(test.rings.hud,ring);
+  for(const ref of [hud,ring]){
+   assert.strictEqual(layer(ref).yield,true);
+   assert.strictEqual(layer(ref).contend,false);
+  }
   assert(layer(hud).visible&&layer(ring).visible);assert.equal(test.blinkTimer,phase);
   assert.equal(layer(ring).opacity,layer(test.rings.map).opacity);
  };
@@ -150,7 +155,7 @@ for(const banner of ['full','short']){
 }
 console.log('PASS PANEL: live switching, HUD first, full/short, pulse, reconnect, GPS, missing target and MAP recovery.');
 const {HudPositionEditor}=require(path.join(base,'hud-position'));
-const shared=new outputModule.exports.CameraClusterOutput({mode:'both'});sockets[sockets.length-1].hello();
+const shared=new outputModule.exports.CameraClusterOutput({mode:'both',now:()=>clock});sockets[sockets.length-1].hello();
 let saved={x:200,y:187,stripe:true,banner:'full',scale:100},clock=0;
 const editor=new HudPositionEditor({store:{load:()=>saved,save:p=>(saved=p)},output:shared,now:()=>clock,moving:()=>false,change:()=>{},apply:p=>shared.setHudPosition(p)});
 editor.open();editor.test();assert(editor.busy);assert(!shared.current,'Wait for render service before sending the test');
@@ -159,6 +164,23 @@ assert.equal(testSocket.messages.find(m=>m.op==='hello').app,'aurelm_speed_camer
 assert.equal(shared.current.camera.id,'hud-position-test');
 const testCard=testSocket.messages.find(m=>m.op==='layer'&&m.target==='hud');assert(testCard);assert.equal(testCard.x,200);
 assert(testSocket.messages.some(m=>m.op==='set'&&m.ref===testCard.ref&&m.visible===1),'Actual wire requests visible HUD');
+// A single non-yielding layer, even just the overspeed ring, pins the entire HUD.
+const testLayers=testSocket.messages.filter(m=>m.op==='layer'&&m.target==='hud');
+assert.equal(testLayers.length,2);
+for(const m of testLayers){assert.equal(m.yield,1);assert.equal(m.contend,0);}
+const beforeList=testSocket.messages.length;
+for(const t of [1500,3700]){
+ clock=t;
+ shared.cr.emit('target','hud','waiting','stock','recent calls',false,false);
+ shared.cr.emit('layer',testCard.ref,'waiting','target not shown');
+ timers.get(shared.blinkTimer)();editor.tick();
+ assert(editor.busy&&shared.current&&shared.blinkOn);
+ shared.cr.emit('target','hud','shown','','',false,false);
+ assert.strictEqual(shared.layers.hud,testCard.ref);
+}
+assert(!testSocket.messages.slice(beforeList).some(m=>m.op==='layer'||m.op==='drop'||m.contend===1||m.yield===0),
+ 'BMW lists must not cause a new HUD request or override yielding');
+assert.equal(editor.deadline,45000,'Showing recent calls must not restart the test');
 editor.move(5,0);assert(testSocket.messages.some(m=>m.op==='set'&&m.ref===testCard.ref&&m.x===205));
 clock=45001;editor.tick();assert.equal(shared.mode,'both');assert.deepStrictEqual(shared.hudPosition,saved);
 shared.close();assert.equal(timers.size,0);console.log('PASS HUD editor: production renderer identity, ready handshake, visible layer, live coordinates, timeout and restoration');
