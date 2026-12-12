@@ -1,0 +1,51 @@
+'use strict';
+// Reuse the HUD artwork. The native recorder accepts alpha atlases on both
+// MGU renderers, whereas its image command only supports one protocol.
+const controls=require('./control-intro');
+const colors=[[3,6,9,255],[237,53,66,255],[243,248,255,255]];
+let sheet;
+function atlas(){
+ if(sheet)return sheet;
+ const atlasW=388,atlasH=396,alpha=Buffer.alloc(atlasW*atlasH);
+ const icons=[];
+ for(let i=0;i<4;i++){
+  const w=i?76:144,h=i?76:128,x=i?150+(i-1)*80:2;
+  const src=i?controls.sprite(76,i-1):controls.sprite('camera');
+  icons.push({x,w,h});
+  for(let y=0;y<h;y++)for(let col=0;col<w;col++){
+   const j=(y*w+col)*4,a=src[j+3],p=(y+2)*atlasW+x+col;
+   const red=i?Math.max(0,Math.min(1,(src[j]-src[j+1])/184)):0;
+   const light=Math.max(0,Math.min(1,(src[j+1]-6-red*47)/242));
+   alpha[p]=a;
+   if(i)alpha[p+132*atlasW]=Math.round(a*red);
+   alpha[p+264*atlasW]=Math.round(a*light);
+  }
+ }
+ sheet={size:76,cacheKey:'v1',atlasW,atlasH,alpha,icons};
+ return sheet;
+}
+function draw(cv,id,cx,cy,width){
+ const f=atlas(),icon=f.icons[id],scale=width/icon.w,h=icon.h*scale;
+ const x=cx-width/2,y=cy-h/2;
+ for(let layer=0;layer<3;layer++){
+  if(!id&&layer===1)continue;
+  const u=icon.x,v=2+layer*132;
+  if(cv.recording===true){
+   require('./hud-canvas').commands(cv,f,'speedcam-controls',[[x,y,width,h,u,v,u+icon.w,v+icon.h]],colors[layer]);
+  }else cv._blit(f,u,v,icon.w,icon.h,x,y,scale,colors[layer]);
+ }
+}
+function housing(cv,layout,x,y,k){
+ const g=controls.layouts[layout];
+ draw(cv,0,x+g.cx*k,y+g.cy*k,72*(g.scale||1)*k);
+}
+function badges(cv,layout,camera,sample,x,y,k){
+ const bits=controls.mask(camera);
+ if(!bits)return;
+ const ids=[0,1,2].filter(i=>bits&(1<<i));
+ ids.forEach((id,j)=>{
+  const p=controls.position(controls.layouts[layout],id,j,ids.length,sample?sample.ms:Infinity);
+  draw(cv,id+1,x+(p.x+p.w/2)*k/2,y+(p.y+p.h/2)*k/2,p.w*k/2);
+ });
+}
+module.exports={housing,badges};

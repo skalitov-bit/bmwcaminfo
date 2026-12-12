@@ -34,8 +34,9 @@ class Render{
  constructor(){this.ready=true;this.targets='map:1088x480,hud:800x480';this.items={};this.uploads=[];this.events={};}
  on(k,fn){this.events[k]=fn;}connect(){}close(){}
  image(o){this.items[++id]={opts:Object.assign({},o),px:Buffer.alloc(o.iw*o.ih*4)};return id;}
+ drop(ref){delete this.items[ref];}
  set(ref,o){Object.assign(this.items[ref].opts,o);}
- pixels(ref,rects,px){const item=this.items[ref];this.uploads.push({ref,partial:!!rects});
+ pixels(ref,rects,px){const item=this.items[ref];this.uploads.push({ref,partial:!!rects,rects,bytes:px.length});
   if(!rects){assert.strictEqual(item.px.length,px.length);px.copy(item.px);return;}
   let off=0;rects.forEach(r=>{for(let y=0;y<r.h;y++){px.copy(item.px,((r.y+y)*item.opts.iw+r.x)*4,off,off+r.w*4);off+=r.w*4;}});
  }
@@ -50,12 +51,76 @@ o.show(e);
 const bg=o.backplate,snapshot=Buffer.from(o.cr.items[bg].px);
 assert.strictEqual(Object.keys(o.cr.items).length,5);assert(bg<o.layers.map,'Backing is created before information');
 assert(o.cr.items[bg].opts.visible);
-for(let distance=999;distance>=0;distance--)o.updateDistance(distance,false);
-assert.strictEqual(o.cr.uploads.filter(x=>x.ref===bg).length,1,'One static background upload, not 1000');
-assert(o.cr.items[bg].px.equals(snapshot),'Distance erasure never changes the backing');
+assert(snapshot.equals(backing.makePixels(.2)));
+const {rect:strip,px:clean}=backing.stripePatch(0);
+assert(strip.w*strip.h<backing.IW*backing.IH*.05);
+let previous=0;
+for(let distance=1000;distance>=0;distance--){
+ o.updateDistance(distance,false);
+ const progress=1-.8*distance/1000,px=o.cr.items[bg].px;
+ if(distance%100===0)assert(px.equals(backing.makePixels(progress)),'KOMBI partial and full frames agree at '+distance);
+ const cols=[];
+ for(let x=0;x<strip.w;x++){
+  // Compare visible light against the clean translucent background. A fully
+  // transparent edge can still have a nonzero RGB component.
+  let ink=0;
+  for(let y=0;y<strip.h;y++){
+   const k=((strip.y+y)*backing.IW+strip.x+x)*4;
+   const p=(y*strip.w+x)*4;
+   ink+=px[k]*px[k+3]-clean[p]*clean[p+3];
+  }
+  cols.push(ink/255);
+ }
+ assert.deepStrictEqual(cols,cols.slice().reverse(),'Symmetric growth');
+ const left=cols.findIndex(v=>v>2),width=cols.length-2*left;
+ assert(left>=0&&Math.abs(width/strip.w-progress)<.05);
+ if(distance%100===0){assert(width>previous);previous=width;}
+ assert(cols.slice(left,left+width).every(v=>v>2),'No gaps inside the stripe');
+ assert(cols.some(v=>v>40&&v<200),'Both tips remain translucent');
+}
+const updates=o.cr.uploads.filter(x=>x.ref===bg);
+assert.strictEqual(updates.filter(x=>!x.partial).length,1,'One full background upload');
+assert.strictEqual(updates.length,1001);
+for(const patch of updates.slice(1)){
+ assert.deepStrictEqual(patch.rects[0],strip);
+ assert.strictEqual(patch.bytes,strip.w*strip.h*4);
+}
+assert(o.cr.items[bg].px.equals(p),'At the camera retain the original curved accent');
 assert(o.cr.items[o.layers.hud].px.equals(api.makeFrame(Object.assign({},e,{distanceM:0}))),'HUD frame is unchanged');
 const expected=api.makeFrame(Object.assign({},e,{distanceM:0}),true);
 assert(o.cr.items[o.layers.map].px.equals(expected),'Centred KOMBI partial updates equal complete rendering');
+// Colour can change at identical metres, even while the bar is fully extended.
+const gold=[255,205,74,255],red=[211,44,54,255];
+function checkColor(color){
+ const item=o.cr.items[o.layers.hud],short=o.hudPosition.banner==='short';
+ const index=((16*backing.IW)+backing.IW/2)*4;
+ assert.deepStrictEqual(Array.from(o.cr.items[bg].px.slice(index,index+4)),color);
+ const hudCenter=(short?200:352)*4;
+ assert.deepStrictEqual(Array.from(item.px.slice(hudCenter,hudCenter+4)),color);
+}
+for(const banner of ['full','short']){
+ o.setHudPosition({banner,stripe:true});
+ o.show({...e,type:'camera',distanceM:500,speedKmh:60});checkColor(gold);
+ o.updateDistance(400,false);checkColor(gold);
+ const yellow=Buffer.from(o.cr.items[bg].px);
+ for(const speeding of [true,false]){
+  const count=o.cr.uploads.filter(x=>x.ref===bg).length;
+  o.sync({camera:{speeding,distanceM:400,speedKmh:speeding?90:60}});
+  checkColor(speeding?red:gold);
+  const patches=o.cr.uploads.filter(x=>x.ref===bg).slice(count);
+  assert(patches.length===1&&patches[0].partial,'Recolour only the narrow stripe');
+ }
+ assert(yellow.equals(o.cr.items[bg].px),'No residual red after slowing down');
+}
+o.setHudPosition({banner:'short',stripe:false});
+o.show({...e,camera:{...e.camera,id:'next'},distanceM:2000});
+o.updateDistance(1000,false);
+assert(o.cr.items[bg].px.equals(backing.makePixels(.6)),'HUD stripe switch does not disable KOMBI');
+o.show({...o.current,phase:'section',stripeStartM:1000});
+assert(o.cr.items[bg].px.equals(snapshot),'Section starts at 20%, even with unchanged metres');
+o.show({...o.current,phase:'rear',distanceM:1000});
+assert(o.cr.items[bg].px.equals(p),'Rear hold stays full');
+o.updateDistance(75,false);assert(o.cr.items[bg].px.equals(p));
 o.cr.targets='map:1280x540,hud:800x480';o.cr.events.ready();
 assert.strictEqual(o.cr.items[bg].opts.x,407);assert.strictEqual(o.cr.items[bg].opts.y,406);
 assert.strictEqual(o.cr.items[o.layers.map].opts.x,427);assert.strictEqual(o.cr.items[o.layers.map].opts.y,415);
@@ -63,6 +128,10 @@ assert.strictEqual(Object.keys(o.cr.items).length,5,'No duplicate layers after r
 o.clear();assert(!o.cr.items[bg].opts.visible);
 o.setGpsStatus('lost');assert(!o.cr.items[bg].opts.visible,'Compact GPS status has no backing');
 o.setGpsStatus('');assert(!o.cr.items[bg].opts.visible);
+o.setMode('kombi');o.show(e);o.updateDistance(500,false);
+assert(o.cr.items[o.backplate].px.equals(backing.makePixels(.6)),'Independent of HUD');
+o.sync({camera:{speeding:false,distanceM:500,speedKmh:60}});
+assert(o.cr.items[o.backplate].px.equals(backing.makePixels(.6,gold)),'KOMBI alone can switch to yellow');
 o.setMode('hud');o.show(e);assert.strictEqual(o.backplate,null,'No backing on HUD');
 o.close();
-console.log('PASS: 40% transparent backing, tapered fading upper accent only, open bottom, centred target bounds, unchanged HUD/information, 1000 partial updates without backing upload, resize/reconnect/GPS/mode cleanup.');
+console.log('PASS: 40% transparent backing, tapered fading upper accent only, open bottom, centred target bounds, unchanged HUD/information, 1000 narrow stripe patches, same centre, rear hold, resize/reconnect/GPS/mode cleanup.');

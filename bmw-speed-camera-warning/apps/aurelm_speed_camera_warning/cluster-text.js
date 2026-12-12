@@ -9,16 +9,16 @@ function fittedSize(value,size,maxWidth,options){const w=width(value,size,option
 function topInset(value,size,options){let top=0;for(const ch of upper(value,options))top=Math.min(top,atlas.capHeight+glyph(ch)[4]);return Math.ceil(-top*size/atlas.size);}
 function draw(px,iw,ih,scale,value,x,y,size,color,options){
  const o=options||{},s=upper(value,o);size=fittedSize(s,size,o.maxWidth,o);
- // HUD can condense a label horizontally while retaining the requested cap height.
- const stepX=size*scale/atlas.size,stepY=stepX*(o.capScale||1);
+ // Use one scale for both axes at every target width.
+ const stepX=size*scale/atlas.size,stepY=stepX;
  let pen=x*scale;
  if(o.align==='center')pen-=width(s,size,o)*scale/2;
  const baseline=y*scale+atlas.capHeight*stepY;
  for(const ch of s){
   const g=glyph(ch),off=g[0],gw=g[1],gh=g[2];
   // Stabilize subpixel rounding for identical HUD labels at different origins.
-   const left=o.capScale?Math.round((pen+g[3]*stepX)*65536)/65536:pen+g[3]*stepX;
-   const top=o.capScale?Math.round((baseline+g[4]*stepY)*65536)/65536:baseline+g[4]*stepY;
+  const left=o.snapOrigin?Math.round((pen+g[3]*stepX)*65536)/65536:pen+g[3]*stepX;
+  const top=o.snapOrigin?Math.round((baseline+g[4]*stepY)*65536)/65536:baseline+g[4]*stepY;
   const right=left+gw*stepX,bottom=top+gh*stepY;
   for(let yy=Math.max(0,Math.floor(top));yy<Math.min(ih,Math.ceil(bottom));yy++){
    const sy=(yy+.5-top)/stepY-.5,y0=Math.floor(sy),fy=sy-y0;

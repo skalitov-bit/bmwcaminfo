@@ -5,7 +5,8 @@ const text=require('./cluster-text');
 const {gpsMessage}=require('./gps-message');
 const i18n=require('./i18n');
 const stripe=require('./hud-stripe');
-const {pulseOpacity}=require('./ring-pulse');
+const {pulseOpacity,monotonicMs}=require('./ring-pulse');
+const controls=require('./control-intro'),icons=require('./control-canvas');
 
 // Fit the standard horizontal HUD (including the separate ring) in the 384 x 256 tile.
 const zoom=1.25,widgetCenter=192,widgetTop=Math.round((256-fullHud.H*zoom)/2);
@@ -40,17 +41,18 @@ class RadarWidget {
   if(!widget||!widget.ready)return;
   let visible=widget.instances().filter(i=>i.visible);
   const event=output.current;
+  const intro=event&&visible.some(i=>i.big)?controls.sample(event,output.now?output.now():monotonicMs()):null;
   const status=monitoring?output.gpsStatus:'off';
   const now=Date.now();
   const maps=mapState?visible.filter(i=>i.big):[];
-  this.map.update(widget,maps,mapState,event,status,now);
+  this.map.update(widget,maps,mapState,event,status,now,intro);
   if(maps.length){
    for(const i of maps)this.sent.delete(i.spawnId);
    visible=visible.filter(i=>!i.big);
   }
   if(!visible.length){this.sent.clear();return;}
   const value=event&&footer(event);
-  const base=event?JSON.stringify([event.camera.id,staticFrameKey(event),value]):'';
+  const base=event?JSON.stringify([event.camera.id,staticFrameKey(event),value,!!intro]):'';
   const metres=event?Math.round(event.distanceM):null;
   const velocity=Number.isFinite(speed)?Math.round(speed):null;
   const key=event?JSON.stringify([base,metres,stripe.fraction(event)]):
@@ -58,7 +60,7 @@ class RadarWidget {
   // Retry a stationary frame after transport/reconnection errors as well.
   const blinking=event&&fullHud.shouldBlink(event)&&visible.some(i=>i.big);
   const pulse=blinking?Math.round(255*(output.blinkTimer!=null?output.blinkOpacity:pulseOpacity(now%1000))):0;
-  const frameKey=i=>i.big?key+'|'+pulse:key;
+  const frameKey=i=>i.big?key+'|'+pulse+'|'+(intro?intro.key:''):key;
   const pending=visible.filter(i=>{const last=this.sent.get(i.spawnId);return !last||last.key!==frameKey(i)||now-last.at>=5000;});
   if(!pending.length)return;
   const big=pending.filter(i=>i.big);
@@ -80,7 +82,7 @@ class RadarWidget {
   if(!big.length)return;
   const cv=new Canvas(384,256);
   if(event){
-   if(this.base!==base||!this.pixels)this.pixels=fullHud.frame(event,false);
+   if(this.base!==base||!this.pixels)this.pixels=fullHud.frame(event,false,!!intro);
    else if(this.lastContentKey!==key){
     const r=fullHud.distanceRect,bytes=r.w*4;
     this.digits=fullHud.distancePixels(event,this.digits,false);
@@ -89,6 +91,7 @@ class RadarWidget {
    }
    this.lastContentKey=key;
    drawHudRaster(cv,this.pixels);
+   if(intro)icons.badges(cv,'hud',event.camera,intro,widgetCenter-fullHud.layout.center*zoom,widgetTop,zoom);
    if(pulse>0){
     const g=fullHud.layout;
     cv.arc(widgetCenter+(g.signX-g.center)*zoom,widgetTop+g.signY*zoom,33*zoom,35*zoom,0,360,[211,44,54,pulse]);

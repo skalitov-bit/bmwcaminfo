@@ -121,6 +121,8 @@ for(const banner of ['full','short']){
   for(const ref of [test.backplate,test.layers.map,test.rings.map]){
    const l=layer(ref);assert.equal(l.target,'panel');assert(!l.contend&&!l.exclusive&&l.yield&&l.visible);
   }
+  const backing=require(path.join(base,'kombi-backplate')),stripe=require(path.join(base,'hud-stripe'));
+  assert(test.cr.layers.get(test.backplate).image.equals(backing.makePixels(stripe.fraction(test.current))),'PANEL preserves approach progress');
   assert.equal(layer(test.backplate).x,727);assert.equal(layer(test.backplate).y,466);
   assert.equal(layer(test.rings.map).x+42,layer(test.layers.map).x+303);
   assert.equal(layer(test.rings.map).y+42,layer(test.layers.map).y+58);

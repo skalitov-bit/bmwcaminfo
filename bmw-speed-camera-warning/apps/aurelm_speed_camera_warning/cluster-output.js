@@ -32,7 +32,13 @@ const OUTPUT_RECT={map:{x:331,y:355},hud:{x:190,y:182}};
 const {normalize:normalizeHudPosition}=require('./hud-position');
 const clusterText=require('./cluster-text');
 const compactHud=require('./hud-compact');
+const banner=require('./banner-text');
+const MODEL_WIDTH=118;
+// At 18 px the widest model (МУЛЬТАРАДАР) occupies 117.84 px in this atlas.
+// Keep this independent of the language selected at module load.
+const MODEL_SIZE=Math.min(FONT.model,18);
 const stripe=require('./hud-stripe');
+const controls=require('./control-intro');
 const {policeKind,iconFor}=require('./point-kind');
 const noLimit=c=>!!policeKind(c)||!!require('./notification-types').hazardKind(c);
 const {PULSE,pulseOpacity,monotonicMs}=require('./ring-pulse');
@@ -69,7 +75,8 @@ function rgba(r,g,b,a){return [r,g,b,a===undefined?255:a];}
 function put(px,x,y,c){if(x<0||y<0||x>=IW||y>=IH)return;const i=(y*IW+x)*4;px[i]=c[0];px[i+1]=c[1];px[i+2]=c[2];px[i+3]=c[3];}
 function rect(px,x,y,w,h,c){for(let yy=y*S;yy<(y+h)*S;yy++)for(let xx=x*S;xx<(x+w)*S;xx++)put(px,xx,yy,c);}
 function circle(px,cx,cy,r,c){const rr=r*S,ccx=cx*S,ccy=cy*S;for(let y=Math.floor(ccy-rr-1);y<=Math.ceil(ccy+rr+1);y++)for(let x=Math.floor(ccx-rr-1);x<=Math.ceil(ccx+rr+1);x++){const dx=x+0.5-ccx,dy=y+0.5-ccy,d=Math.sqrt(dx*dx+dy*dy),coverage=Math.max(0,Math.min(1,rr+0.5-d));if(coverage>0){const a=Math.round(c[3]*coverage);put(px,x,y,[c[0],c[1],c[2],a]);}}}
-function cameraIcon(px,c,centered){
+function cameraIcon(px,c,centered,intro){
+ if(controls.camera(c))return controls.drawCamera(px,IW,centered?'map':'hud',c,intro);
  const k=KOMBI_ICONS,w=centered?k.size:60,h=w*.825;
  const x=centered?k.left-w/2:FULL.cameraX,y=centered?k.y-h/2:FULL.cameraY;
  iconFor(c).drawPixels(px,IW,IH,x*S,y*S,w*S,h*S,[245,249,252]);
@@ -84,7 +91,7 @@ function hudGeometry(e){
 function distancePixels(e,buffer,centered){
  const r=centered?KOMBI_DISTANCE_RECT:hudGeometry(e).distanceRect,px=buffer||Buffer.alloc(r.w*r.h*4);px.fill(0);
  const red=!noLimit(e.camera)&&e.type==='speeding';
- clusterText.draw(px,r.w,r.h,S,String(Math.max(0,Math.round(e.distanceM||0)))+(centered?' М':' м'),centered?r.w/S/2:hudGeometry(e).titleCenter-r.x/S,2,FONT.distance,red?ALERT_RED:rgba(255,205,74),centered?fit(String(Math.max(0,Math.round(e.distanceM||0)))+' М',FONT.distance,112):{align:'center',preserveCase:true,maxWidth:HUD_LAYOUT.textWidth});
+ clusterText.draw(px,r.w,r.h,S,banner.distance(e.distanceM),r.w/S/2,2,FONT.distance,red?ALERT_RED:rgba(255,205,74),fit(HUD_LAYOUT.textWidth,{preserveCase:true}));
  return px;
 }
 function baseFooter(e){
@@ -112,13 +119,14 @@ function footerPixels(value,buffer,centered){
  const r=centered?FOOTER_RECT:HUD_FOOTER_RECT,px=buffer||Buffer.alloc(r.w*r.h*4);px.fill(0);
  const x=(centered?W/2:value.hudCenter)-r.x/S;
  const gps=value.text.indexOf('🛰')===0,textY=!centered?87:gps?96:91;
- const statusWidth=centered?168:HUD_LAYOUT.textWidth;
+ const statusWidth=centered?(gps?208:168):HUD_LAYOUT.textWidth;
  if(value.text){
-  if(gps&&!centered){
-   // The reserve message has no second line. Use the full width under both
-   // icons so the satellite and text keep their normal size.
-   clusterText.draw(px,r.w,r.h,S,value.text,x,103-r.y/S,FONT.status,value.color,fit(value.text,FONT.status,FULL.stripeWidth));
-  }else clusterText.draw(px,r.w,r.h,S,value.text,x,textY-r.y/S,FONT.status,value.color,fit(value.text,FONT.status,statusWidth));
+  // A long single-line status can use the space beneath the icons. When
+  // a GPS note needs that line, keep both messages in their own rectangles.
+  const below=!centered&&!value.notice&&(gps||clusterText.width(value.text,FONT.status)>statusWidth);
+  const width=below?FULL.stripeWidth:statusWidth;
+  const caption=banner.status(value.text,FONT.status,width);
+  clusterText.draw(px,r.w,r.h,S,caption,x,(below?101:textY)-r.y/S,FONT.status,value.color,fit(width));
  }
  if(value.notice)clusterText.draw(px,r.w,r.h,S,value.notice,x,105-r.y/S,FONT.notice,rgba(255,205,74),{align:'center',maxWidth:168});
  return px;
@@ -127,44 +135,26 @@ function footerPixels(value,buffer,centered){
 // needs no new icon/sign/title rendering. Keep only keys, not full-frame copies.
 function staticFrameKey(e){
  const c=e.camera||{},titles=hudLabels(c),police=!!noLimit(c),limit=Number(c.limit);
- return JSON.stringify([require('./i18n').language(),titles.control,titles.model,police,!police&&Number.isFinite(limit)&&limit>0?limit:null,!police&&e.type==='speeding',hudGeometry(e).signX]);
-}
-function hudTitle(value,maxWidth){
- const english=require('./i18n').language()==='en';
- if(english)value=require('./i18n').t(value).toUpperCase();
- const rear=english?' / REAR-FACING':' / В СПИНУ',suffix=value.endsWith(rear)?rear:'';
- if(suffix)return hudTitle(value.slice(0,-suffix.length),maxWidth-clusterText.width(suffix,FONT.title))+suffix;
- const short={'СРЕДНЯЯ СКОРОСТЬ':'СРЕДНЯЯ СКОР.','ОСТАНОВКА/СТОЯНКА':'ОСТ./СТОЯНКА','ВЕСОВОЙ КОНТРОЛЬ':'ВЕС. КОНТРОЛЬ','ОПЛАТА ПРОЕЗДА':'ОПЛАТА ПРОЕЗДА'};
- Object.assign(short,{'AVERAGE SPEED':'AVG. SPEED','SCHOOL / CROSSING':'SCHOOL / CROSSING','POLICE CHECKPOINT':'POLICE CHECK'});
- let result=value;
- if(clusterText.width(result,FONT.title)>maxWidth)result=short[value]||value;
- if(clusterText.width(result,FONT.title)>maxWidth){
-  while(result.length&&clusterText.width(result+'...',FONT.title)>maxWidth)result=result.slice(0,-1);
-  result=result.trim()+'...';
- }
- return result;
+ return JSON.stringify([require('./i18n').language(),controls.mask(c),titles.control,titles.model,police,!police&&Number.isFinite(limit)&&limit>0?limit:null,!police&&e.type==='speeding',hudGeometry(e).signX]);
 }
 function fullHudStripe(px,e){
- const g=hudGeometry(e),red=!noLimit(e.camera)&&e.type==='speeding';
- stripe.draw(px.slice(g.stripeLeft*S*4),IW,g.stripeWidth*S,5*S,e,red?ALERT_RED:rgba(255,205,74));
+ const g=hudGeometry(e);
+ stripe.draw(px.slice(g.stripeLeft*S*4),IW,g.stripeWidth*S,5*S,e);
 }
-function makeFrame(e,centered){
+function makeFrame(e,centered,intro=false){
  const layout=hudGeometry(e);
  const px=Buffer.alloc(IW*IH*4),white=rgba(245,249,252),muted=rgba(169,190,207);
  const label=(value,x,y,size,color,options)=>clusterText.draw(px,IW,IH,S,value,x,y,size,color,options);
  // Preserve transparency so OEM cluster information remains visible around the card.
  if(!centered)fullHudStripe(px,e);
- cameraIcon(px,e.camera,centered);
+ cameraIcon(px,e.camera,centered,intro);
  const titles=hudLabels(e.camera);
  // The top row sits above the sign: use its full width without shrinking type.
- if(centered)label(titles.control,W/2,8,FONT.title,white,fit(titles.control,FONT.title,168));
- else {
-  const title=hudTitle(titles.control,layout.stripeWidth*1.25);
-  label(title,layout.titleCenter,11,FONT.title,white,fit(title,FONT.title,layout.stripeWidth));
- }
- if(titles.model){
-  if(centered)label(titles.model,W/2,32,FONT.model,muted,fit(titles.model,FONT.model,112));
-  else label(titles.model,layout.titleCenter,33,FONT.model,muted,fit(titles.model,FONT.model,layout.textWidth));
+ // Above the icons the cluster has 182 px clear between its shoulders.
+ const center=centered?W/2:layout.titleCenter,titleWidth=centered?182:layout.stripeWidth;
+ if(!intro)label(banner.title(titles.control,FONT.title,titleWidth),center,centered?8:11,FONT.title,white,fit(titleWidth));
+ if(!intro&&titles.model){
+  label(banner.model(titles.model,MODEL_SIZE,MODEL_WIDTH),center,centered?32:33,MODEL_SIZE,muted,fit(MODEL_WIDTH));
  }
  const r=centered?KOMBI_DISTANCE_RECT:layout.distanceRect,dp=distancePixels(e,null,centered);
  for(let row=0;row<r.h;row++)dp.copy(px,((r.y+row)*IW+r.x)*4,row*r.w*4,(row+1)*r.w*4);
@@ -172,10 +162,9 @@ function makeFrame(e,centered){
  const signX=centered?KOMBI_ICONS.right:layout.signX,signY=centered?KOMBI_ICONS.y:FULL.signY;
  if(Number.isFinite(limit)&&limit>0){
   circle(px,signX,signY,32,ALERT_RED);circle(px,signX,signY,26,rgba(255,255,255));
-  const size=FONT.limit;
-  label(String(limit),signX,signY-clusterText.capHeight(size)/2,size,rgba(20,29,38),fit(String(limit),FONT.limit,42));
+  banner.limit(px,IW,IH,S,signX,signY,limit,FONT.limit);
  }else if(!noLimit(e.camera)){
-  if(centered)label('ЛИМИТ Н/Д',signX,signY-clusterText.capHeight(FONT.unknown)/2,FONT.unknown,muted,fit('ЛИМИТ Н/Д',FONT.unknown,64));
+  if(centered)label('ЛИМИТ Н/Д',signX,signY-clusterText.capHeight(FONT.unknown)/2,FONT.unknown,muted,fit(64));
   else compactHud.unknownLimit(px,IW,IH,signX,signY);
  }
  const patches=footerPatches(footer(e),null,centered);let offset=0;
@@ -191,6 +180,8 @@ function makeGpsFrame(status,centered,stripeWidth){
 class CameraClusterOutput{
  constructor(options){
   const o=options||{};this.log=o.log||function(){};this.mode=o.mode||'kombi';this.cr=null;this.layers={};this.rings={};this.backplate=null;this.backplateLayout='';this.blinkTimer=null;this.blinkOn=false;this.current=null;this.hideTimer=null;this.missingTimer=null;this.closed=false;
+  this.onControlFrame=o.onControlFrame;
+  this.introEnabled=o.controlIntro!==false;this.intro=null;this.introTimer=null;this.introKey=null;
   this.now=o.now||monotonicMs;this.blinkStarted=0;this.blinkOpacity=-1;this.gpsStatus='';
   this.frameKey=null;this.footerKey=null;
   this.kombiTarget=o.kombiTarget==='panel'?'panel':'map';this.panelUnavailable=false;
@@ -238,7 +229,11 @@ class CameraClusterOutput{
    const hud=target==='hud'?hudLayerGeometry(this.hudPosition,this.current):null;
    if(backing&&!this.backplate){
     this.backplate=this.cr.image(Object.assign({},opts,{target:wire,x:backing.x,y:backing.y,w:backing.w,h:backing.h,iw:backing.iw,ih:backing.ih,sampling:'bilinear',visible:false,opacity:1}));
-    if(this.backplate)this.cr.pixels(this.backplate,null,kombiBackplate.makePixels());
+    if(this.backplate){
+     this.kombiProgress=this.current?stripe.fraction(this.current):0;
+     this.kombiColor=stripe.color(this.current);
+     this.cr.pixels(this.backplate,null,kombiBackplate.makePixels(this.kombiProgress,this.kombiColor));
+    }
    }
    if(!this.layers[target]){
    this.frameKey=null;
@@ -261,16 +256,56 @@ class CameraClusterOutput{
    }
   });
  }
+ _stopIntro(){
+  if(this.introTimer!==null)clearTimeout(this.introTimer);
+  this.introTimer=null;this.intro=null;
+ }
+ _prepareIntro(e){
+  if(!this.introEnabled)return;
+  const bits=controls.mask(e.camera),key=e.camera.id+':'+bits;
+  if(this.introKey===key)return;
+  this.introKey=key;
+  if(this.intro){this._stopIntro();this.frameKey=null;}
+  const sample=controls.sample(e,this.now());
+  if(!sample)return;
+  this.frameKey=null;
+  const intro=this.intro=new controls.Intro(bits,e.controlStartedAt);
+  const tick=()=>{
+   if(this.intro!==intro||this.closed||!this.current)return;
+   const elapsed=this.now()-intro.started;
+   if(elapsed>=intro.end){
+    this._stopIntro();this.frameKey=null;
+    this._draw(this.current);
+    if(this.onControlFrame)this.onControlFrame();
+    return;
+   }
+   if(this.cr&&this.cr.ready)intro.update(elapsed,(target,rect,data)=>{
+    if(this.layers[target])this.cr.pixels(this.layers[target],[rect],data);
+   });
+   this.introTimer=setTimeout(tick,Math.min(controls.FRAME,intro.end-elapsed));
+   if(this.onControlFrame)this.onControlFrame();
+  };
+  this.introTimer=setTimeout(tick,Math.max(0,controls.HOLD-sample.ms));
+ }
  _draw(e){
   if(!this.cr||!this.cr.ready)return;
   this._makeLayers();
+  this._prepareIntro(e);
   const key=staticFrameKey(e)+this.hudPosition.banner,status=footer(e),statusKey=JSON.stringify(status);
   if(this.frameKey!==key){
    this.hudStripeWidth=Math.round(hudGeometry(e).stripeWidth);
    this.lastDistance=Math.max(0,Math.round(e.distanceM||0));this.lastStripe=stripe.fraction(e);
-   const frame=this.layers.hud?(this.hudPosition.banner==='short'?compactHud.frame(e,status,this.hudPosition.stripe):makeFrame(e)):null;
+   this._updateKombiStripe(this.lastStripe);
+   const short=this.hudPosition.banner==='short',intro=this.intro;
+   const frame=this.layers.hud?(short?compactHud.frame(e,status,this.hudPosition.stripe,!!intro):makeFrame(e,false,!!intro)):null;
+   const map=this.layers.map?makeFrame(e,true,!!intro):null;
+   if(intro){
+    const elapsed=this.now()-intro.started;
+    if(frame)intro.attach('hud',short?'short':'hud',frame,short?compactHud.GEOMETRY.IW:IW,elapsed,short?compactHud.DISTANCE:DISTANCE_RECT);
+    if(map)intro.attach('map','map',map,IW,elapsed,KOMBI_DISTANCE_RECT);
+   }
    if(this.rings.hud)this.cr.set(this.rings.hud,hudLayerGeometry(this.hudPosition,e).ring);
-   this._sendFrames(frame,true,this.layers.map?makeFrame(e,true):null);
+   this._sendFrames(frame,true,map);
    this.frameKey=key;
   }else{
    if(this.footerKey!==statusKey)Object.keys(this.layers).forEach(target=>{
@@ -337,16 +372,29 @@ class CameraClusterOutput{
   if(changed){this._draw(this.current);return;}
   this._uploadDistance(distance);
  }
+ _updateKombiStripe(progress){
+  if(!this.backplate||!this.layers.map)return;
+  const color=stripe.color(this.current);
+  if(this.kombiProgress===progress&&this.kombiColor===color)return;
+  const patch=kombiBackplate.stripePatch(progress,this.kombiStripeBuffer,color);
+  this.kombiStripeBuffer=patch.px;
+  this.cr.pixels(this.backplate,[patch.rect],patch.px);
+  this.kombiProgress=progress;this.kombiColor=color;
+ }
  _uploadDistance(distance){
   if(!this.cr||!this.cr.ready)return;
   const progress=stripe.fraction(this.current);
   const stripeChanged=this.layers.hud&&this.hudPosition.stripe&&progress!==this.lastStripe;
+  // Phase changes (section start or rear hold) can change progress without
+  // changing a digit. KOMBI also works in isolation or with the HUD stripe off.
+  this._updateKombiStripe(progress);
   if(distance===this.lastDistance&&!stripeChanged)return;
   if(this.frameKey!==staticFrameKey(this.current)+this.hudPosition.banner){this._draw(this.current);return;}
   const digitsChanged=distance!==this.lastDistance;
   this.lastDistance=distance;this.lastStripe=progress;
   if(this.layers.map&&digitsChanged){
    this.kombiDistanceBuffer=distancePixels(this.current,this.kombiDistanceBuffer,true);
+   if(this.intro)this.intro.updateDigits('map',this.kombiDistanceBuffer);
    this.cr.pixels(this.layers.map,[KOMBI_DISTANCE_RECT],this.kombiDistanceBuffer);
   }
   if(!this.layers.hud)return;
@@ -360,11 +408,11 @@ class CameraClusterOutput{
   if(digitsChanged){
    const digits=this.distanceBuffer.slice(0,bytes);
    if(short)compactHud.distance(e,digits);else distancePixels(e,digits,false);
+   if(this.intro)this.intro.updateDigits('hud',digits);
    rects.push(r);
   }
   if(stripeChanged){
-   const accent=short||(!noLimit(e.camera)&&e.type==='speeding')?ALERT_RED:rgba(255,205,74);
-   stripe.draw(this.distanceBuffer.slice(bytes),bar.w,bar.w,bar.h,e,accent);
+   stripe.draw(this.distanceBuffer.slice(bytes),bar.w,bar.w,bar.h,e);
    rects.push(bar);
   }
   this.cr.pixels(this.layers.hud,rects,this.distanceBuffer.slice(digitsChanged?0:bytes,stripeChanged?total:bytes));
@@ -390,9 +438,13 @@ class CameraClusterOutput{
  }
  show(event){
   if(!event||!event.camera||this.closed)return;
-  this.current=Object.assign({},event,{stripeStartM:stripe.start(event,this.current)});
+  // Start the shared animation even when the HUD/KOMBI renderer is off or connecting.
+  const controlStartedAt=this.introEnabled?controls.start(event,this.current,this.now()):null;
+  this.current=Object.assign({},event,{controlStartedAt,stripeStartM:stripe.start(event,this.current)});
   if(this.hideTimer)clearTimeout(this.hideTimer);
   if(this.missingTimer)clearTimeout(this.missingTimer);this.missingTimer=null;
+  // Drive the centre display and widgets even without a cluster connection.
+  if(this.onControlFrame)this._prepareIntro(this.current);
   this._draw(this.current);
   // Failsafe: clear stale alerts if GPS stops updating or the vehicle leaves the monitored segment.
   this.hideTimer=setTimeout(()=>this.clear(),45000);
@@ -432,6 +484,7 @@ class CameraClusterOutput{
   this.hideTimer=setTimeout(()=>this.clear(),5000);
  }
  clear(){
+  this._stopIntro();this.introKey=null;
   this.frameKey=null;this.footerKey=null;
   this._stopBlink();
   if(this.hideTimer)clearTimeout(this.hideTimer);this.hideTimer=null;

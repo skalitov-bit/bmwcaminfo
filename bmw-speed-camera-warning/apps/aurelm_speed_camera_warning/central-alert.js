@@ -5,6 +5,7 @@ const {policeKind,iconFor}=require('./point-kind');
 const {drawSelection}=require('./screen-style');
 const {monotonicMs}=require('./ring-pulse');
 const {hudLabels}=require('./camera-label');
+const controls=require('./control-intro'),icons=require('./control-canvas');
 const WHITE=[245,249,252],MUTED=[169,190,207],RED=[211,44,54];
 const BANNER_ANIMATION_MS=2400;
 // Slide a fixed transparent-ended highlight. Never register a new ramp per frame.
@@ -30,16 +31,21 @@ function drawCentralAlert(cv,event,fallbackSpeed,bounds,animationMs){
  const bx=bounds?bounds.x:x,by=bounds?bounds.y:y,bw=Math.round(w*k),bh=Math.round(h*k);
  drawSelection(original,bx,by,bw,bh);
  // The adjacent copy wraps at the opposite edge. Both ends are transparent.
- const phase=((Number.isFinite(animationMs)?animationMs:monotonicMs())/BANNER_ANIMATION_MS)%1;
+ const now=Number.isFinite(animationMs)?animationMs:monotonicMs();
+ const phase=(now/BANNER_ANIMATION_MS)%1;
  const start=bx+4,span=bw-4,offset=(phase-.5)*span;
  for(const shift of [offset,offset<0?offset+span:offset-span]){
   if(Math.abs(shift)>=span)continue;
   original.rampRect(start,by+1,span,bh-2,0,GLOW,start+shift,span);
  }
- iconFor(c).drawCanvas(original,(bounds?bounds.x:x)+23*k,(bounds?bounds.y:y)+29*k,140*k,116*k,[234,242,248]);
- const titles=hudLabels(c);
- label(titles.control,194,13,30,WHITE,510);
- if(titles.model)label(titles.model,194,48,26,MUTED,510);
+ const intro=controls.sample(e,now);
+ if(!police)icons.housing(original,'central',bx,by,k);
+ else iconFor(c).drawCanvas(original,bx+23*k,by+29*k,140*k,116*k,[234,242,248]);
+ if(!intro){
+  const titles=hudLabels(c);
+  label(titles.control,194,13,30,WHITE,510);
+  if(titles.model)label(titles.model,194,48,26,MUTED,510);
+ }
  const prefix=e.phase==='section'?'ДО КОНЦА ':e.phase==='rear'?'ЗА КАМЕРОЙ ':'ЧЕРЕЗ ';
  label(prefix+Math.max(0,Math.round(e.distanceM||0))+' М',194,90,46,speeding?RED:[255,205,74],510);
  if(e.useAverage)label(e.partialSection?'СРЕДНЯЯ С МОМЕНТА ПОДКЛЮЧЕНИЯ':'СРЕДНЯЯ НА УЧАСТКЕ',194,146,18,MUTED,510);
@@ -66,5 +72,6 @@ function drawCentralAlert(cv,event,fallbackSpeed,bounds,animationMs){
  }
  if(e.accuracyDegraded&&!e.estimated)label(gpsMessage('degraded'),1050,146,18,[255,205,74],660,'center');
  if(!native)cv.blit(glyphs,x,y);
+ if(!police)icons.badges(original,'central',c,intro,bx,by,k);
 }
 module.exports={drawCentralAlert,BANNER_ANIMATION_MS};

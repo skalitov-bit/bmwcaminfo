@@ -37,7 +37,7 @@ class HudPositionEditor{
   if(this.o.moving()){this.finish('ТЕСТ ОСТАНОВЛЕН: АВТОМОБИЛЬ ДВИЖЕТСЯ');return;}
   if(!/(^|,)hud:/.test(String(this.client.targets||''))){this.finish('ОШИБКА: СЕРВИС НЕ ОБЪЯВИЛ HUD');return;}
   this.shown=true;this.deadline=this.now()+45000;
-  this.output.show({camera:{id:'hud-position-test',camera_model:'ТЕСТ HUD',mapcamTypeCode:1,limit:60},type:'speeding',distanceM:300,stripeStartM:1000,speedKmh:90});
+  this.output.show({camera:{id:'hud-position-test',controlMask:13,camera_model:'ТЕСТ HUD',mapcamTypeCode:1,limit:60},type:'speeding',distanceM:300,stripeStartM:1000,speedKmh:90});
   if(this.busy){this.message='ТЕСТ HUD ОТПРАВЛЕН · 45 СЕК · БЕЗ ЗВУКА';this.o.change();}
  }
  move(dx,dy){this.draft=normalize(Object.assign({},this.draft,{x:this.draft.x+dx,y:this.draft.y+dy}));this.changed();}
@@ -103,7 +103,7 @@ class HudPositionEditor{
   cv.strokeRoundRect(px,py,AREA.w*areaScale,AREA.h*areaScale,0,1,C.muted);
   const bx=px+this.draft.x*areaScale,by=py+this.draft.y*areaScale;
   const {FULL,FONT,GEOMETRY:g}=require('./hud-compact');
-  const icon=require('./point-kind').iconFor({});
+  const icon=layout=>require('./control-intro').preview(cv,layout,bx,by,scale);
   const sign=(cx,cy)=>{
    cv.circle(cx,cy,32*scale,C.red);cv.circle(cx,cy,26*scale,'#ffffff');
    t('60',cx,cy+require('./cluster-text').capHeight(FONT.limit)*scale/2,FONT.limit*scale,'#141d26',{align:'center'});
@@ -111,7 +111,7 @@ class HudPositionEditor{
   if(this.draft.banner==='short'){
    if(this.draft.stripe)require('./hud-stripe').preview(cv,bx,by,g.stripeWidth,scale,[211,44,54]);
    t('СКОРОСТЬ',bx+g.cameraCenter*scale,by+28*scale,FONT.shortTitle*scale,C.text,{align:'center'});
-   icon.drawCanvas(cv,bx+g.cameraX*scale,by+g.cameraY*scale,g.cameraWidth*scale,g.cameraHeight*scale,[245,249,252]);
+   icon('short');
    // Preview is on opaque black; the actual HUD uses a transparent cutout.
    cv.circle(bx+g.signX*scale,by+g.signY*scale,(g.signRadius+g.signGap)*scale,'#000000');
    sign(bx+g.signX*scale,by+g.signY*scale);
@@ -122,7 +122,7 @@ class HudPositionEditor{
    t('СКОРОСТЬ',cx,by+26*scale,FONT.title*scale,C.text,{align:'center'});
    t('ТЕСТ HUD',cx,by+47*scale,FONT.model*scale,C.muted,{align:'center'});
    t('300 м',cx,by+80*scale,FONT.distance*scale,C.yellow,{align:'center'});
-   icon.drawCanvas(cv,bx+FULL.cameraX*scale,by+FULL.cameraY*scale,60*scale,49.5*scale,[245,249,252]);
+   icon('hud');
    sign(bx+FULL.signX*scale,by+FULL.signY*scale);
   }
   t('ПРЕДПРОСМОТР ОБЛАСТИ HUD',1050,405,18,C.muted,{align:'center',maxWidth:620});

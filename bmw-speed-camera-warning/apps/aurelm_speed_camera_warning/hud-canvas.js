@@ -38,4 +38,4 @@ function mask(cv,key,alpha,sw,sh,x,y,w,h,color){
  const [u,v,iw,ih]=g;
  commands(cv,f,'speedcam-icons',[[snap(x,k,cv.pixelX||0),snap(y,k,cv.pixelY||0),w,h,u,v,u+iw,v+ih]],color);
 }
-module.exports={text,mask};
+module.exports={text,mask,commands};

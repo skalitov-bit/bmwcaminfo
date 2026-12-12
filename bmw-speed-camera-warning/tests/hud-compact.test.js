@@ -15,7 +15,7 @@ const api=vm.runInNewContext(fs.readFileSync(path.join(base,'cluster-output.js')
  Buffer,module:{exports:{}},require:n=>n==='./cluster_render_client'?{ClusterRender:Render}:require(path.join(base,n)),setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}
 });
 const e={camera:{id:'compact',mapcamTypeCode:1,camera_model:'СТРЕЛКА',limit:60},distanceM:300,type:'speeding',speedKmh:90};
-const o=new api.CameraClusterOutput({mode:'both',hudPosition:{x:190,y:160,banner:'short'}});
+const o=new api.CameraClusterOutput({mode:'both',controlIntro:false,hudPosition:{x:190,y:160,banner:'short'}});
 function verifyRing(short){
  const card=o.cr.items[o.layers.hud].o,ring=o.cr.items[o.rings.hud].o;
  const k=o.hudPosition.scale/100;

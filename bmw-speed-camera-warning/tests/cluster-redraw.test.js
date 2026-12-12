@@ -27,8 +27,11 @@ class Render{
 }
 const api=load(source,Render),oracle=load(oracleSource,Render);
 const e={camera:{id:'a',limit:60,camera_model:'СТРЕЛКА',mapcamTypeCode:1},type:'camera',distanceM:1000,speedKmh:60};
-const out=new api.CameraClusterOutput({mode:'both'});out.show(e);
-const cr=out.cr,back=out.backplate,backPixels=Buffer.from(cr.items[back].px);
+// Compare settled frames here. control-intro.test.js checks moving patches.
+const out=new api.CameraClusterOutput({mode:'both',controlIntro:false});out.show(e);
+const cr=out.cr,back=out.backplate;
+const backing=require(path.join(base,'kombi-backplate')),stripe=require(path.join(base,'hud-stripe'));
+const reference=Buffer.from(cr.items[back].px);
 function compare(event){
  for(const target of ['map','hud']){
   const item=cr.items[out.layers[target]];
@@ -37,7 +40,10 @@ function compare(event){
   if(!item.px.equals(expected)){const diffs=[];for(let i=0;i<expected.length;i++)if(expected[i]!==item.px[i]){diffs.push([i,expected[i],item.px[i]]);if(diffs.length===8)break;}console.error('Pixel mismatch',target,diffs);}
   assert(item.px.equals(expected),'Partial result equals full reference: '+target+' '+JSON.stringify(event));
  }
- assert(cr.items[back].o.visible);assert(cr.items[back].px.equals(backPixels));assert.strictEqual(cr.items[back].uploads,1,'Static backing uploaded once');
+ assert(cr.items[back].o.visible);
+ const {rect,px}=backing.stripePatch(stripe.fraction(out.current),null,stripe.color(out.current));
+ for(let row=0;row<rect.h;row++)px.copy(reference,((rect.y+row)*backing.IW+rect.x)*4,row*rect.w*4,(row+1)*rect.w*4);
+ assert(cr.items[back].px.equals(reference),'Only the progress stripe can change on the backing');
 }
 compare(e);const initialFull=cr.full,initialSent=cr.sent;
 for(let i=0;i<50;i++)out.show(Object.assign({},e));

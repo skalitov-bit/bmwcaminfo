@@ -37,6 +37,12 @@ function readIndex(dir,m){
  }
  if(end!==m.records.bytes||count!==m.count||warnings!==m.warningCount)fail();
  const meta=JSON.parse(b.slice(24+n*28).toString('utf8'));
+ // Publisher 6.x appends one little-endian mask per record after all geometry.
+ if(meta.controlLayout!=null){
+  const bits=meta.controlBits;
+  if(meta.controlLayout!=='tail-u32-le-v1'||!bits||bits.SPEED!==1||bits.AVG_SPEED!==2||bits.SEATBELT!==4||bits.PHONE!==8)fail();
+ }
+ if(m.controlLayout!=null&&m.controlLayout!==meta.controlLayout)fail();
  if(!meta.types||!meta.models||!meta.pathCells||!Array.isArray(meta.longBlocks)||!meta.sourceRevisions||!meta.cityBits)fail();
  for(const key of Object.keys(meta.types)){const t=meta.types[key];if(!/^[em]\d{1,3}$/.test(key)||!Array.isArray(t)||t.length!==3||t.some(v=>typeof v!=='string'||v.length>180))fail();}
  for(const key of Object.keys(meta.models)){const v=meta.models[key];if(!/^\d{1,3}$/.test(key)||!v||v.code!==Number(key)||(v.name!==null&&typeof v.name!=='string')||(v.name&&v.name.length>100))fail();}
@@ -63,9 +69,16 @@ function decodeRecord(b,p,count,meta){
  const limit=b.readUInt16LE(p+16)||null,dt=b[p+18],heading=nullable(b.readUInt16LE(p+20),65535,100),warning=b.readUInt16LE(p+22),rawFlags=nullable(b.readUInt16LE(p+24),65535),additional=nullable(b.readUInt32LE(p+26),4294967295),off=b.readUInt32LE(p+30),len=b.readUInt16LE(p+34),angle=nullable(b.readUInt16LE(p+36),65535),azimuth=nullable(b.readUInt16LE(p+38),65535,100);
  if(!type||!mod||Math.abs(latI)>900000000||Math.abs(lonI)>1800000000||dt>3||flags>7||b[p+19]!==0||(limit!==null&&(limit<5||limit>250))||(heading!==null&&heading>=360)||(azimuth!==null&&azimuth>511)||(angle!==null&&angle>255)||warning>2047||off<count*SIZE||off+len>b.length)fail();
  if(!e&&len>0&&len<8)fail();
+ let controlMask=null;
+ if(meta.controlLayout==='tail-u32-le-v1'){
+  const tail=b.length-count*4;
+  if(tail<count*SIZE||off+len>tail||p%SIZE||p<0||p>=count*SIZE||
+     (p===(count-1)*SIZE&&off+len!==tail))fail();
+  controlMask=b.readUInt32LE(tail+(p/SIZE)*4);
+ }
  const id=e?'estrelka-'+b.slice(p+40,p+52).toString('hex'):'mapcam-'+sourceId,geo=b.slice(off,off+len),encoded=e?null:geo.slice(8).toString('utf8')||null,extra=e?geo.toString('hex')||null:null;
  const lat=latI/1e7,lon=lonI/1e7,family=type[2],name=mod.name||null,warningEnabled=['fixed','mobile','dummy','weight_control'].includes(family)||!!policeKind({typeNamespace:source,typeCode:code})||!!require('./notification-types').hazardKind({typeNamespace:source,typeCode:code});
- const c={id,name:name||type[1],type:type[1],lat,lon,limit,source:e?'еСтрелка':'MapCam.info',sourceLabel:(e?'еСтрелка':'MapCam.info')+' · '+String(meta.sourceRevisions[source]).slice(0,10),sourceRecordId:sourceId,typeNamespace:source,typeCode:code,camera_model:name,camera_model_code:model||null,camera_model_kind:mod.kind,camera_family:family,warningProfile:'hybrid-v1',warningEnabled,averageControl:e?code===227:code===4,cityMask:flags&6,
+ const c={id,controlMask,name:name||type[1],type:type[1],lat,lon,limit,source:e?'еСтрелка':'MapCam.info',sourceLabel:(e?'еСтрелка':'MapCam.info')+' · '+String(meta.sourceRevisions[source]).slice(0,10),sourceRecordId:sourceId,typeNamespace:source,typeCode:code,camera_model:name,camera_model_code:model||null,camera_model_kind:mod.kind,camera_family:family,warningProfile:'hybrid-v1',warningEnabled,averageControl:e?code===227:code===4,cityMask:flags&6,
   mapcamTypeCode:e?null:code,mapcamType:type[0],mapcamDirectionType:dt,mapcamApproachHeadingDeg:heading,mapcamTravel:heading===null?[]:dt===1?[heading]:dt===2?[heading,(heading+180)%360]:[],mapcamWarningDistanceM:warning,mapcamAngleDeg:angle===null?60:angle,mapcamControlDirection:null,mapcamHours:null,mapcamPath:encoded?geometry(encoded,geo.readFloatLE(0),geo.readFloatLE(4)):[],
   rearCapture:e&&rawFlags!==null?!!(rawFlags&0x10):null,
   originalAngleDeg:angle,originalAzimuthDeg:azimuth,estrelkaFlagsRaw:rawFlags,estrelkaAdditionalDistanceM:additional,encodedGeometry:encoded,estrelkaGeometryHex:extra};

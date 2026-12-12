@@ -35,7 +35,52 @@ function gradient(t){
  }
  return stops[3][1];
 }
-function makePixels(){
+// The maximum length and shoulder geometry match the original full accent.
+const HALF=(W-210)*SCALE*.6*S,FADE=45*SCALE*1.2*S;
+let accent;
+function prepareAccent(pixels,points,dx,dy){
+ const half=Math.ceil(HALF),width=2*half,top=new Float64Array(width);
+ const y=Math.floor(dy*S);
+ let end=y;
+ for(let col=0;col<width;col++){
+  const localX=((IW/2-half+col+.5)/S-dx)/SCALE;
+  let height=H;
+  for(let j=0;j<points.length;j++){
+   const a=points[j],b=points[(j+1)%points.length];
+   if(a[0]!==b[0]&&localX>=Math.min(a[0],b[0])&&localX<=Math.max(a[0],b[0]))
+    height=Math.min(height,a[1]+(localX-a[0])*(b[1]-a[1])/(b[0]-a[0]));
+  }
+  top[col]=(dy+height*SCALE)*S-y;
+  end=Math.max(end,y+Math.ceil(top[col]+EDGE*S));
+ }
+ const rect={x:IW/2-half,y,w:width,h:end-y},base=Buffer.alloc(width*rect.h*4);
+ // Restore these clean rows before each draw, including when the range grows.
+ for(let row=0;row<rect.h;row++){
+  const start=((rect.y+row)*IW+rect.x)*4;
+  pixels.copy(base,row*width*4,start,start+width*4);
+ }
+ return {rect,base,top};
+}
+function stripePatch(progress,buffer,color=RED){
+ if(!accent)makePixels(0);
+ const {rect,base,top}=accent,px=buffer||Buffer.alloc(base.length);
+ base.copy(px);
+ const radius=HALF*progress,fade=FADE*progress,center=rect.w/2;
+ for(let col=Math.floor(center-radius);col<Math.ceil(center+radius);col++){
+  const t=Math.max(0,Math.min(1,(radius-Math.abs(col+.5-center))/fade)),ease=t*t*(3-2*t);
+  const start=top[col],bottom=start+EDGE*ease*S;
+  for(let row=Math.floor(start);row<Math.ceil(bottom);row++){
+   const coverage=Math.max(0,Math.min(row+1,bottom)-Math.max(row,start)),ink=coverage*ease;
+   if(!ink)continue;
+   const i=((row*rect.w)+col)*4,remaining=px[i+3]/255*(1-ink),alpha=ink+remaining;
+   for(let k=0;k<3;k++)px[i+k]=Math.round((color[k]*ink+px[i+k]*remaining)/alpha);
+   px[i+3]=Math.round(alpha*255);
+  }
+ }
+ return {rect,px};
+}
+const RED=[211,44,54];
+function makePixels(progress=1,color=RED){
  const pixels=Buffer.alloc(IW*IH*4),points=roundedPoints();
  const dx=W*(1-SCALE)/2,dy=H*(1-SCALE)/2;
  function fill(x,y,w,h,color){
@@ -66,28 +111,12 @@ function makePixels(){
   }
  }
  fill(dx,dy,W*SCALE,H*SCALE,null);
- // Upper accent is 20% longer, centred, following the start of each shoulder.
- // Taper thickness and opacity at both ends; render once with the background.
- const halfLength=(W-210)*SCALE*.6,left=W/2-halfLength,right=W/2+halfLength,fade=45*SCALE*1.2,red=[211,44,54];
- const upperEdge=x=>{
-  const localX=(x-dx)/SCALE;let top=H;
-  for(let j=0;j<points.length;j++){
-   const a=points[j],b=points[(j+1)%points.length];
-   if(a[0]!==b[0]&&localX>=Math.min(a[0],b[0])&&localX<=Math.max(a[0],b[0]))top=Math.min(top,a[1]+(localX-a[0])*(b[1]-a[1])/(b[0]-a[0]));
-  }
-  return (dy+top*SCALE)*S;
- };
- for(let col=Math.floor(left*S);col<Math.ceil(right*S);col++){
-  const x=(col+.5)/S,t=Math.max(0,Math.min(1,(x-left)/fade,(right-x)/fade)),ease=t*t*(3-2*t);
-  const top=upperEdge(x),bottom=top+EDGE*ease*S;
-  for(let row=Math.floor(top);row<Math.ceil(bottom);row++){
-   const coverage=Math.max(0,Math.min(row+1,bottom)-Math.max(row,top)),ink=coverage*ease;
-   if(!ink)continue;
-   const i=(row*IW+col)*4,remaining=pixels[i+3]/255*(1-ink),alpha=ink+remaining;
-   for(let k=0;k<3;k++)pixels[i+k]=Math.round((red[k]*ink+pixels[i+k]*remaining)/alpha);
-   pixels[i+3]=Math.round(alpha*255);
-  }
+ if(!accent)accent=prepareAccent(pixels,points,dx,dy);
+ if(progress>0){
+  const {rect,px}=stripePatch(progress,null,color);
+  for(let row=0;row<rect.h;row++)
+   px.copy(pixels,((rect.y+row)*IW+rect.x)*4,row*rect.w*4,(row+1)*rect.w*4);
  }
  return pixels;
 }
-module.exports={W,H,S,IW,IH,INSET_X,INSET_Y,layout,makePixels};
+module.exports={W,H,S,IW,IH,INSET_X,INSET_Y,layout,makePixels,stripePatch};
