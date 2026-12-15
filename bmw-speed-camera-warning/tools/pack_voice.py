@@ -14,6 +14,8 @@ def pack(out, root=ROOT):
     if (root / 'pulse-runtime.js').exists():
         from pulse_bundle import verify
         verify(root / 'pulse')
+    if (root / 'map-quotas.js').exists():
+        verify_mgu_elf((root / 'map-quota').read_bytes())
     helper = (root / 'alsa-probe').read_bytes()
     verify_mgu_elf(helper)
     if (root / 'stable-output.js').exists() and b'--stream-converter-stable' not in helper:

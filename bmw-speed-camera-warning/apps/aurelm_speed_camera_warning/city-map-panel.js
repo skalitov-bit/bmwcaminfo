@@ -61,18 +61,20 @@ class CityMapPanel{
   if(this.confirm){button('ОТМЕНА',266,410,650,58,()=>{this.confirm=false;this.change();},'maps-cancel',true);button('УДАЛИТЬ КАРТУ',930,410,650,58,()=>{this.confirm=false;s.remove(e.id);},'maps-confirm',!s.busy);}
   else{button(installed?'ОБНОВИТЬ':'СКАЧАТЬ',266,410,426,58,()=>installed?s.update(e.id):s.install(e.id),'maps-install',!!e&&!s.busy);button('ПОКАЗАТЬ КАРТУ',710,410,426,58,()=>this.show(installed),'maps-show',!!installed&&!s.busy);button('УДАЛИТЬ',1154,410,426,58,()=>{this.confirm=true;this.change();},'maps-delete',!!installed&&!s.busy);}
   button('НАЗАД',266,480,300,38,()=>this.goBack(),'maps-back',true);
-  button('ДИАГНОСТИКА HDD',584,480,330,38,()=>{this.showStorage=true;this.change();},'maps-hdd',true);
+  button('ХРАНИЛИЩЕ КАРТ',584,480,330,38,()=>{this.showStorage=true;this.change();},'maps-hdd',true);
   if(this.scope==='countries')button('УСТАНОВЛЕННЫЕ',928,480,260,38,()=>{this.scope='installed';this.selected=null;this.offset=0;this.confirm=false;this.change();},'maps-installed',!s.busy);
   txt(cv,'OpenStreetMap contributors · ODbL 1.0 · '+(s.limitLabel?s.limitLabel():'Лимит карт 128 МБ'),1578,507,15,C.muted,{align:'right',maxWidth:this.scope==='countries'?375:642});
  }
  drawStorage(cv,style,target){const s=this.store,C=style.colors,txt=style.text,d=s.storage.diagnostic(),tr=require('./i18n').t,why=require('./hdd-status').reason;
-  style.heading(cv,'ДИАГНОСТИКА HDD','');cv.fillRect(266,style.expanded?14:74,1314,style.expanded?410:350,C.panel);
-  const lines=[s.storageLabel(),d.root,d.active?'HDD ГОТОВ К ЗАПИСИ':why(d.reason||'MAP_HDD_UNAVAILABLE')];
-  d.attempts.forEach(r=>{lines.push(r.path+(r.realPath&&r.realPath!==r.path?' -> '+r.realPath:''));lines.push('  '+tr(why(r.reason||(r.access?'ГОТОВО':'ДИСК ОБНАРУЖЕН')))+(r.helper||r.access==='helper'?' / '+tr('СИСТЕМНЫЙ ПОМОЩНИК'):''));if(r.directError&&!r.aliasOf)lines.push('  '+tr(r.helper==='ready'||r.access==='helper'?'ДОСТУП ПРЕДОСТАВЛЕН ПОМОЩНИКОМ':'НЕТ ПРЯМОЙ ЗАПИСИ: '+r.directError));});
+  style.heading(cv,'ХРАНИЛИЩЕ КАРТ','');cv.fillRect(266,style.expanded?14:74,1314,style.expanded?410:350,C.panel);
+  const device=d.attempts.find(r=>r.path===d.share&&r.mount);
+  const lines=[s.storageLabel(),d.root,d.active?'ХРАНИЛИЩЕ ДОСТУПНО':why(d.reason||'MAP_HDD_UNAVAILABLE')];
+  if(device)lines.push(device.mount.source);
   if(d.operationError)lines.push(why(d.operationError));
-  if(d.freeBytes!==null)lines.push(tr('СВОБОДНО НА HDD')+': '+mb(d.freeBytes));
+  if(d.freeBytes!==null)lines.push(tr('СВОБОДНО НА РАЗДЕЛЕ')+': '+mb(d.freeBytes));
+  d.attempts.forEach(r=>{lines.push(r.path+(r.realPath&&r.realPath!==r.path?' -> '+r.realPath:''));lines.push('  '+tr(why(r.reason||(r.access?'ГОТОВО':'ДИСК ОБНАРУЖЕН')))+(r.helper||r.access==='helper'?' / '+tr('СИСТЕМНЫЙ ПОМОЩНИК'):''));if(r.directError&&!r.aliasOf)lines.push('  '+tr(r.helper==='ready'||r.access==='helper'?'ДОСТУП ПРЕДОСТАВЛЕН ПОМОЩНИКОМ':'НЕТ ПРЯМОЙ ЗАПИСИ: '+r.directError));});
   lines.slice(0,11).forEach((line,i)=>txt(cv,line,290,style.expanded?45+i*35:102+i*28,style.expanded?21:19,C.text,{maxWidth:1250}));
-  const buttons=[{label:'ПРОВЕРИТЬ HDD',x:266,key:'maps-hdd-check',run:()=>{if(!s.busy)s.prepareStorage();}},{label:'НАЗАД',x:936,key:'maps-hdd-back',run:()=>this.goBack()}];
+  const buttons=[{label:'ПРОВЕРИТЬ',x:266,key:'maps-hdd-check',run:()=>{if(!s.busy)s.prepareStorage();}},{label:'НАЗАД',x:936,key:'maps-hdd-back',run:()=>this.goBack()}];
   buttons.forEach(b=>{b.y=442;b.w=644;b.h=60;cv.fillRect(b.x,b.y,b.w,b.h,C.panel);txt(cv,b.label,b.x+b.w/2,b.y+39,22,C.text,{align:'center'});if(!s.busy||b.key==='maps-hdd-back'){this.buttons.push(b);target(cv,b.x,b.y,b.w,b.h,b.run,b.key);}});
  }
 }

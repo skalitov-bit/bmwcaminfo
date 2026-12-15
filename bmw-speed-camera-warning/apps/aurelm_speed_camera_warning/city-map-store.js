@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path'),https=require('https'),crypto=require('crypto'),EventEmitter=require('events');
 const {ensureDirectory}=require('./camera-store'),{CityRoads}=require('./city-roads');
-const {CityMapStorage,atomicJson,verify,regular,syncDirectory}=require('./city-map-storage');
+const {CityMapStorage,quotaError,atomicJson,verify,regular,syncDirectory}=require('./city-map-storage');
 const PREFIX='https://raw.githubusercontent.com/skalitov-bit/speedcam-db/',CATALOG_URL=PREFIX+'main/maps/catalog.json',MAX_FILE=64*1024*1024,MAX_INSTALLED=128*1024*1024,MAX_HDD_INSTALLED=4*1024*1024*1024;
 function validEntry(e){if(!e||!/^[a-z0-9-]{2,40}$/.test(e.id)||typeof e.name!=='string'||e.name.length>60||typeof e.coverage!=='string'||e.coverage.length>160||!Number.isSafeInteger(e.revision)||e.revision<1||!Number.isInteger(e.bytes)||e.bytes<100||e.bytes>MAX_FILE||!/^\d{4}-\d\d-\d\dT/.test(e.createdAt)||!Number.isFinite(Date.parse(e.createdAt))||!/^[a-f0-9]{64}$/.test(e.sha256)||e.file!==e.id+'-'+e.sha256.slice(0,16)+'.scroads'||e.url!==PREFIX+'main/maps/'+e.file||!Array.isArray(e.bbox)||e.bbox.length!==4||!e.bbox.every(Number.isFinite)||e.bbox[0]>=e.bbox[2]||e.bbox[1]>=e.bbox[3]||e.bbox.some((v,i)=>Math.abs(v)>(i%2?90:180))||e.license!=='ODbL-1.0')throw Error('MAP_CATALOG_INVALID');return e;}
 function validateCatalog(c){
@@ -25,9 +25,9 @@ function download(url,file,limit,progress){return new Promise((resolve,reject)=>
   res.on('aborted',()=>finish(Error('MAP_TRUNCATED')));res.on('error',e=>finish(e));res.on('end',()=>{if(done)return;if(out)out.end();else finish(null,Buffer.concat(chunks));});
  });req.setTimeout(20000,()=>finish(Error('MAP_TIMEOUT')));req.on('error',e=>finish(e));
 });}
-function message(e){const s=String(e&&e.message||e);if(/MAP_HDD_UNAVAILABLE/.test(s))return 'HDD НЕДОСТУПЕН. БАЗА КАМЕР ПРОДОЛЖАЕТ РАБОТАТЬ.';if(/ENOTFOUND|EAI_AGAIN|ENET|EHOST|ECONN|TIMEOUT|CERT|TLS/.test(s))return 'НЕТ СВЯЗИ С СЕРВЕРОМ. ПРОВЕРЬТЕ ИНТЕРНЕТ.';if(/ENOSPC|QUOTA/.test(s))return 'НЕДОСТАТОЧНО МЕСТА ДЛЯ КАРТЫ.';if(/MAP_OLDER/.test(s))return 'ОТКЛОНЕНО ОБНОВЛЕНИЕ НА БОЛЕЕ СТАРУЮ КАРТУ.';if(/MAP_HASH|MAP_SIZE|MAP_TRUNCATED/.test(s))return 'ФАЙЛ НЕ ПРОШЁЛ ПРОВЕРКУ. ПРЕЖНЯЯ КАРТА СОХРАНЕНА.';return 'ОШИБКА КАРТЫ: '+s.slice(0,130);}
+function message(e){const s=String(e&&e.message||e);if(quotaError(e))return 'ИСЧЕРПАНА КВОТА ЗАПИСИ MGU. ПРОВЕРЬТЕ ХРАНИЛИЩЕ КАРТ.';if(/MAP_HDD_UNAVAILABLE/.test(s))return 'ХРАНИЛИЩЕ КАРТ НЕДОСТУПНО.';if(/ENOTFOUND|EAI_AGAIN|ENET|EHOST|ECONN|TIMEOUT|CERT|TLS/.test(s))return 'НЕТ СВЯЗИ С СЕРВЕРОМ. ПРОВЕРЬТЕ ИНТЕРНЕТ.';if(/ENOSPC|QUOTA/.test(s))return 'НЕДОСТАТОЧНО МЕСТА ДЛЯ КАРТЫ.';if(/MAP_OLDER/.test(s))return 'ОТКЛОНЕНО ОБНОВЛЕНИЕ НА БОЛЕЕ СТАРУЮ КАРТУ.';if(/MAP_HASH|MAP_SIZE|MAP_TRUNCATED/.test(s))return 'ФАЙЛ НЕ ПРОШЁЛ ПРОВЕРКУ. ПРЕЖНЯЯ КАРТА СОХРАНЕНА.';return 'ОШИБКА КАРТЫ: '+s.slice(0,130);}
 class CityMapStore extends EventEmitter{
- constructor(dataDir,o){super();this.dir=path.join(dataDir,'city-maps');this.o=o||{};this.fetch=this.o.download||download;this.catalog={schema:1,cities:[]};this.installed={};this.busy=false;this.status='ВЫБЕРИТЕ ГОРОД И ЗАГРУЗИТЕ КАРТУ';this.progress=0;this.reader=null;this.readerId='';this.generation=0;this.closed=false;this.lastError='';this.opening=null;ensureDirectory(this.dir);this.storage=new CityMapStorage(this.dir,this.o.storage);this.load();this.storageCheck=Date.now();this.hddState={accepted:!this.o.requireHddNotice,pending:null};try{const v=JSON.parse(fs.readFileSync(path.join(this.dir,'hdd-transfer.json'),'utf8'));if(v.accepted===true)this.hddState.accepted=true;if(v.activated===true)this.hddState.activated=true;if(v.failureNotified===true)this.hddState.failureNotified=true;if(v.pending&&['success','failure'].includes(v.pending.kind))this.hddState.pending=v.pending;}catch(e){}this.notice=this.hddState.pending;this.hddDeferred=false;
+ constructor(dataDir,o){super();this.dir=path.join(dataDir,'city-maps');this.o=o||{};this.fetch=this.o.download||download;this.catalog={schema:1,cities:[]};this.installed={};this.busy=false;this.status='ВЫБЕРИТЕ ГОРОД И ЗАГРУЗИТЕ КАРТУ';this.progress=0;this.reader=null;this.readerId='';this.generation=0;this.closed=false;this.lastError='';this.opening=null;ensureDirectory(this.dir);this.storage=new CityMapStorage(this.dir,this.o.storage);this.load();this.storageCheck=Date.now();this.hddState={accepted:!this.o.requireHddNotice,pending:null};try{const v=JSON.parse(fs.readFileSync(path.join(this.dir,'hdd-transfer.json'),'utf8'));if(v.accepted===true)this.hddState.accepted=true;if(v.activated===true)this.hddState.activated=true;if(v.failureNotified===true)this.hddState.failureNotified=true;if(v.pending&&['success','failure'].includes(v.pending.kind))this.hddState.pending=v.pending;}catch(e){}this.notice=null;this.hddDeferred=false;
   // Never block application startup, GPS or audio on a disk migration.
   this.initializing=true;this.ready=new Promise(resolve=>setImmediate(resolve)).then(()=>this.prepareStorage()).then(()=>{this.initializing=false;});
   this.storageTimer=setInterval(()=>this.retryStorage(),30000);if(this.storageTimer.unref)this.storageTimer.unref();
@@ -37,11 +37,13 @@ class CityMapStore extends EventEmitter{
   try{const v=JSON.parse(fs.readFileSync(path.join(this.dir,'installed.json'),'utf8'));Object.keys(v).forEach(id=>{try{const e=validEntry(v[id]),s=regular(path.join(this.dir,e.file));if(id===e.id&&(e._storage==='hdd'||s&&s.size===e.bytes))this.installed[id]=e;}catch(e){this.lastError=String(e.message);}});}catch(e){if(e.code!=='ENOENT')this.lastError=String(e.message);}
  }
  commit(next){atomicJson(path.join(this.dir,'installed.json'),next);this.installed=next;}
- retryStorage(){if(this.closed||this.busy||Date.now()-this.storageCheck<30000)return;this.storageCheck=Date.now();if(!this.storage.available()||Object.keys(this.installed).some(k=>this.installed[k]._storage!=='hdd'))this.ready=this.prepareStorage();}
- storageLabel(){const entries=Object.keys(this.installed).map(k=>this.installed[k]),hdd=this.storage.available();if(hdd&&entries.some(e=>e._storage==='hdd')&&entries.some(e=>e._storage!=='hdd'))return 'КАРТЫ: HDD + ВНУТРЕННЯЯ ПАМЯТЬ';return hdd&&(!entries.length||entries.every(e=>e._storage==='hdd'))?'КАРТЫ: HDD':'КАРТЫ: ВНУТРЕННЯЯ ПАМЯТЬ';}
+ retryStorage(){if(this.closed||this.busy||Date.now()-this.storageCheck<30000)return;this.storageCheck=Date.now();if(!this.storage.available()||this.storage.kind()==='HDD'&&Object.keys(this.installed).some(k=>this.installed[k]._storage!=='hdd'))this.ready=this.prepareStorage();}
+ storageLabel(){if(this.storage.kind()==='eMMC')return 'КАРТЫ: ВСТРОЕННАЯ ПАМЯТЬ (eMMC)';
+  if(this.storage.kind()!=='HDD'&&this.storage.available())return 'КАРТЫ: ТИП НАКОПИТЕЛЯ НЕ ОПРЕДЕЛЁН';
+  const entries=Object.keys(this.installed).map(k=>this.installed[k]),hdd=this.storage.available();if(hdd&&entries.some(e=>e._storage==='hdd')&&entries.some(e=>e._storage!=='hdd'))return 'КАРТЫ: HDD + ВНУТРЕННЯЯ ПАМЯТЬ';return hdd&&(!entries.length||entries.every(e=>e._storage==='hdd'))?'КАРТЫ: HDD':'КАРТЫ: ВНУТРЕННЯЯ ПАМЯТЬ';}
  saveHddState(next){atomicJson(path.join(this.dir,'hdd-transfer.json'),next);this.hddState=next;this.notice=next.pending;}
- hddEnabled(){return this.hddState.accepted&&this.storage.available();}
- limitLabel(){return this.hddEnabled()?'ЛИМИТ КАРТ HDD: 4 ГБ':'ЛИМИТ КАРТ: 128 МБ';}
+ hddEnabled(){return this.storage.kind()==='HDD'&&this.hddState.accepted&&this.storage.available();}
+ limitLabel(){if(this.storage.kind()!=='HDD'&&this.storage.available()&&this.hddState.accepted)return 'ЛИМИТ ЗАВИСИТ ОТ КВОТЫ MGU';return this.hddEnabled()?'ЛИМИТ КАРТ HDD: 4 ГБ':'ЛИМИТ КАРТ: 128 МБ';}
  async respondToHddNotice(start){if(!this.notice||this.busy)return false;const kind=this.notice.kind;
   try{if(kind==='found'&&!start){this.hddDeferred=true;this.notice=null;this.change();return true;}
    this.saveHddState(Object.assign({},this.hddState,{accepted:kind==='found'?true:this.hddState.accepted,pending:null}));this.change();
@@ -49,7 +51,11 @@ class CityMapStore extends EventEmitter{
   }catch(e){this.lastError=String(e.message);this.change();return false;}
  }
  async prepareStorage(){if(this.closed||this.busy)return;this.storageCheck=Date.now();this.busy=true;
-  try{if(!await this.storage.prepare()){if(this.userHddAttempt&&!this.closed){this.saveHddState({accepted:true,failureNotified:true,pending:{kind:'failure',count:0,remaining:Object.keys(this.installed).filter(k=>this.installed[k]._storage!=='hdd').length}});this.status='HDD НЕДОСТУПЕН. БАЗА КАМЕР ПРОДОЛЖАЕТ РАБОТАТЬ.';}return;}const entries=Object.keys(this.installed).map(k=>this.installed[k]);
+  try{if(!await this.storage.prepare()){if(this.userHddAttempt&&!this.closed){this.saveHddState({accepted:true,failureNotified:true,pending:{kind:'failure',count:0,remaining:Object.keys(this.installed).filter(k=>this.installed[k]._storage!=='hdd').length}});this.status='ХРАНИЛИЩЕ КАРТ НЕДОСТУПНО.';}return;}const entries=Object.keys(this.installed).map(k=>this.installed[k]);
+   // 'hdd' in installed.json is a legacy location key. Never move or hide those
+   // packages because hdshare turned out to be on the internal flash.
+   if(this.storage.kind()!=='HDD'){this.notice=null;return;}
+   if(this.hddState.pending)this.notice=this.hddState.pending;
    if(!this.hddState.accepted){if(!this.hddDeferred)this.notice={kind:'found',count:entries.filter(e=>e._storage!=='hdd').length};return;}
    const pending=entries.filter(e=>e._storage!=='hdd');let moved=0;
    for(const e of entries){if(this.closed)break;if(e._storage==='hdd')continue;
@@ -60,7 +66,7 @@ class CityMapStore extends EventEmitter{
      // Only a verified, durably committed copy may replace the original.
      if(this.storage.available(true)&&regular(target)){try{fs.unlinkSync(path.join(this.dir,e.file));}catch(err){}}
      moved++;this.progress=100;this.status='КАРТЫ ПЕРЕНЕСЕНЫ НА HDD';
-    }catch(err){this.lastError=String(err.code||err.message);this.storage.lastOperationError=this.lastError;this.status='ПЕРЕНОС НЕ ЗАВЕРШЁН. ПРЕЖНЯЯ КАРТА СОХРАНЕНА.';if(!this.storage.available()||/ENOSPC/.test(this.lastError))break;}
+    }catch(err){this.lastError=String(err.code||err.message);this.storage.lastOperationError=this.lastError;this.status='ПЕРЕНОС НЕ ЗАВЕРШЁН. ПРЕЖНЯЯ КАРТА СОХРАНЕНА.';if(!this.storage.available()||quotaError(err)||/ENOSPC/.test(this.lastError))break;}
    }
    if(!this.closed&&this.o.requireHddNotice&&(pending.length||!this.hddState.activated)&&(!this.notice||this.notice.kind!=='success')){
     const remaining=Object.keys(this.installed).filter(k=>this.installed[k]._storage!=='hdd').length;
@@ -71,13 +77,13 @@ class CityMapStore extends EventEmitter{
   }catch(err){this.lastError=String(err.code||err.message);}finally{this.busy=false;this.change();}
  }
  change(){if(!this.closed)this.emit('change');}
- async action(fn){if(this.initializing)await this.ready;if(this.busy||this.closed)return false;this.busy=true;this.lastError='';this.progress=0;this.change();try{return await fn();}catch(e){this.lastError=String(e.message||e);this.status=message(e);return false;}finally{this.busy=false;this.change();}}
+ async action(fn){if(this.initializing)await this.ready;if(this.busy||this.closed)return false;this.busy=true;this.lastError='';this.progress=0;this.change();try{return await fn();}catch(e){this.lastError=String(e.message||e);if(quotaError(e))this.storage.lastOperationError='EDQUOT';this.status=message(e);return false;}finally{this.busy=false;this.change();}}
  async refresh(){return this.action(async()=>{this.status='ЗАГРУЗКА СПИСКА ГОРОДОВ...';this.change();const c=validateCatalog(JSON.parse((await this.fetch(CATALOG_URL,null,256*1024)).toString('utf8')));atomicJson(path.join(this.dir,'catalog.json'),c);this.catalog=c;this.status='СПИСОК ГОРОДОВ ОБНОВЛЁН';return true;});}
  entry(id){return this.catalog.cities.find(e=>e.id===id)||this.installed[id];}
  state(id){const e=this.entry(id),i=this.installed[id];return !i?'НЕ УСТАНОВЛЕНА':!this.storage.readable(i)?'HDD НЕДОСТУПЕН':e&&e.sha256!==i.sha256&&e.revision>i.revision?'ЕСТЬ ОБНОВЛЕНИЕ':'УСТАНОВЛЕНА';}
  async update(id){if(this.busy||this.closed)return false;if(!await this.refresh())return false;return this.install(id);}
  async install(id){return this.action(async()=>{const e=validEntry(this.entry(id)),old=this.installed[id];if(old&&(e.revision<old.revision||e.revision===old.revision&&e.sha256!==old.sha256))throw Error('MAP_OLDER');if(old&&old.sha256===e.sha256&&this.storage.readable(old)){this.status='КАРТА УЖЕ АКТУАЛЬНА';return true;}
-  let hdd=this.hddState.accepted&&await this.storage.prepare();if(hdd){try{await this.storage.space(e.bytes);}catch(err){hdd=false;this.storage.reason=String(err.message);}}
+  let hdd=this.hddState.accepted&&await this.storage.prepare();if(!hdd&&this.hddState.accepted&&this.storage.reason==='EDQUOT')throw Error('EDQUOT');if(hdd){try{await this.storage.space(e.bytes);}catch(err){hdd=false;this.storage.reason=String(err.message);}}
   const used=Object.keys(this.installed).reduce((n,k)=>n+((this.installed[k]._storage==='hdd')===hdd&&k!==id?this.installed[k].bytes:0),0);if(used+e.bytes>(hdd?MAX_HDD_INSTALLED:MAX_INSTALLED))throw Error('MAP_QUOTA');
   const target=path.join(hdd?this.storage.root:this.dir,e.file),temp=target+'.part';try{fs.unlinkSync(temp);}catch(x){}this.status='ЗАГРУЗКА: '+e.name;let last=-1;
   try{const r=await this.fetch(e.url,temp,e.bytes,n=>{const pct=Math.min(99,Math.floor(n/e.bytes*100));if(pct!==last){last=pct;this.progress=pct;this.change();}});if(r.bytes!==e.bytes)throw Error('MAP_SIZE');if(r.sha256!==e.sha256)throw Error('MAP_HASH');

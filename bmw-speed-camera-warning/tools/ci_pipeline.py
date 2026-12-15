@@ -113,16 +113,25 @@ def build(lock, out, cache, node, node8, result):
     hydrate(lock, cache)
     voice = cached(lock['voice'], cache)
     voice_out = out / ('bmwcaminfo-voice@' + lock['voiceVersion'] + '.tgz')
-    shutil.copyfile(voice, voice_out)
-    result['voiceReusedUnchanged'] = digest(voice_out.read_bytes()) == lock['voice']['sha256']
-    # Regression fixtures use the approved PCM/M4A samples, never synthesized audio.
-    voice_files = payload(voice)
-    for name, raw in voice_files.items():
+    # Reuse only pinned media and existing native runtimes. Package current JS,
+    # manifest and unit files, including the read-only quota probe built on Linux.
+    service = ROOT / 'native/bmwcaminfo-voice'
+    for name, raw in payload(voice).items():
         p = PurePosixPath(name)
-        if len(p.parts) >= 3 and p.parts[0] == 'files' and p.parts[1] in ('pcm', 'audio') and p.suffix in ('.pcm', '.m4a'):
-            target = ROOT / 'native/bmwcaminfo-voice' / Path(*p.parts[1:])
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(raw)
+        if p.parts[0] != 'files' or len(p.parts) < 2:
+            continue
+        if not (name == 'files/alsa-probe' or p.parts[1] == 'pulse'
+                or (p.parts[1] in ('pcm', 'audio', 'diagnostics') and p.suffix in ('.pcm', '.m4a'))):
+            continue
+        target = service / Path(*p.parts[1:])
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+    run(['cc', '-O2', '-Wall', service / 'map-quota.c', '-o', service / 'map-quota'], result, 'quota-probe')
+    run([sys.executable, 'tools/pack_voice.py', '--out', out], result, 'pack-voice')
+    packed_voice = payload(voice_out)
+    for name in ('map-quota', 'map-quotas.js', 'audio-report.js', 'hdd-mounts.js', 'voice.js'):
+        assert packed_voice['files/' + name] == (service / name).read_bytes()
+    run([node8, 'tests/map-quota.test.js'], result, 'map-quota-node8')
     for file in sorted(APP.glob('*.js')):
         run([node8, '--check', file], result, 'node8-syntax-' + file.name)
     for test in ('bmw-position', 'gps-assembly', 'gps-diagnostics', 'map-projection', 'map-position-loss',

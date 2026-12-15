@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "appVersion": "0.9.114",
-  "voiceVersion": "0.1.53",
+  "appVersion": "0.9.115",
+  "voiceVersion": "0.1.54",
   "source": {
     "url": "https://github.com/skalitov-bit/bmwcaminfo/releases/download/aurelm_speed_camera_warning%400.9.93/SpeedCAM_0.9.93_Source.zip",
     "bytes": 79733010,
