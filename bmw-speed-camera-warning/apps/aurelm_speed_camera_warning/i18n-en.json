@@ -1,4 +1,5 @@
 {
+  "ПЕРЕПОДКЛЮЧИТЬ ДЖОЙСТИК": "RECONNECT CONTROLLER",
   "Выбран слот 0x105. Назначение PANEL подтверждено.": "Slot 0x105 selected. PANEL binding confirmed.",
   "Слот 0x105 сохранён. Ожидается подтверждение PANEL.": "Slot 0x105 saved. Waiting for PANEL confirmation.",
   "Возвращаем прежний режим...": "Restoring previous mode...",

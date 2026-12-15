@@ -612,6 +612,11 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   }catch(e){layerMessage=e.message;log.warn('SLOT105_TEST '+layerMessage);}
   if(layerActive())renderSafe();
  }
+ function reconnectController(){
+  const d=ctx.display;
+  if(view!=='SYSTEM'||!mainScreenVisible||activeDialog()||!d||typeof d.retryController!=='function')return;
+  d.retryController(true).catch(e=>log.warn('CONTROLLER_MANUAL_RETRY '+String(e)));
+ }
  function drawSystem(){
   const cv=ctx.canvas(W,H).clear(C.bg),mem=process.memoryUsage(),wc=database.warningCache;
   const rendering=require('./render-diagnostics').read(ctx.display);
@@ -637,8 +642,12 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   ];
   left.concat(rendering.left,['БАННЕР В ФОНЕ: '+(backgroundNotification.transport.available?'ДОСТУПЕН':'ОТКЛЮЧЁН / RHMI')]).forEach((s,i)=>txt(cv,s,288,100+i*26,19,i>=6?C.yellow:C.text,{maxWidth:606}));
   right.concat(rendering.right,[recovery.label()+' / ПЕРЕЗАПУСКИ: '+(Number(process.env.SPEEDCAM_RESTART_COUNT)||0)]).forEach((s,i)=>txt(cv,s,958,100+i*26,19,i>=6?C.yellow:C.text,{maxWidth:600}));
-  cv.fillRect(266,442,1314,60,C.panel);txt(cv,'НАЗАД',923,481,22,C.text,{align:'center'});
-  pageTarget(cv,266,442,1314,60,backToEngineering,'system-back');drawTabs(cv,'SETTINGS');
+  cv.fillRect(266,442,650,60,C.panel);txt(cv,'НАЗАД',591,481,22,C.text,{align:'center'});
+  pageTarget(cv,266,442,650,60,backToEngineering,'system-back');
+  const waiting=ctx.display&&(ctx.display.controllerRetryBusy||ctx.display.controllerRecoveryStatus==='reconnecting');
+  cv.fillRect(936,442,644,60,C.panel);
+  txt(cv,waiting?'ПОДКЛЮЧЕНИЕ':'ПЕРЕПОДКЛЮЧИТЬ ДЖОЙСТИК',1258,481,22,C.text,{align:'center',maxWidth:620});
+  pageTarget(cv,936,442,644,60,reconnectController,'system-controller');drawTabs(cv,'SETTINGS');
   return ui.image('MAIN_GFX',cv);
  }
  function backToEngineering(){view='ENGINEERING';renderSafe();}
@@ -911,7 +920,13 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(view==='NOTIFICATION_TYPES'){typePanel.tap(x,y);return;}
   if(view==='CITY_MAPS'){cityMapPanel.tap(x,y);return;}
   if(view==='SETTINGS')return menu.tap(x,y);
-  if(view==='MOTION_DIAGNOSTICS'||view==='SYSTEM'){if(x>=266&&x<1580&&y>=442&&y<502)backToEngineering();return;}
+  if(view==='MOTION_DIAGNOSTICS'||view==='SYSTEM'){
+   if(x>=266&&x<1580&&y>=442&&y<502){
+    if(view==='MOTION_DIAGNOSTICS'||x<916)backToEngineering();
+    else if(x>=936)reconnectController();
+   }
+   return;
+  }
   if(view==='ENGINEERING')return engineering.tap(x,y);
   if(view==='MAP'){
    if((mapPreview||mapSelection.manualId!==null)&&x>=MAP.x+190&&x<MAP.x+420&&y>=MAP.y&&y<MAP.y+42)return mapControl();
@@ -1053,7 +1068,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
   if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.112 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+ log.info('SpeedCAM 0.9.113 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

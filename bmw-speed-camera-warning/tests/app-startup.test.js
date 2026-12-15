@@ -331,6 +331,28 @@ async function run(){
     if(wire){
       const settle=()=>new Promise(resolve=>setTimeout(resolve,60));
       assert(wire.d.pageTargets.length>5,'wire path has page targets');
+      if(process.env.BMW_CONTROLLER_RETRY_TEST){
+        const tapKey=async key=>{
+          const target=wire.d.pageTargets.find(t=>t.key===key);assert(target,key);
+          wire.ack();wire.tap(target.x+target.w/2,target.y+target.h/2);await settle();
+        };
+        for(let i=0;i<10;i++)await tapKey('nav-SETTINGS');
+        await tapKey('engineering-system');
+        assert(wire.d.gpu.grabbing);
+        await tapKey('system-controller');
+        assert.equal(wire.d.controllerRecoveryStatus,'reconnecting');
+        assert(!wire.d.gpu.grabbing);
+        wire.reconnect();wire.ready(7);await settle();wire.ack();
+        assert(wire.d.gpu.grabbing);
+        wire.ccu(300);wire.ccu(301);
+        const ring=wire.d._ring();
+        const back=ring.findIndex(t=>t.k==='tgt:system-back');assert(back>=0);
+        const knob=301+back-ring.findIndex(t=>t.k===wire.d.focusKey);
+        wire.ccu(knob);assert.equal(wire.d.focusKey,'tgt:system-back');
+        wire.ccu(knob,1);wire.ccu(knob);await settle();
+        assert(wire.d.pageTargets.some(t=>t.key==='engineering-system'));
+        console.log('PASS touch-only reconnect from System, re-grab and joystick navigation');return;
+      }
       wire.ack();wire.tap(100,160);await settle();
       assert(texts.some(t=>t==='РАДАР'),'wire touch opens RADAR');
       assert.strictEqual(wire.d.focusKey,'tgt:nav-RADAR','Touch transfers controller focus to RADAR');
