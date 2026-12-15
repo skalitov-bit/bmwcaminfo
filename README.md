@@ -8,7 +8,7 @@
 
 [**Install with MGU Store**](#installation) · [**Download SpeedCAM**](https://github.com/skalitov-bit/bmwcaminfo/releases/latest) · [**Check coverage**](#coverage) · [**Support SpeedCAM**](#support-speedcam)
 
-Free to use &nbsp;·&nbsp; Offline alerts &nbsp;·&nbsp; English and Russian menus and voice prompts
+Free to use &nbsp;·&nbsp; Offline alerts &nbsp;·&nbsp; German, English and Russian menus and voice prompts
 
 </div>
 
@@ -114,7 +114,7 @@ Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyrigh
 1. On a BMW with **MGU iDrive 7**, open **MGU Store** and select the **Releases** channel.
 2. Add both repository sources, `skalitov-bit/bmwcaminfo` and `cauliflowermossgrape/idrive7-apps`.
 3. Check for updates and select **SpeedCAM → Install** or **Update**. Restart MGU if the store shows **Restart pending**.
-4. Choose English or Russian, update the camera database on **Map**, then select your displays and test the audio while parked.
+4. Choose German, English or Russian, update the camera database on **Map**, then select your displays and test the audio while parked.
 
 [Download the latest release](https://github.com/skalitov-bit/bmwcaminfo/releases/latest) · [View the camera database](https://github.com/skalitov-bit/speedcam-db/releases/latest) · [Report an issue](https://github.com/skalitov-bit/bmwcaminfo/issues)
 

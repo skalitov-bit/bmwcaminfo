@@ -70,7 +70,7 @@ mgu.run({async start(ctx){
   viewportKey=null;
  }
  i18n.setLanguage(settings.get('ui_language'));
- let languageFirst=!['ru','en'].includes(settings.get('ui_language')),languageReturn='SETTINGS';
+ let languageFirst=!['ru','en','de'].includes(settings.get('ui_language')),languageReturn='SETTINGS';
 uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet({timeout:3500}).then(ok=>log.info('UPLINK_HTTPS_PROBE '+(ok?'online':'offline')+'; '+uplink.describe())).catch(e=>log.warn('UPLINK_PROBE_ERROR '+e));let city=String(settings.get('city')||'russia'),view='MAP',zoom=2.5,zoomIndex=ZOOM_STEPS.indexOf(2.5),fix=null,cameraDisplayMode=String(settings.get('camera_display')||'kombi'),gpsStatus={state:'starting',errorCode:null,eventsReceived:0,invalidEvents:0},lastAlert='Нет предупреждений',alertUntil=0,activeAlert=null;
  const store=new CameraStore({dataDir,bundledDir:__dirname,log:m=>log.info(m),canActivate:()=>!notificationSession.pendingEnd&&!Object.values(mapcamWarnings.states).some(s=>s.phase==='section'&&(s.camera.averageControl||s.camera.mapcamTypeCode===4))});let database=(await store.loadLocal()).database;
  let cameraIndex=database,displayCache=null,mapPulseVisible=false,radarCamera=null;
@@ -977,7 +977,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
   if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.117 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+ log.info('SpeedCAM 0.9.118 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

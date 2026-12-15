@@ -18,7 +18,7 @@ class PageTitle{
  hide(){this.requested=null;this.sent=null;this.generation=(this.generation||0)+1;}
  show(key,language){
   if(!this.available)return false;
-  this.requested=titles[key]?'SID_SPEEDCAM_PAGE_'+key+'_'+(language==='en'?'EN':'RU'):'SID_AURELM_SPEED_CAMERA_WARNING_MAIN_TITLE';
+  this.requested=titles[key]?'SID_SPEEDCAM_PAGE_'+key+'_'+(language==='en'||language==='de'?language.toUpperCase():'RU'):'SID_AURELM_SPEED_CAMERA_WARNING_MAIN_TITLE';
   this.flush();return this.ready;
  }
  flush(){

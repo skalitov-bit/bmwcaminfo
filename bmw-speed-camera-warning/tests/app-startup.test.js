@@ -226,21 +226,22 @@ async function run(){
       assert(!warnings.some(w=>/UI_RENDER_FAILED|ReferenceError|TypeError/.test(w)),warnings.join('\n'));hddFixture.close();console.log('PASS actual app HDD dialogs: before transfer, modal input guard, later, start, success and return');return;
     }
     if(process.env.BMW_LANGUAGE_TEST){
+      const lang=process.env.BMW_LANGUAGE_TEST==='de'?'de':'en',pickX=lang==='de'?1150:800;
       const settle=()=>new Promise(r=>setTimeout(r,60)),l=appRequire('./i18n');
       const save=name=>{if(previewDir)fs.writeFileSync(path.join(previewDir,name+'.png'),lastCanvas.png());};
       assert(texts.includes('SET LANGUAGE'),'First opening presents language dialog');save('01-first-language');
-      if(wire){wire.ack();assert(wire.d.pageTargets.some(t=>t.key==='language-en'),'English available to controller');}
-      if(wire){let knob=200;wire.ccu(knob);const ring=wire.d._ring(),target=ring.findIndex(t=>t.k==='tgt:language-en');let current=ring.findIndex(t=>t.k===wire.d.focusKey);if(current<0){wire.ccu(++knob);current=0;}knob+=target-current;wire.ccu(knob);assert.equal(wire.d.focusKey,'tgt:language-en');wire.ccu(knob,1);wire.ccu(knob,0);}else tapHandler(1000,270);await settle();
-      assert.equal(settings.ui_language,'en');assert.equal(l.language(),'en');save('02-settings-en');
+      if(wire){wire.ack();assert(wire.d.pageTargets.some(t=>t.key==='language-'+lang),'Selected language available to controller');}
+      if(wire){let knob=200;wire.ccu(knob);const ring=wire.d._ring(),target=ring.findIndex(t=>t.k==='tgt:language-'+lang);let current=ring.findIndex(t=>t.k===wire.d.focusKey);if(current<0){wire.ccu(++knob);current=0;}knob+=target-current;wire.ccu(knob);assert.equal(wire.d.focusKey,'tgt:language-'+lang);wire.ccu(knob,1);wire.ccu(knob,0);}else tapHandler(pickX,270);await settle();
+      assert.equal(settings.ui_language,lang);assert.equal(l.language(),lang);save('02-settings-'+lang);
       assert(pageTargets.some(t=>t.key==='settings-language')||wire,'Language button on settings');
-      texts.length=0;tapHandler(100,50);await settle();save('03-map-en');
+      texts.length=0;tapHandler(100,50);await settle();save('03-map-'+lang);
       assert(!texts.includes('SET LANGUAGE'),'Selection not requested again');
       tapHandler(100,459);await settle();tapHandler(510,360);await settle();save('04-language-switch');
       tapHandler(580,270);await settle();assert.equal(settings.ui_language,'ru');assert.equal(l.language(),'ru');
-      tapHandler(510,360);await settle();tapHandler(1000,270);await settle();
-      if(wire){const b=wire.d.pageTargets.find(t=>t.key==='settings-alerts');assert(b);wire.tap(b.x+b.w/2,b.y+b.h/2);}else buttons.BTN_ZOOM();await settle();save('05-notifications-en');
-      tapHandler(400,101);await settle();save('06-banner-types-en');
-      tapHandler(1380,500);await settle();tapHandler(400,175);await settle();save('07-voice-types-en');
+      tapHandler(510,360);await settle();tapHandler(pickX,270);await settle();
+      if(wire){const b=wire.d.pageTargets.find(t=>t.key==='settings-alerts');assert(b);wire.tap(b.x+b.w/2,b.y+b.h/2);}else buttons.BTN_ZOOM();await settle();save('05-notifications-'+lang);
+      tapHandler(400,101);await settle();save('06-banner-types-'+lang);
+      tapHandler(1380,500);await settle();tapHandler(400,175);await settle();save('07-voice-types-'+lang);
       assert(!warnings.some(w=>/UI_RENDER_FAILED|ReferenceError|TypeError/.test(w)),warnings.join('\n'));
       console.log('PASS first-run language dialog, persistent selection, switch back, notification lists and controller targets');return;
     }

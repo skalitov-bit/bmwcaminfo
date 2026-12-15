@@ -19,7 +19,7 @@ text.draw=function(...a){
  return actual;
 };
 try{
- for(const lang of ['ru','en']){
+ for(const lang of ['ru','en','de']){
   i18n.setLanguage(lang);
   for(const [typeNamespace,codes] of [['mapcam',[1,2,3,4,5,6,7,8,9,11,13,15,16,20,22,102]],['estrelka',[15,16,68,155,156,192,194,199,200,208,210,211,227]]]){
    for(const typeCode of codes)for(const rearCapture of [false,true]){
@@ -28,8 +28,8 @@ try{
     for(const [size,width] of [[21.6,252],[21.6,182],[22.8,196]]){
      const result=style.title(raw,size,width);
      assert(text.width(result,size)<=width,result);
-     if(raw.includes('В СПИНУ'))assert(result.includes(lang==='en'?'REAR':'В СПИНУ'),result);
-     if(lang==='en')assert(!/[А-ЯЁ]/.test(result),result);
+     if(raw.includes('В СПИНУ'))assert(result.includes(lang==='de'?'HINTEN':lang==='en'?'REAR':'В СПИНУ'),result);
+     if(lang!=='ru')assert(!/[А-ЯЁ]/.test(result),result);
     }
     const e={camera,distanceM:1000,phase:rearCapture?'rear':'point',type:'speeding',accuracyDegraded:true};
     fullHud.frame(e,false);fullHud.frame(e,true);compact.frame(e,footer(e),true);
@@ -55,4 +55,4 @@ try{
   }
  }
 }finally{text.draw=draw;i18n.setLanguage('ru');}
-console.log('PASS banner typography: '+frames+' frames, '+labels+' labels, RU/EN, three layouts, rear capture, GPS, speed limits');
+console.log('PASS banner typography: '+frames+' frames, '+labels+' labels, RU/EN/DE, three layouts, rear capture, GPS, speed limits');

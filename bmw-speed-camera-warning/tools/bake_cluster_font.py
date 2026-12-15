@@ -14,8 +14,9 @@ def bake(font_path, output, weight=500, nav=False):
     chars+='(),;=\\\'"`№–—‘’«»ÖΑΜΤΚΠΡ\u0301'
     # Belarus road package also contains Polish/Baltic names near its borders.
     chars+='ʼČŲŪŚŠŽŻĖŁĀĪĻŅÓĘĶĄŃ'
+    chars+='ÄÜ'
     if nav:
-        chars='КАРТА РАДАР ДОБАВИТЬ МОИ КАМЕРЫ НАСТРОЙКИ MAP RADAR ADD MY CAMERAS SETTINGS?'
+        chars='КАРТА РАДАР ДОБАВИТЬ МОИ КАМЕРЫ НАСТРОЙКИ MAP RADAR ADD MY CAMERAS SETTINGS? KARTE HINZUFÜGEN MEINE BLITZER EINSTELLUNGEN'
         font=ImageFont.truetype(str(font_path),181)
         if font.getname()!=('BMWTypeNext Pro','Bold'):
             raise ValueError('Expected BMWTypeNext Pro Bold')

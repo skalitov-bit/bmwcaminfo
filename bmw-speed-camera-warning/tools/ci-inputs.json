@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "appVersion": "0.9.117",
-  "voiceVersion": "0.1.55",
+  "appVersion": "0.9.118",
+  "voiceVersion": "0.1.56",
   "source": {
     "url": "https://github.com/skalitov-bit/bmwcaminfo/releases/download/aurelm_speed_camera_warning%400.9.93/SpeedCAM_0.9.93_Source.zip",
     "bytes": 79733010,
     "sha256": "b80b2e4b14de89c80a1bbd1b1ec9cabc5033f33683470f0c0456402b0b4c01fc"
   },
   "voice": {
-    "url": "https://github.com/skalitov-bit/bmwcaminfo/releases/download/aurelm_speed_camera_warning%400.9.110/bmwcaminfo-voice%400.1.53.tgz",
-    "bytes": 21234878,
-    "sha256": "df54641398b4794fe8ea8f0cbb867ed167c5819b73c334cbf9783880ac81fb71"
+    "url": "https://github.com/skalitov-bit/bmwcaminfo/releases/download/aurelm_speed_camera_warning%400.9.118/bmwcaminfo-voice%400.1.56.tgz",
+    "bytes": 29209891,
+    "sha256": "30c2f663a70d9c8c5e94ec934f5fcc4a9bafbef518bf4a239442d070717c571b"
   },
   "referenceApp": {
     "url": "https://github.com/skalitov-bit/bmwcaminfo/releases/download/aurelm_speed_camera_warning%400.9.93/aurelm_speed_camera_warning%400.9.93.tgz",

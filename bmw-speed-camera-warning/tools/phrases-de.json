@@ -1,0 +1,19 @@
+{
+  "camera-500": "Achtung, Blitzer voraus.",
+  "camera-200": "Blitzer in zweihundert Metern.",
+  "strelka": "Strelka-Blitzer voraus.",
+  "strelka-200": "Strelka-Blitzer in zweihundert Metern.",
+  "avtodoria": "Avtodoria-Kamera voraus.",
+  "avtodoria-200": "Avtodoria-Kamera in zweihundert Metern.",
+  "avtodoria-average": "Abschnittskontrolle durch Avtodoria voraus.",
+  "avtodoria-average-200": "Avtodoria-Abschnittskontrolle in zweihundert Metern.",
+  "dps-post": "Polizeikontrolle voraus.",
+  "dps-post-200": "Polizeikontrolle in zweihundert Metern.",
+  "dps-stationary": "Feste Polizeikontrollstelle voraus.",
+  "dps-stationary-200": "Feste Polizeikontrollstelle in zweihundert Metern.",
+  "average-end": "Ende der Abschnittskontrolle.",
+  "school": "Schule oder gefährlicher Fußgängerüberweg voraus.",
+  "school-200": "Schule oder gefährlicher Fußgängerüberweg in zweihundert Metern.",
+  "speed-bump": "Bodenschwelle voraus.",
+  "speed-bump-200": "Bodenschwelle in zweihundert Metern."
+}

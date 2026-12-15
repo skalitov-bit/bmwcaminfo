@@ -11,6 +11,10 @@ async function run(){
  const report={format:'SpeedCAM-audio-diagnostics',createdAt:'test',readOnly:true,active:{backend:'file',overlay:true}},o={simulated:true,addresses:()=>['127.0.0.1'],ttlMs:3000};
  const server=new ReportShare(async()=>report,o);
  try{
+  const de=await server.start({language:'de'});
+  const html=(await get(de.urls[0])).body;
+  assert(html.includes('lang="de"')&&html.includes('JSON-Bericht herunterladen')&&!/[А-Яа-яЁё]/.test(html));
+  await server.stop();
   const a=await server.start({}),url=a.urls[0];assert(a.active);assert(/\/r\/[a-f0-9]{32}\/$/.test(url));
   let r=await get(url);assert.equal(r.code,200);assert(r.body.includes('Скачать отчёт'));assert.equal(r.headers['cache-control'],'no-store');assert(r.headers['content-security-policy'].includes("default-src 'none'"));
   r=await get(url+'report.json');assert.equal(r.code,200);assert.deepStrictEqual(JSON.parse(r.body),report);assert.equal(Number(r.headers['content-length']),Buffer.byteLength(r.body));assert(r.headers['content-disposition'].includes('attachment;'));assert.equal(server.status().downloads,1);

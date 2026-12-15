@@ -1,7 +1,7 @@
 {
   "id": "bmwcaminfo-voice",
   "kind": "tool",
-  "version": "0.1.55",
+  "version": "0.1.56",
   "license": "MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later",
   "title": "BMW Camera Voice Service",
   "description": "ALSA voice and beeper mixer, M4A compatibility mode, experimental private PulseAudio + Overlay",
@@ -2920,6 +2920,946 @@
     {
       "path": "map-storage-helper.js",
       "from": "map-storage-helper.js",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-camera-500.m4a",
+      "from": "audio/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-camera-500.pcm",
+      "from": "pcm/de-camera-500.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-camera-500.m4a",
+      "from": "audio/volume-10/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-camera-500.m4a",
+      "from": "audio/volume-20/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-camera-500.m4a",
+      "from": "audio/volume-30/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-camera-500.m4a",
+      "from": "audio/volume-40/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-camera-500.m4a",
+      "from": "audio/volume-50/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-camera-500.m4a",
+      "from": "audio/volume-60/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-camera-500.m4a",
+      "from": "audio/volume-70/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-camera-500.m4a",
+      "from": "audio/volume-80/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-camera-500.m4a",
+      "from": "audio/volume-90/de-camera-500.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-camera-200.m4a",
+      "from": "audio/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-camera-200.pcm",
+      "from": "pcm/de-camera-200.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-camera-200.m4a",
+      "from": "audio/volume-10/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-camera-200.m4a",
+      "from": "audio/volume-20/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-camera-200.m4a",
+      "from": "audio/volume-30/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-camera-200.m4a",
+      "from": "audio/volume-40/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-camera-200.m4a",
+      "from": "audio/volume-50/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-camera-200.m4a",
+      "from": "audio/volume-60/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-camera-200.m4a",
+      "from": "audio/volume-70/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-camera-200.m4a",
+      "from": "audio/volume-80/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-camera-200.m4a",
+      "from": "audio/volume-90/de-camera-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-strelka.m4a",
+      "from": "audio/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-strelka.pcm",
+      "from": "pcm/de-strelka.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-strelka.m4a",
+      "from": "audio/volume-10/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-strelka.m4a",
+      "from": "audio/volume-20/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-strelka.m4a",
+      "from": "audio/volume-30/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-strelka.m4a",
+      "from": "audio/volume-40/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-strelka.m4a",
+      "from": "audio/volume-50/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-strelka.m4a",
+      "from": "audio/volume-60/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-strelka.m4a",
+      "from": "audio/volume-70/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-strelka.m4a",
+      "from": "audio/volume-80/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-strelka.m4a",
+      "from": "audio/volume-90/de-strelka.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-strelka-200.m4a",
+      "from": "audio/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-strelka-200.pcm",
+      "from": "pcm/de-strelka-200.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-strelka-200.m4a",
+      "from": "audio/volume-10/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-strelka-200.m4a",
+      "from": "audio/volume-20/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-strelka-200.m4a",
+      "from": "audio/volume-30/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-strelka-200.m4a",
+      "from": "audio/volume-40/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-strelka-200.m4a",
+      "from": "audio/volume-50/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-strelka-200.m4a",
+      "from": "audio/volume-60/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-strelka-200.m4a",
+      "from": "audio/volume-70/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-strelka-200.m4a",
+      "from": "audio/volume-80/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-strelka-200.m4a",
+      "from": "audio/volume-90/de-strelka-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-avtodoria.m4a",
+      "from": "audio/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-avtodoria.pcm",
+      "from": "pcm/de-avtodoria.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-avtodoria.m4a",
+      "from": "audio/volume-10/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-avtodoria.m4a",
+      "from": "audio/volume-20/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-avtodoria.m4a",
+      "from": "audio/volume-30/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-avtodoria.m4a",
+      "from": "audio/volume-40/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-avtodoria.m4a",
+      "from": "audio/volume-50/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-avtodoria.m4a",
+      "from": "audio/volume-60/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-avtodoria.m4a",
+      "from": "audio/volume-70/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-avtodoria.m4a",
+      "from": "audio/volume-80/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-avtodoria.m4a",
+      "from": "audio/volume-90/de-avtodoria.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-avtodoria-200.m4a",
+      "from": "audio/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-avtodoria-200.pcm",
+      "from": "pcm/de-avtodoria-200.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-avtodoria-200.m4a",
+      "from": "audio/volume-10/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-avtodoria-200.m4a",
+      "from": "audio/volume-20/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-avtodoria-200.m4a",
+      "from": "audio/volume-30/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-avtodoria-200.m4a",
+      "from": "audio/volume-40/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-avtodoria-200.m4a",
+      "from": "audio/volume-50/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-avtodoria-200.m4a",
+      "from": "audio/volume-60/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-avtodoria-200.m4a",
+      "from": "audio/volume-70/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-avtodoria-200.m4a",
+      "from": "audio/volume-80/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-avtodoria-200.m4a",
+      "from": "audio/volume-90/de-avtodoria-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-avtodoria-average.m4a",
+      "from": "audio/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-avtodoria-average.pcm",
+      "from": "pcm/de-avtodoria-average.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-avtodoria-average.m4a",
+      "from": "audio/volume-10/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-avtodoria-average.m4a",
+      "from": "audio/volume-20/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-avtodoria-average.m4a",
+      "from": "audio/volume-30/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-avtodoria-average.m4a",
+      "from": "audio/volume-40/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-avtodoria-average.m4a",
+      "from": "audio/volume-50/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-avtodoria-average.m4a",
+      "from": "audio/volume-60/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-avtodoria-average.m4a",
+      "from": "audio/volume-70/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-avtodoria-average.m4a",
+      "from": "audio/volume-80/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-avtodoria-average.m4a",
+      "from": "audio/volume-90/de-avtodoria-average.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-avtodoria-average-200.m4a",
+      "from": "audio/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-avtodoria-average-200.pcm",
+      "from": "pcm/de-avtodoria-average-200.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-10/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-20/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-30/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-40/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-50/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-60/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-70/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-80/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-avtodoria-average-200.m4a",
+      "from": "audio/volume-90/de-avtodoria-average-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-dps-post.m4a",
+      "from": "audio/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-dps-post.pcm",
+      "from": "pcm/de-dps-post.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-dps-post.m4a",
+      "from": "audio/volume-10/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-dps-post.m4a",
+      "from": "audio/volume-20/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-dps-post.m4a",
+      "from": "audio/volume-30/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-dps-post.m4a",
+      "from": "audio/volume-40/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-dps-post.m4a",
+      "from": "audio/volume-50/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-dps-post.m4a",
+      "from": "audio/volume-60/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-dps-post.m4a",
+      "from": "audio/volume-70/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-dps-post.m4a",
+      "from": "audio/volume-80/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-dps-post.m4a",
+      "from": "audio/volume-90/de-dps-post.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-dps-post-200.m4a",
+      "from": "audio/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-dps-post-200.pcm",
+      "from": "pcm/de-dps-post-200.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-dps-post-200.m4a",
+      "from": "audio/volume-10/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-dps-post-200.m4a",
+      "from": "audio/volume-20/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-dps-post-200.m4a",
+      "from": "audio/volume-30/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-dps-post-200.m4a",
+      "from": "audio/volume-40/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-dps-post-200.m4a",
+      "from": "audio/volume-50/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-dps-post-200.m4a",
+      "from": "audio/volume-60/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-dps-post-200.m4a",
+      "from": "audio/volume-70/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-dps-post-200.m4a",
+      "from": "audio/volume-80/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-dps-post-200.m4a",
+      "from": "audio/volume-90/de-dps-post-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-dps-stationary.m4a",
+      "from": "audio/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-dps-stationary.pcm",
+      "from": "pcm/de-dps-stationary.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-dps-stationary.m4a",
+      "from": "audio/volume-10/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-dps-stationary.m4a",
+      "from": "audio/volume-20/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-dps-stationary.m4a",
+      "from": "audio/volume-30/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-dps-stationary.m4a",
+      "from": "audio/volume-40/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-dps-stationary.m4a",
+      "from": "audio/volume-50/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-dps-stationary.m4a",
+      "from": "audio/volume-60/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-dps-stationary.m4a",
+      "from": "audio/volume-70/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-dps-stationary.m4a",
+      "from": "audio/volume-80/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-dps-stationary.m4a",
+      "from": "audio/volume-90/de-dps-stationary.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-dps-stationary-200.m4a",
+      "from": "audio/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-dps-stationary-200.pcm",
+      "from": "pcm/de-dps-stationary-200.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-dps-stationary-200.m4a",
+      "from": "audio/volume-10/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-dps-stationary-200.m4a",
+      "from": "audio/volume-20/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-dps-stationary-200.m4a",
+      "from": "audio/volume-30/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-dps-stationary-200.m4a",
+      "from": "audio/volume-40/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-dps-stationary-200.m4a",
+      "from": "audio/volume-50/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-dps-stationary-200.m4a",
+      "from": "audio/volume-60/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-dps-stationary-200.m4a",
+      "from": "audio/volume-70/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-dps-stationary-200.m4a",
+      "from": "audio/volume-80/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-dps-stationary-200.m4a",
+      "from": "audio/volume-90/de-dps-stationary-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-average-end.m4a",
+      "from": "audio/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-average-end.pcm",
+      "from": "pcm/de-average-end.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-average-end.m4a",
+      "from": "audio/volume-10/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-average-end.m4a",
+      "from": "audio/volume-20/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-average-end.m4a",
+      "from": "audio/volume-30/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-average-end.m4a",
+      "from": "audio/volume-40/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-average-end.m4a",
+      "from": "audio/volume-50/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-average-end.m4a",
+      "from": "audio/volume-60/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-average-end.m4a",
+      "from": "audio/volume-70/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-average-end.m4a",
+      "from": "audio/volume-80/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-average-end.m4a",
+      "from": "audio/volume-90/de-average-end.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-school.m4a",
+      "from": "audio/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-school.pcm",
+      "from": "pcm/de-school.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-school.m4a",
+      "from": "audio/volume-10/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-school.m4a",
+      "from": "audio/volume-20/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-school.m4a",
+      "from": "audio/volume-30/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-school.m4a",
+      "from": "audio/volume-40/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-school.m4a",
+      "from": "audio/volume-50/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-school.m4a",
+      "from": "audio/volume-60/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-school.m4a",
+      "from": "audio/volume-70/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-school.m4a",
+      "from": "audio/volume-80/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-school.m4a",
+      "from": "audio/volume-90/de-school.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-school-200.m4a",
+      "from": "audio/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-school-200.pcm",
+      "from": "pcm/de-school-200.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-school-200.m4a",
+      "from": "audio/volume-10/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-school-200.m4a",
+      "from": "audio/volume-20/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-school-200.m4a",
+      "from": "audio/volume-30/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-school-200.m4a",
+      "from": "audio/volume-40/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-school-200.m4a",
+      "from": "audio/volume-50/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-school-200.m4a",
+      "from": "audio/volume-60/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-school-200.m4a",
+      "from": "audio/volume-70/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-school-200.m4a",
+      "from": "audio/volume-80/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-school-200.m4a",
+      "from": "audio/volume-90/de-school-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-speed-bump.m4a",
+      "from": "audio/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-speed-bump.pcm",
+      "from": "pcm/de-speed-bump.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-speed-bump.m4a",
+      "from": "audio/volume-10/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-speed-bump.m4a",
+      "from": "audio/volume-20/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-speed-bump.m4a",
+      "from": "audio/volume-30/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-speed-bump.m4a",
+      "from": "audio/volume-40/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-speed-bump.m4a",
+      "from": "audio/volume-50/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-speed-bump.m4a",
+      "from": "audio/volume-60/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-speed-bump.m4a",
+      "from": "audio/volume-70/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-speed-bump.m4a",
+      "from": "audio/volume-80/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-speed-bump.m4a",
+      "from": "audio/volume-90/de-speed-bump.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/de-speed-bump-200.m4a",
+      "from": "audio/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "pcm/de-speed-bump-200.pcm",
+      "from": "pcm/de-speed-bump-200.pcm",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-10/de-speed-bump-200.m4a",
+      "from": "audio/volume-10/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-20/de-speed-bump-200.m4a",
+      "from": "audio/volume-20/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-30/de-speed-bump-200.m4a",
+      "from": "audio/volume-30/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-speed-bump-200.m4a",
+      "from": "audio/volume-40/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-50/de-speed-bump-200.m4a",
+      "from": "audio/volume-50/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-60/de-speed-bump-200.m4a",
+      "from": "audio/volume-60/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-70/de-speed-bump-200.m4a",
+      "from": "audio/volume-70/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-80/de-speed-bump-200.m4a",
+      "from": "audio/volume-80/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-90/de-speed-bump-200.m4a",
+      "from": "audio/volume-90/de-speed-bump-200.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "diagnostics/de-both.m4a",
+      "from": "diagnostics/de-both.m4a",
       "mode": "0644"
     }
   ],

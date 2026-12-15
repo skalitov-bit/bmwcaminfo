@@ -9,7 +9,7 @@ assert.strictEqual(atlas.weight,500);
 assert(nav.style.startsWith('BMWTypeNext Pro'));
 assert.strictEqual(nav.weight,700);
 assert(!screen.sheets.regular);
-for(const language of ['ru','en']){
+for(const language of ['ru','en','de']){
  lang.setLanguage(language);
  const png=[],cv={fillRect(){},rampRect(){},blit(image){png.push(image);}};
  style.drawNav(cv,'SETTINGS','0.9.106','GPU');

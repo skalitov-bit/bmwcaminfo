@@ -11,7 +11,7 @@ class NotificationTypePanel{
   TYPES.forEach((t,i)=>{const x=276+Math.floor(i/11)*660,height=style.expanded?37:31,y=(style.expanded?17:83)+(i%11)*(height+3),on=enabled(k=>this.settings.get(k),this.channel,t.id);
    cv.fillRect(x,y,644,height,C.panel);cv.strokeRoundRect(x+12,y+6,20,20,0,2,on?C.red:C.muted);
    if(on){cv.line(x+16,y+16,x+21,y+22,2,C.red);cv.line(x+21,y+22,x+29,y+10,2,C.red);}
-   const label=t.id==='platon'&&require('./i18n').language()==='en'?'PLATON (RUS MAP)':t.label;
+   const label=t.id==='platon'&&({en:'PLATON (RUS MAP)',de:'PLATON (RUSSLAND)'})[require('./i18n').language()]||t.label;
    txt(cv,label,x+46,y+(style.expanded?27:24),style.expanded?23:21,C.text,{maxWidth:580});
    add(x,y,644,height,()=>{this.settings.set(key(this.channel,t.id),on?'off':'on');this.change();},'type-'+this.channel+'-'+t.id);
   });

@@ -73,7 +73,7 @@ class SettingsPanel{
     ['settings-sound','sound','ЗВУК','Голос, бипер и микшер',goto('sound')],
     ['settings-displays','screens','ДИСПЛЕИ',displayNames[s.display],goto('screens')],
     ['settings-city-maps','maps','КАРТЫ','Загрузка и хранение',a.maps],
-    ['settings-language','language','ЯЗЫК / LANGUAGE',i18n.language()==='en'?'English':'Русский',a.language],
+    ['settings-language','language','ЯЗЫК / LANGUAGE',{en:'English',de:'Deutsch',ru:'Русский'}[i18n.language()],a.language],
     ['settings-support','support','ПОДДЕРЖАТЬ ПРОЕКТ','CloudTips / Buy Me a Coffee',a.support]]);
    label(s.health[0],270,486,640,19,C.muted);
    foot('warning-setting-auto_monitor',930,322,'Автозапуск контроля',toggle('auto_monitor'),on('auto_monitor'));

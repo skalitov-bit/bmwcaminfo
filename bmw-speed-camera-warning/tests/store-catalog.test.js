@@ -44,6 +44,12 @@ const deploy={'mgu-deploy':'0.8.16'};
 const graphics=Object.assign({},deploy,{[renderer]:'2.1.18',[gate]:'1.1.0'});
 const voiceVersion=require('../native/bmwcaminfo-voice/component.json').version;
 const ready=Object.assign({},graphics,{[voice]:voiceVersion});
+check('upgrade from SpeedCAM 0.9.117 installs German audio before the application',()=>{
+ assert.deepStrictEqual(planner(Object.assign({},graphics,{[voice]:'0.1.55',[app]:'0.9.117'})).plan(),[voice,app]);
+ for(const item of entries){
+  for(const lang of ['ru','en','de'])assert(item.texts[lang].description.trim());
+ }
+});
 check('catalog has only our app and voice; exact external requirements',()=>{
  assert.deepStrictEqual(entries.map(e=>e.id),[app,voice]);
  assert.deepStrictEqual(entries.find(e=>e.id===app).requires,{[renderer]:'2.1.18',[gate]:'1.1.0',[voice]:voiceVersion});

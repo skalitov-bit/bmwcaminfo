@@ -97,7 +97,14 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
     rows[0]['texts'] = texts
     # Store uses the manifest title to adopt a tool whose old source disappeared.
     # Keep that stable identifier; localize only the displayed title.
-    rows[1]['texts'] = {'ru': {'title': 'SpeedCAM — звуковой сервис'}}
+    rows[1]['description'] = 'SpeedCAM voice alerts in Russian, English and German, plus the beeper. Installed automatically with SpeedCAM.'
+    rows[1]['texts'] = {
+        'ru': {'title': 'SpeedCAM — звуковой сервис',
+               'description': 'Голосовые предупреждения на русском, английском и немецком языках и бипер. Устанавливается автоматически вместе со SpeedCAM.'},
+        'en': {'title': 'SpeedCAM audio service', 'description': rows[1]['description']},
+        'de': {'title': 'SpeedCAM-Audiodienst',
+               'description': 'Sprachwarnungen auf Deutsch, Englisch und Russisch sowie Signaltöne. Wird automatisch zusammen mit SpeedCAM installiert.'},
+    }
     icon = ROOT / 'apps' / APP_ID / 'icon.png'
     if not icon.is_file() or icon.stat().st_size > 128 * 1024 or icon.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('Store icon must be a PNG of at most 128 KiB')

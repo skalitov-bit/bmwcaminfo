@@ -1,15 +1,25 @@
-SpeedCAM **0.9.117 gps test version**
+SpeedCAM **0.9.118 gps test version** · BMW Camera Voice Service **0.1.56**
 
-### Установка и хранилище карт
+### Русский
+- Немецкий язык для меню, карты, виджетов, HUD, приборной панели и страницы скачивания отчёта. Добавлены 17 немецких голосовых предупреждений.
+- На первом запуске доступны русский, английский и немецкий. После обновления сохранится ваш язык. Для переключения откройте «Настройки» → «Язык / Language» → Deutsch.
+- MGU Store обновит звуковой сервис до 0.1.56 вместе с приложением. Русские и английские записи сохранены.
 
-- Снизили запрос дискового пространства с 1 ГиБ до 512 МиБ. При обновлении с 0.9.115 потребуется дополнительно 256 МиБ из общего резерва приложений MGU.
-- Если установка 0.9.116 завершилась ошибкой AppDiskSpaceManager, обновитесь до 0.9.117 поверх сохранённой версии. Удалять SpeedCAM и карты не требуется.
-- Сохранены диагностика фактических квот и проба записи системного помощника. BMW Camera Voice Service остаётся на версии 0.1.55.
+### English
+- German is now available for menus, maps, widgets, the HUD, the instrument cluster and the report download page. Includes 17 German voice alerts.
+- Choose Russian, English or German on first launch. Updates keep your current language. To switch, go to Settings → Language → Deutsch.
+- MGU Store updates the audio service to 0.1.56 with the app. Russian and English recordings are unchanged.
 
-Для проверки на стоянке откройте «Настройки» → «Карты городов» → «Хранилище карт» → «Проба записи 64 КБ». Дождитесь результата и скачайте «Отчёт на телефон» в разделе «Диагностика» до перезапуска сервиса. Для пробы нужен сервис 0.1.55.
+### Deutsch
+- Menüs, Karte, Widgets, Head-up-Display, Kombiinstrument und die Downloadseite für Diagnoseberichte sind jetzt auf Deutsch verfügbar. Hinzu kommen 17 deutsche Sprachwarnungen.
+- Beim ersten Start stehen Russisch, Englisch und Deutsch zur Auswahl. Beim Update bleibt die bisherige Sprache erhalten. Zum Wechseln unter Settings → Language die Option Deutsch wählen.
+- Der MGU Store aktualisiert den Audiodienst zusammen mit der App auf 0.1.56. Die russischen und englischen Aufnahmen bleiben unverändert.
 
-Фактическую квоту назначает MGU. Установка на автомобиле пока не проверена.
+### Установка / Installation
+- Для графики и джойстика добавьте источник **cauliflowermossgrape/idrive7-apps**. Для ручной установки приложения используйте файл .mgu.
+- For graphics and controller support, add **cauliflowermossgrape/idrive7-apps**. Use the .mgu file for manual app installation.
+- Für Grafik und Controller die Quelle **cauliflowermossgrape/idrive7-apps** hinzufügen. Für die manuelle Installation der App die .mgu-Datei verwenden.
 
-Для ручной установки приложения используйте файл .mgu. Графический движок и компонент управления джойстиком доступны в источнике cauliflowermossgrape/idrive7-apps.
+Проверено в эмуляторе. На автомобиле версия пока не проверена. / Tested in the emulator. Vehicle testing is pending. / Im Emulator getestet. Der Test im Fahrzeug steht noch aus.
 
-Дорожные данные © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Исходники и лицензии PulseAudio — в PulseAudio_Corresponding_Source.zip.
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. PulseAudio sources and licenses in PulseAudio_Corresponding_Source.zip.

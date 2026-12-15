@@ -31,7 +31,7 @@
   "nativeHeader": true,
   "responsiveMain": true,
   "description": "База камер по России: компактная база, названия комплексов и предупреждения KOMBI/HUD.",
-  "version": "0.9.117",
+  "version": "0.9.118",
   "vendor": "Andrug05",
   "loggingId": "SCAM",
   "iconGlyph": "camera",
@@ -88,6 +88,10 @@
         [
           "en",
           "English"
+        ],
+        [
+          "de",
+          "Deutsch"
         ]
       ]
     },
