@@ -1,7 +1,7 @@
 'use strict';
 const titles=require('./page-titles.json');
 function section(view,dialog,warnings,types,maps,audio){
- if(dialog)return {language:'LANGUAGE',hdd:'HDD_NOTICE',support:'SUPPORT'}[dialog];
+ if(dialog)return {language:'LANGUAGE',hdd:'HDD_NOTICE',support:'SUPPORT',exclusion:'WARNINGS'}[dialog];
  if(view==='SETTINGS'&&warnings)return 'WARNINGS';
  if(view==='NOTIFICATION_TYPES')return types.channel==='banner'?'BANNERS':'VOICES';
  if(view==='CITY_MAPS')return maps.showStorage?'HDD':maps.scope==='installed'?'INSTALLED_MAPS':maps.scope==='russia'?'RU_MAPS':maps.scope==='germany'?'DE_MAPS':'CITY_MAPS';

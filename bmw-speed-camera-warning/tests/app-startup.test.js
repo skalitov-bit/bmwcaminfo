@@ -63,7 +63,7 @@ class Voice {cancel(){}camera(stage,relevant,camera){assert(camera&&camera.id,'V
 let lastClusterCamera=null,lastCentralCamera=null;
 let lastGpsOutput;
 let clusterFixture;
-class Cluster {constructor(o){clusterFixture=this;this.kombiTarget=o.kombiTarget||'map';this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiTarget(t){this.kombiTarget=t;}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
+class Cluster {constructor(o){clusterFixture=this;this.kombiTarget=o.kombiTarget||'map';this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiTarget(t){this.kombiTarget=t;this.slotVerified=t==='slot105';}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
 let audioDiagnostic,audioWizard;const audioRequests=[];
 class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnostics {constructor(change,options){super(change,options);audioDiagnostic=this;}async request(r){audioRequests.push(r);if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'1'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:25,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
 const replacements={
@@ -88,6 +88,90 @@ vm.runInNewContext(fs.readFileSync(file,'utf8'),{require:n=>replacements[n]||app
     __dirname:path.dirname(path.resolve(file)),console,Buffer,process,setTimeout:fn=>setTimeout(fn,0),setInterval:(fn,ms)=>{if(ms===250)backgroundTick=fn;if(ms===100)motionTick=fn;return 0;}}, {filename:file});
 async function run(){
     await startPromise;await activeStore.pending;await new Promise(resolve=>setTimeout(resolve,30));
+    if(process.env.BMW_EXCLUSION_TEST){
+      const settle=()=>new Promise(resolve=>setTimeout(resolve,90));
+      const save=name=>{if(previewDir&&!wire)fs.writeFileSync(path.join(previewDir,name+'.png'),lastCanvas.png());};
+      const tap=async(x,y)=>{texts.length=0;tapHandler(x,y);await settle();};
+      const checkExclude=visible=>{
+       assert.equal(texts.includes('ИСКЛЮЧИТЬ'),visible,'Text action follows the visible point');
+       if(wire||native){
+        const btn=(wire?wire.d.pageTargets:pageTargets).find(t=>t.key==='point-exclude');
+        assert.equal(!!btn,visible,warnings.join(' '));
+        if(btn)assert(btn.w>=128&&btn.h>=68,'Readable text and usable touch target');
+       }
+      };
+      const list=()=>new (appRequire('./point-exclusions').PointExclusions)(tmp,m=>assert.fail(m)).points;
+      const c={id:'mapcam-42',lat:55,lon:37,source:'MapCam.info',typeNamespace:'mapcam',typeCode:1,
+       mapcamTypeCode:1,camera_model:'СТРЕЛКА',camera_family:'fixed',controlMask:13,mapcamPath:[],averageControl:false,
+       limit:60,mapcamDirectionType:0,mapcamTravel:[],mapcamAngleDeg:60,warningEnabled:true,mapcamWarningDistanceM:2000};
+      const second=Object.assign({},c,{id:'mapcam-43',camera_model:'КОРДОН',controlMask:1,lat:55+100/111320});
+      let points=[c],now=Date.now();
+      activeStore.current.near=()=>points;activeStore.current.nearWarnings=()=>points;
+      const sample=(d,t,accuracyM=5)=>gpsHandler({fix:{lat:55-d/111320,lon:37,accuracyM,speedKmh:90,headingDeg:0,timeMs:t},state:'fix'});
+      if(wire)wire.ack();
+      await tap(100,160);
+      checkExclude(false);
+      for(let i=5;i>=0;i--)sample(500+i*15,now-i*600);
+      await settle();backgroundTick();
+      checkExclude(true);
+      for(const label of ['СТРЕЛКА','СКОРОСТЬ','РЕМЕНЬ','ТЕЛЕФОН','ПРЕВЫШЕНИЕ','+30 КМ/Ч'])assert(texts.includes(label),label);
+      assert.strictEqual(lastClusterCamera,c.id);assert.equal(beeperState.cameraId,c.id);save('radar');
+      await tap(1405,461);assert(texts.includes('ИСКЛЮЧИТЬ ТОЧКУ ИЗ УВЕДОМЛЕНИЙ?'));save('confirm');
+      await tap(100,50);assert(!texts.includes('КАРТА КАМЕР'));
+      await tap(1405,461);assert(!list().size,'Double tap cannot confirm');
+      await tap(560,310);assert(!list().size);
+      if(process.env.BMW_TITLE_TEST)assert.equal(titleWrites[titleWrites.length-1],'SID_SPEEDCAM_PAGE_RADAR_RU');
+      else assert(texts.includes('РАДАР'));
+      texts.length=0;sample(480,Date.now(),25);await settle();
+      assert.equal(texts.filter(s=>s==='🛰 GPS: ТОЧНОСТЬ СНИЖЕНА').length,1,'One radar accuracy note');
+      sample(470,Date.now());await settle();
+      await tap(100,50);assert.equal(lastCentralCamera,c.id);checkExclude(true);save('map');
+      if(wire){
+       let k=200;wire.ccu(k);
+       const tilt=async df=>{wire.ccu(k,0,df);wire.ccu(k);await settle();};
+       await tilt(4);await tilt(4);assert.equal(wire.d.focusKey,'tgt:point-exclude');
+       wire.ccu(k,1);wire.ccu(k);await settle();
+       assert.equal(wire.d.focusKey,'tgt:exclusion-cancel');
+       assert(wire.d.pageTargets.every(b=>b.key.startsWith('exclusion-')));
+      }else await tap(1040,lastCentralBounds.y+51);
+      assert(texts.includes('ИСКЛЮЧИТЬ ТОЧКУ ИЗ УВЕДОМЛЕНИЙ?'));
+      if(!wire){
+       const lock=path.join(tmp,'excluded-points.json.tmp');
+       fs.mkdirSync(lock);
+       await tap(1000,310);assert(texts.includes('НЕ УДАЛОСЬ СОХРАНИТЬ ИЗМЕНЕНИЯ'));
+       assert(!list().size);assert.equal(beeperState.cameraId,c.id);fs.rmdirSync(lock);
+      }
+      const voices=voiceWarnings;
+      if(wire){
+       const ring=wire.d._ring();let k=200;
+       wire.ccu(++k);const index=ring.findIndex(t=>t.k===wire.d.focusKey);
+       k+=ring.findIndex(t=>t.k==='tgt:exclusion-confirm')-index;wire.ccu(k);
+       assert.equal(wire.d.focusKey,'tgt:exclusion-confirm');
+       wire.ccu(k,1);wire.ccu(k);await settle();
+      }else await tap(1000,310);
+      assert(list().has(c.id));assert.equal(beeperState,null);assert.equal(clusterFixture.current,null);
+      settings.audio_force_notifications='on';changeHandler('audio_force_notifications');
+      sample(465,Date.now());await settle();backgroundTick();
+      assert.equal(voiceWarnings,voices);assert.equal(beeperState,null);assert.equal(clusterFixture.current,null);
+      await tap(100,160);checkExclude(false);
+      points=[c,second];sample(460,Date.now());await settle();backgroundTick();
+      assert.equal(lastClusterCamera,second.id);assert.equal(beeperState.cameraId,second.id);
+      await tap(1405,461);assert(texts.includes('ИСКЛЮЧИТЬ ТОЧКУ ИЗ УВЕДОМЛЕНИЙ?'));
+      // The next point becomes active while the old confirmation is open.
+      const third=Object.assign({},c,{id:'mapcam-44',camera_model:'ТРЕТИЙ'});
+      points=[third];gpsHandler({state:'lost',fix:null});now=Date.now();sample(450,now-1000);sample(425,now);await settle();
+      assert.equal(lastClusterCamera,third.id);await tap(1000,310);backgroundTick();
+      assert.deepStrictEqual(Array.from(list().keys()),[c.id,second.id]);
+      assert.equal(beeperState.cameraId,third.id);assert.equal(clusterFixture.current.camera.id,third.id);
+      await tap(100,364);assert(texts.includes('ИСКЛЮЧЕНИЯ (2)'));save('my');
+      await tap(1320,400);await tap(1300,310);save('restore');
+      assert(texts.some(s=>s.includes('СТРЕЛКА')));await tap(1000,310);
+      assert.deepStrictEqual(Array.from(list().keys()),[second.id]);
+      points=[c];gpsHandler({state:'lost',fix:null});now=Date.now();sample(370,now-1000);sample(345,now);await settle();backgroundTick();
+      assert.equal(beeperState.cameraId,c.id);
+      assert(!warnings.some(w=>/UI_RENDER_FAILED|ReferenceError|TypeError/.test(w)),warnings.join(' '));
+      console.log('PASS radar/map exclusions, cancel, forced audio, next point, persistence and restore');return;
+    }
     if(process.env.BMW_ADD_TEST){
       const settle=()=>new Promise(r=>setTimeout(r,80));
       if(wire)wire.ack();
@@ -650,8 +734,15 @@ async function run(){
       assert(!pageTargets.some(t=>['engineering-carplay-duck','engineering-audio-wizard'].includes(t.key)));
       assert(pageTargets.some(t=>t.key==='engineering-displays'));save('engineering-current');
       assert.equal(clusterFixture.kombiTarget,'map');
-      await press('engineering-kombi-target');assert.equal(settings.kombi_target,'panel');assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
-      tapHandler(500,360);assert.equal(settings.kombi_target,'map');assert.equal(clusterFixture.kombiTarget,'map');
+      await press('engineering-kombi-target');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('engineering-layers');
+      await press('kombi-slot105');assert.equal(clusterFixture.kombiTarget,'map','Unverified slot must not be used');
+      clusterFixture.cr.targets+=',panel:1920x720';
+      clusterFixture.cr.status=()=>clusterFixture.cr.emit('status','target panel: slot 0x105 scene 0x10004f1 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle');
+      await press('kombi-slot105');await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(settings.kombi_target,'slot105');assert.equal(clusterFixture.kombiTarget,'slot105');save('engineering-slot105');
+      await press('kombi-panel');assert.equal(settings.kombi_target,'panel');assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
+      tapHandler(500,172);assert.equal(settings.kombi_target,'map');assert.equal(clusterFixture.kombiTarget,'map');
+      await press('kombi-back');
       const engineeringVoiceCount=voiceTests;
       await press('engineering-test');assert.strictEqual(voiceTests,engineeringVoiceCount+1,'Joystick activates engineering output test');
       texts.length=0;await press('engineering-back');assert(!texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick back exits engineering');

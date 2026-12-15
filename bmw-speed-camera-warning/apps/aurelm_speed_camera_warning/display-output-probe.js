@@ -5,25 +5,34 @@ const {displayReport}=require('./diagnostic-report-view');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 class DisplayOutputProbe {
  constructor(output,options){this.output=output;this.o=options||{};this.sleep=this.o.sleep||sleep;this.busy=false;this.last=null;this.cancelled=false;}
- stop(){this.cancelled=true;if(this.restore)this.restore();}
- async run(){
+ stop(){
+  this.cancelled=true;
+  if(this.trial)this.output.clear();
+  else if(this.restore)this.restore();
+ }
+ async run(trial){
   if(this.busy)throw Error('Проверка дисплеев уже выполняется.');
   if(this.o.moving&&this.o.moving())throw Error('Для проверки остановите автомобиль.');
-  const output=this.output,originalMode=output.mode,originalGps=output.gpsStatus;
-  const report=this.last={summary:'Тест запускается',createdAt:new Date().toISOString(),test:'HUD + KOMBI / Стрелка 500 м',originalMode,kombiTarget:output.kombiTarget||'map',temporaryMode:'both',phase:'starting',snapshots:[],events:[],visualConfirmation:false,
+  const output=this.output,originalMode=output.mode,originalGps=output.gpsStatus,originalTarget=output.kombiTarget;
+  const report=this.last={summary:'Тест запускается',createdAt:new Date().toISOString(),test:'HUD + KOMBI / Стрелка 500 м',originalMode,kombiTarget:trial?'slot105':output.kombiTarget||'map',temporaryMode:'both',phase:'starting',snapshots:[],events:[],visualConfirmation:false,
    note:'Снимки сделаны до скрытия тестовых слоёв. Shown и успешная запись не подтверждают видимость на физических дисплеях.'};
-  this.busy=true;this.cancelled=false;let client=null,listeners=[],restored=false;
-  const live=()=>!this.cancelled&&!(this.o.moving&&this.o.moving());
+  this.busy=true;this.trial=!!trial;this.cancelled=false;let client=null,listeners=[],restored=false;
+  const live=()=>!this.cancelled&&(!trial||trial.active())&&!(this.o.moving&&this.o.moving());
   const check=()=>{if(!live())throw Error('Тест остановлен: выход из меню или движение.');};
   const wait=async ms=>{for(let elapsed=0;elapsed<ms;elapsed+=100){check();await this.sleep(Math.min(100,ms-elapsed));}check();};
   this.restore=()=>{
    if(restored)return;restored=true;
    if(client)listeners.forEach(pair=>client.removeListener(pair[0],pair[1]));
-   output.setGpsStatus('');output.clear();output.setMode(originalMode);
+   if(output.closed)return;
+   output.setGpsStatus('');output.clear();
+   if(trial)output.setKombiTarget(originalTarget);
+   output.setMode(originalMode);
    output.setGpsStatus(originalGps||'');report.restoredMode=output.mode;
   };
   try{
-   output.setGpsStatus('');output.clear();output.setMode('both');client=output.cr;
+   output.setGpsStatus('');output.clear();
+   if(trial)output.setKombiTarget('slot105');
+   output.setMode('both');client=output.cr;
    if(!client)throw Error('Нет клиента cluster-render.');
    ['ready','layer','target','refused','budget','disconnected'].forEach(name=>{
     const handler=(...args)=>{report.events.push({at:new Date().toISOString(),event:name,args:args.map(v=>String(v).slice(0,300))});if(report.events.length>48)report.events.shift();};
@@ -31,6 +40,7 @@ class DisplayOutputProbe {
    });
    for(let i=0;i<35&&!client.ready;i++)await wait(100);
    check();if(!client.ready)throw Error('cluster-render не подключился за 3,5 секунды.');
+   if(trial){await trial.prepare(output,report,wait);check();}
    output.show({type:'camera',stage:1,distanceM:500,speedKmh:60,camera:{id:'camera-output-test',name:'Стрелка',camera_model:'Стрелка',camera_family:'strelka',type:'Стационарная камера скорости',mapcamTypeCode:1,limit:60}});
    report.phase='showing';
    for(let i=0;i<2;i++){
@@ -39,12 +49,17 @@ class DisplayOutputProbe {
      kombiTarget:report.kombiTarget,panelUnavailable:!!output.panelUnavailable,alertActive:!!output.current,layers:{[report.kombiTarget]:output.layers.map,hud:output.layers.hud},backplate:output.backplate,
      sample:i+1});
     report.snapshots.push(snapshot);check();
+    if(trial&&(snapshot.error||!output.slotVerified||!output.layers.map||!output.layers.hud))throw Error(require('./slot105-trial').FAILED);
    }
    await wait(1000);report.phase='completed';
   }catch(e){report.phase=this.cancelled?'cancelled':'failed';report.error=e.message;}
   finally{
+   if(trial){
+    output.clear();
+    try{await trial.finish(output,report,this.sleep);}catch(e){report.cleanupError=e.message;report.phase='failed';}
+   }
    try{this.restore();}catch(e){report.cleanupError=e.message;}
-   this.restore=null;this.busy=false;report.finishedAt=new Date().toISOString();
+   this.restore=null;this.busy=false;this.trial=false;report.finishedAt=new Date().toISOString();
    report.summary=['ТЕСТ: HUD + ПРИБОРКА / СТРЕЛКА 500 М · '+report.kombiTarget.toUpperCase(),
     'Состояние: '+({completed:'снимки собраны',cancelled:'отменён',failed:'ошибка'}[report.phase]||report.phase),
     'Снимков во время показа: '+report.snapshots.length,

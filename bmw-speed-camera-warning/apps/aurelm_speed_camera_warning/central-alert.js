@@ -11,7 +11,7 @@ const BANNER_ANIMATION_MS=2400;
 const SIGN_DIAMETER=108,SIGN_STEP=SIGN_DIAMETER+16;
 // Slide a fixed transparent-ended highlight. Never register a new ramp per frame.
 const GLOW=Array.from({length:15},(_,i)=>RED.concat(Math.round(36*Math.pow((1-Math.cos(2*Math.PI*i/14))/2,4))));
-function drawCentralAlert(cv,event,fallbackSpeed,bounds,animationMs){
+function drawCentralAlert(cv,event,fallbackSpeed,bounds,animationMs,drawAction){
  const original=cv,native=cv.recording===true;
  const k=bounds?bounds.w/1456:1;
  if(bounds){
@@ -53,7 +53,9 @@ function drawCentralAlert(cv,event,fallbackSpeed,bounds,animationMs){
  const prefix=e.phase==='section'?'ДО КОНЦА ':e.phase==='rear'?'ЗА КАМЕРОЙ ':'ЧЕРЕЗ ';
  label(prefix+Math.max(0,Math.round(e.distanceM||0))+' М',194,90,46,speeding?RED:[255,205,74],textWidth);
  if(e.useAverage)label(e.partialSection?'СРЕДНЯЯ С МОМЕНТА ПОДКЛЮЧЕНИЯ':'СРЕДНЯЯ НА УЧАСТКЕ',194,146,18,MUTED,510);
- const speedX=hasSigns?1316:1265,speedWidth=hasSigns?232:290;
+ // On the interactive map the sign itself supplies the limit. Reserve
+ // a fixed right-hand column for the action without shrinking the banner.
+ const speedX=drawAction?1106:hasSigns?1316:1265,speedWidth=drawAction?202:hasSigns?232:290;
  const titleY=(h-text.capHeight(26)-12-text.capHeight(46))/2;
  const valueY=titleY+text.capHeight(26)+12;
  if(limit!==null){
@@ -62,23 +64,31 @@ function drawCentralAlert(cv,event,fallbackSpeed,bounds,animationMs){
   cv.circle(x+signX,y+h/2,SIGN_DIAMETER/2*26/32,'#ffffff');
   const size=text.fittedSize(String(limit),54,74);
   label(String(limit),signX,h/2-text.capHeight(size)/2,size,[20,29,38],74,'center');
-  const captionX=signX+(hasSigns?72:78);
-  label('ОГРАНИЧЕНИЕ',captionX,hasSigns?titleY:30,24,MUTED,hasSigns?160:211);
-  label('КМ/Ч',captionX,hasSigns?valueY:74,30,WHITE,hasSigns?160:211);
+  if(!drawAction){
+   const captionX=signX+(hasSigns?72:78);
+   label('ОГРАНИЧЕНИЕ',captionX,hasSigns?titleY:30,24,MUTED,hasSigns?160:211);
+   label('КМ/Ч',captionX,hasSigns?valueY:74,30,WHITE,hasSigns?160:211);
+  }
  }else if(!police){
-  label('ЛИМИТ',signX-38,35,32,MUTED,hasSigns?246:320);
-  label('НЕ УКАЗАН',signX-38,80,30,MUTED,hasSigns?246:320);
+  if(drawAction){
+   label('ЛИМИТ',signX,44,26,MUTED,110,'center');
+   label('Н/Д',signX,84,38,WHITE,110,'center');
+  }else{
+   label('ЛИМИТ',signX-38,35,32,MUTED,hasSigns?246:320);
+   label('НЕ УКАЗАН',signX-38,80,30,MUTED,hasSigns?246:320);
+  }
  }
  if(speeding){
   label('ПРЕВЫШЕНИЕ',speedX,titleY,26,WHITE,speedWidth,'center');
   const excess=speed!==null&&limit!==null?'+'+Math.max(0,speed-limit)+' КМ/Ч':'НЕТ ДАННЫХ';
   label(excess,speedX,valueY,46,WHITE,speedWidth,'center');
  }else{
-  const left=hasSigns?speedX:1120,align=hasSigns?'center':'left';
-  label(e.useAverage?'СРЕДНЯЯ':'СКОРОСТЬ',left,hasSigns?titleY:28,26,MUTED,speedWidth,align);
-  label(speed!==null?speed+' КМ/Ч':'НЕТ ДАННЫХ',left,hasSigns?valueY:71,44,WHITE,speedWidth,align);
+  const centered=hasSigns||drawAction,left=centered?speedX:1120,align=centered?'center':'left';
+  label(e.useAverage?'СРЕДНЯЯ':'СКОРОСТЬ',left,centered?titleY:28,26,MUTED,speedWidth,align);
+  label(speed!==null?speed+' КМ/Ч':'НЕТ ДАННЫХ',left,centered?valueY:71,44,WHITE,speedWidth,align);
  }
- if(e.accuracyDegraded&&!e.estimated)label(gpsMessage('degraded'),1050,146,18,[255,205,74],660,'center');
+ if(e.accuracyDegraded&&!e.estimated)label(gpsMessage('degraded'),drawAction?934:1050,146,18,[255,205,74],drawAction?530:660,'center');
  if(!native)cv.blit(glyphs,x,y);
+ if(drawAction)drawAction({x:bx+Math.round(1222*k),y:by+10,w:Math.round(220*k),h:bh-20});
 }
 module.exports={drawCentralAlert,BANNER_ANIMATION_MS};
