@@ -1,0 +1,6 @@
+{
+  "version": "0.9.117",
+  "ru": "Для установки требуется 512 МиБ резерва вместо 1 ГиБ в 0.9.116. Если обновление не удалось из-за нехватки места, повторите его без удаления карт. В диагностике доступны проверка квот и проба записи 64 КБ.",
+  "en": "Installation now reserves 512 MiB, down from 1 GiB in 0.9.116. If the update failed due to insufficient space, retry without deleting your maps. Diagnostics include quota checks and a 64 KB write test.",
+  "de": "Für die Installation werden jetzt 512 MiB statt 1 GiB wie in 0.9.116 reserviert. Ist das Update wegen Platzmangels fehlgeschlagen, versuchen Sie es erneut, ohne Karten zu löschen. Die Diagnose bietet eine Quotenprüfung und einen Schreibtest mit 64 KB."
+}

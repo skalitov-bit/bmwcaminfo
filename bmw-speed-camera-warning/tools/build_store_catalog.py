@@ -16,6 +16,34 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 'aurelm_speed_camera_warning'
 VOICE_ID = 'bmwcaminfo-voice'
+STORE_COPY = {
+    'ru': ('Что нового в {version}',
+           'SpeedCAM предупреждает о камерах голосом, на HUD и приборной панели.',
+           'Для графики добавьте источник {source}. Звуковой сервис установится автоматически.'),
+    'en': ('What’s new in {version}',
+           'SpeedCAM provides voice, HUD and instrument cluster camera alerts.',
+           'For graphics, add the {source} source. The audio service installs automatically.'),
+    'de': ('Neu in {version}',
+           'SpeedCAM warnt per Sprachausgabe, im HUD und im Kombiinstrument vor Blitzern.',
+           'Fügen Sie für die Grafik die Quelle {source} hinzu. Der Audiodienst wird automatisch installiert.'),
+}
+
+
+def store_texts(version, notes):
+    if not isinstance(notes, dict) or notes.get('version') != version:
+        raise ValueError('Update MGU_STORE_NOTES.json for SpeedCAM ' + version)
+    texts = {}
+    for lang, (heading, intro, install) in STORE_COPY.items():
+        changes = notes.get(lang)
+        if not isinstance(changes, str) or not changes.strip():
+            raise ValueError('Missing MGU Store release notes: ' + lang)
+        description = '\n'.join((heading.format(version=version), changes.strip(), intro,
+                                 install.format(source='cauliflowermossgrape/idrive7-apps')))
+        # MGU Store slices JavaScript strings at 1000 UTF-16 code units.
+        if len(description.encode('utf-16-le')) > 2000:
+            raise ValueError('MGU Store description exceeds 1000 characters: ' + lang)
+        texts[lang] = {'description': description}
+    return texts
 
 
 def read_json_member(file, member):
@@ -56,14 +84,17 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
                     artifact=dict(name=file.name, size=file.stat().st_size,
                                   sha256=digest(file), url=base + quote(file.name, safe='')),
                     requires=requires, optional=optional, uninstallable=True, mguHmi=['ID7'])
+    notes = json.loads((ROOT / 'MGU_STORE_NOTES.json').read_text(encoding='utf-8'))
+    texts = store_texts(pkg['version'], notes)
     rows = [
         entry(appfile, APP_ID, app['version'], 'app', 'SpeedCAM',
-              'Камеры, HUD, приборная панель и голосовые уведомления. Для графики добавьте источник cauliflowermossgrape/idrive7-apps. Звуковой сервис устанавливается вместе с приложением.',
+              texts['en']['description'],
               dict(graphics['requires'], **{VOICE_ID: voice['version']})),
         entry(voicefile, VOICE_ID, voice['version'], 'tool', voice['title'],
               'Голосовые уведомления и бипер SpeedCAM. Устанавливается магазином вместе с приложением.',
               voice.get('requires', {}), True),
     ]
+    rows[0]['texts'] = texts
     # Store uses the manifest title to adopt a tool whose old source disappeared.
     # Keep that stable identifier; localize only the displayed title.
     rows[1]['texts'] = {'ru': {'title': 'SpeedCAM — звуковой сервис'}}

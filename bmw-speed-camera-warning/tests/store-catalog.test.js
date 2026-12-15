@@ -18,6 +18,17 @@ const external=require('./fixtures/idrive7-components.json').components.map(e=>l
 const all=entries.concat(external);
 const checks=[];
 function check(name,fn){fn();checks.push(name);}
+check('Store preserves localized release notes and English fallback',()=>{
+ const item=entries.find(e=>e.id===app);
+ assert.deepStrictEqual(Object.keys(item.texts).sort(),['de','en','ru']);
+ assert.equal(item.description,item.texts.en.description);
+ for(const lang of ['ru','en','de']){
+  const description=item.texts[lang].description;
+  assert(description.split('\n')[0].includes(item.version));
+  assert(description.includes('cauliflowermossgrape/idrive7-apps'));
+  assert.equal(description,JSON.parse(text).components.find(e=>e.id===app).texts[lang].description);
+ }
+});
 function planner(have,list=all,providers=[]){
  const u=Object.create(Updater.prototype);
  const rows=new Map(list.map(entry=>[entry.id,{entry,source:entries.some(e=>e.id===entry.id)?'speedcam':'idrive7'}]));
@@ -92,6 +103,7 @@ check('USB copy has only our packages and keeps GitHub origin',()=>{
  assert.deepStrictEqual(fs.readdirSync(dir).filter(n=>n.endsWith('.tgz')).sort(),entries.map(e=>e.artifact.name).sort());
  local.forEach(e=>{
   const online=entries.find(r=>r.id===e.id);assert.deepStrictEqual(e.requires,online.requires);
+  assert.deepStrictEqual(e.texts,online.texts);
   assert.equal(e.artifact.url,e.artifact.name);
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,e.artifact.name))).digest('hex'),online.artifact.sha256);
  });

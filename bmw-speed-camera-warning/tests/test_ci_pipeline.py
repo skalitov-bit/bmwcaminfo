@@ -8,6 +8,33 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('ci_pipeline', ROOT / 'tools/ci_pipeline.py')
 ci = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ci)
+store_spec = importlib.util.spec_from_file_location('build_store_catalog', ROOT / 'tools/build_store_catalog.py')
+store = importlib.util.module_from_spec(store_spec)
+store_spec.loader.exec_module(store)
+
+
+class StoreNotes(unittest.TestCase):
+    def setUp(self):
+        self.version = json.loads((ROOT / 'apps' / store.APP_ID / 'app.json').read_text('utf8'))['version']
+        self.notes = json.loads((ROOT / 'MGU_STORE_NOTES.json').read_text('utf8'))
+
+    def test_release_copy(self):
+        texts = store.store_texts(self.version, self.notes)
+        self.assertEqual(set(texts), {'ru', 'en', 'de'})
+        self.assertEqual(len({self.notes[lang].strip() for lang in texts}), 3)
+        for lang, entry in texts.items():
+            lines = entry['description'].splitlines()
+            self.assertIn(self.version, lines[0])
+            self.assertIn(self.notes[lang].strip(), entry['description'])
+            self.assertIn('cauliflowermossgrape/idrive7-apps', lines[-1])
+
+    def test_stale_or_incomplete_notes_fail(self):
+        with self.assertRaisesRegex(ValueError, 'MGU_STORE_NOTES'):
+            store.store_texts('0.0.0', self.notes)
+        for lang in ('ru', 'en', 'de'):
+            for value in (None, '   ', 123, '\U0001f600' * 480):
+                with self.subTest(lang=lang, value=value), self.assertRaisesRegex(ValueError, lang):
+                    store.store_texts(self.version, dict(self.notes, **{lang: value}))
 
 
 class PipelineSafety(unittest.TestCase):
