@@ -65,6 +65,17 @@ class CityMapPanel{
   if(this.scope==='countries')button('УСТАНОВЛЕННЫЕ',928,480,260,38,()=>{this.scope='installed';this.selected=null;this.offset=0;this.confirm=false;this.change();},'maps-installed',!s.busy);
   txt(cv,'OpenStreetMap contributors · ODbL 1.0 · '+(s.limitLabel?s.limitLabel():'Лимит карт 128 МБ'),1578,507,15,C.muted,{align:'right',maxWidth:this.scope==='countries'?375:642});
  }
+ async testHelper(share){
+  if(this.testing||this.store.busy)return;
+  this.testing=true;this.testShare=share;this.testMessage='ПРОВЕРКА ЗАПИСИ...';this.change();
+  try{
+   const r=await require('./map-storage-helper').test(share);
+   const status=r.test&&r.test.status;
+   this.testMessage=status==='separate_accounting_observed'?'ПРОБА: РАСХОД УЧТЁН У ПОМОЩНИКА':
+    status==='app_usage_unchanged'?'ПРОБА: РАСХОД SPEEDCAM НЕ ИЗМЕНИЛСЯ':'ПРОБА: НЕТ ПОДТВЕРЖДЕНИЯ. СМ. ОТЧЁТ';
+  }catch(e){this.testMessage=e.message==='MAP_HDD_HELPER_BUSY'?'ПОВТОРИТЕ ПРОБУ ЧЕРЕЗ 15 С':'ПРОБА: ПОМОЩНИК НЕДОСТУПЕН';}
+  finally{this.testing=false;if(this.showStorage&&!this.store.closed)this.change();}
+ }
  drawStorage(cv,style,target){const s=this.store,C=style.colors,txt=style.text,d=s.storage.diagnostic(),tr=require('./i18n').t,why=require('./hdd-status').reason;
   style.heading(cv,'ХРАНИЛИЩЕ КАРТ','');cv.fillRect(266,style.expanded?14:74,1314,style.expanded?410:350,C.panel);
   const device=d.attempts.find(r=>r.path===d.share&&r.mount);
@@ -73,9 +84,13 @@ class CityMapPanel{
   if(d.operationError)lines.push(why(d.operationError));
   if(d.freeBytes!==null)lines.push(tr('СВОБОДНО НА РАЗДЕЛЕ')+': '+mb(d.freeBytes));
   d.attempts.forEach(r=>{lines.push(r.path+(r.realPath&&r.realPath!==r.path?' -> '+r.realPath:''));lines.push('  '+tr(why(r.reason||(r.access?'ГОТОВО':'ДИСК ОБНАРУЖЕН')))+(r.helper||r.access==='helper'?' / '+tr('СИСТЕМНЫЙ ПОМОЩНИК'):''));if(r.directError&&!r.aliasOf)lines.push('  '+tr(r.helper==='ready'||r.access==='helper'?'ДОСТУП ПРЕДОСТАВЛЕН ПОМОЩНИКОМ':'НЕТ ПРЯМОЙ ЗАПИСИ: '+r.directError));});
+  const canTest=device&&device.mount&&device.mount.source&&device.ok;
+  if(canTest&&this.testShare===d.share&&this.testMessage)lines.splice(10,0,tr(this.testMessage));
   lines.slice(0,11).forEach((line,i)=>txt(cv,line,290,style.expanded?45+i*35:102+i*28,style.expanded?21:19,C.text,{maxWidth:1250}));
-  const buttons=[{label:'ПРОВЕРИТЬ',x:266,key:'maps-hdd-check',run:()=>{if(!s.busy)s.prepareStorage();}},{label:'НАЗАД',x:936,key:'maps-hdd-back',run:()=>this.goBack()}];
-  buttons.forEach(b=>{b.y=442;b.w=644;b.h=60;cv.fillRect(b.x,b.y,b.w,b.h,C.panel);txt(cv,b.label,b.x+b.w/2,b.y+39,22,C.text,{align:'center'});if(!s.busy||b.key==='maps-hdd-back'){this.buttons.push(b);target(cv,b.x,b.y,b.w,b.h,b.run,b.key);}});
+  const buttons=[{label:'ПРОВЕРИТЬ',key:'maps-hdd-check',run:()=>{if(!s.busy)s.prepareStorage();}}];
+  if(canTest)buttons.push({label:tr('ПРОБА ЗАПИСИ 64 КБ'),key:'maps-hdd-test',run:()=>this.testHelper(d.share)});
+  buttons.push({label:'НАЗАД',key:'maps-hdd-back',run:()=>this.goBack()});
+  buttons.forEach((b,i)=>{b.y=442;b.x=266+i*(canTest?445:670);b.w=canTest?424:644;b.h=60;cv.fillRect(b.x,b.y,b.w,b.h,C.panel);txt(cv,b.label,b.x+b.w/2,b.y+39,22,C.text,{align:'center'});if((!s.busy&&!this.testing)||b.key==='maps-hdd-back'){this.buttons.push(b);target(cv,b.x,b.y,b.w,b.h,b.run,b.key);}});
  }
 }
 module.exports={CityMapPanel};

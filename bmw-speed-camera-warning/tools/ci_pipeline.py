@@ -129,7 +129,7 @@ def build(lock, out, cache, node, node8, result):
     run(['cc', '-O2', '-Wall', '-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2', service / 'map-quota.c', '-o', service / 'map-quota'], result, 'quota-probe')
     run([sys.executable, 'tools/pack_voice.py', '--out', out], result, 'pack-voice')
     packed_voice = payload(voice_out)
-    for name in ('map-quota', 'map-quotas.js', 'audio-report.js', 'hdd-mounts.js', 'voice.js'):
+    for name in ('map-quota', 'map-quotas.js', 'map-write-test.js', 'audio-report.js', 'hdd-mounts.js', 'voice.js'):
         assert packed_voice['files/' + name] == (service / name).read_bytes()
     run([node8, 'tests/map-quota.test.js'], result, 'map-quota-node8')
     for file in sorted(APP.glob('*.js')):
@@ -148,6 +148,9 @@ def build(lock, out, cache, node, node8, result):
     files = payload(built)
     pkg = json.loads(files['package/package.json'])
     assert pkg['version'] == app['version'] and pkg['mguInternet'] is True
+    manual = json.loads(payload(built.with_suffix('.mgu'))['source/package.json'])
+    for package in (pkg, manual):
+        assert package['oapAppSettings']['maxDiskUsage'] == app['maxDiskUsage'] == 1024 ** 3
     for name in ('city-roads.js', 'city-map-store.js', 'city-map-storage.js', 'city-map-hdd-dialog.js', 'city-map-panel.js', 'city-map-renderer.js', 'hybrid-index-v1.bin', 'hybrid-records-v1.bin'):
         assert 'package/javascript/' + name in files, name
     assert not any(n.endswith('.scroads') for n in files), 'Regional maps must stay separate'

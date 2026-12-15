@@ -1,5 +1,12 @@
 {
   "ХРАНИЛИЩЕ КАРТ": "MAP STORAGE",
+  "ПРОБА ЗАПИСИ 64 КБ": "TEST WRITE 64 KB",
+  "ПРОВЕРКА ЗАПИСИ...": "TESTING WRITE...",
+  "ПРОБА: РАСХОД УЧТЁН У ПОМОЩНИКА": "TEST: STORAGE CHARGED TO HELPER",
+  "ПРОБА: РАСХОД SPEEDCAM НЕ ИЗМЕНИЛСЯ": "TEST: SPEEDCAM USAGE UNCHANGED",
+  "ПРОБА: НЕТ ПОДТВЕРЖДЕНИЯ. СМ. ОТЧЁТ": "TEST INCONCLUSIVE. SEE REPORT",
+  "ПОВТОРИТЕ ПРОБУ ЧЕРЕЗ 15 С": "TRY AGAIN IN 15 S",
+  "ПРОБА: ПОМОЩНИК НЕДОСТУПЕН": "TEST: HELPER UNAVAILABLE",
   "КАРТЫ: ВСТРОЕННАЯ ПАМЯТЬ (eMMC)": "MAPS: INTERNAL STORAGE (eMMC)",
   "КАРТЫ: ТИП НАКОПИТЕЛЯ НЕ ОПРЕДЕЛЁН": "MAPS: UNKNOWN STORAGE TYPE",
   "ЛИМИТ ЗАВИСИТ ОТ КВОТЫ MGU": "MGU QUOTA APPLIES",

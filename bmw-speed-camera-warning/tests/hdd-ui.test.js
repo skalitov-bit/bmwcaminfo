@@ -13,4 +13,29 @@ for(const language of ['ru','en']){i18n.setLanguage(language);panel.showStorage=
  const b=targets.find(t=>t.key==='maps-hdd');panel.tap(b.x+5,b.y+5);assert(panel.showStorage);
  const saved=snapshot;snapshot={active:true,share:'/mnt/share',root:'/mnt/share/speedcam-city-maps-12345',reason:null,freeBytes:8*1073741824,attempts:[{path:'/var/opt/hdshare',reason:'MAP_HDD_NOT_FOUND'},{path:'/mnt/share',access:'helper',directError:'EACCES'}]};draw('hdd-diagnostic-ready-'+language);snapshot=saved;
 }
-i18n.setLanguage('ru');console.log('PASS HDD diagnostics: RU/EN, failure and helper-ready states, touch, joystick open/check/back');
+async function helperButton(){
+ const client=require(a+'/map-storage-helper'),original=client.test;
+ const saved=snapshot,originalLabel=store.storageLabel;
+ store.storageLabel=()=> 'КАРТЫ: ВСТРОЕННАЯ ПАМЯТЬ (eMMC)';
+ snapshot={active:true,share:'/var/opt/hdshare',root:'/var/opt/hdshare/speedcam-city-maps-12230',freeBytes:31781093376,
+  attempts:[{path:'/var/opt/hdshare',ok:true,mount:{source:'/dev/mmcblk0p10'},access:'direct'}]};
+ let count=0;
+ try{
+  for(const lang of ['ru','en']){
+   i18n.setLanguage(lang);panel.showStorage=true;draw();
+   client.test=async share=>{count++;assert.equal(share,snapshot.share);return {test:{status:'separate_accounting_observed'}};};
+   const button=targets.find(t=>t.key==='maps-hdd-test');
+   assert(button&&targets.length===3);
+   if(lang==='ru')press(button.key);else panel.tap(button.x+5,button.y+5);
+   assert(panel.testing);assert(!targets.some(t=>t.key===button.key));
+   await Promise.resolve();
+   assert(!panel.testing);assert.equal(panel.testMessage,'ПРОБА: РАСХОД УЧТЁН У ПОМОЩНИКА');
+   draw('helper-quota-'+lang);assert.equal(targets.length,3);
+  }
+  assert.equal(count,2);
+  client.test=async()=>{throw Error('MAP_HDD_HELPER_BUSY');};
+  await panel.testHelper(snapshot.share);assert(panel.testMessage.includes('15'));
+ }finally{client.test=original;store.storageLabel=originalLabel;snapshot=saved;i18n.setLanguage('ru');}
+ console.log('PASS HDD diagnostics: RU/EN, failure and helper-ready states, touch, joystick open/check/test/back');
+}
+helperButton().catch(e=>{console.error(e);process.exitCode=1;});

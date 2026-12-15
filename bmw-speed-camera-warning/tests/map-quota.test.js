@@ -21,6 +21,7 @@ function fixture(hdd){
  };
 }
 async function run(){
+ await require('./map-write-test.test')(fixture,raw);
  for(const hdd of [true,false]){
   const io=fixture(hdd);
   for(const name of mounts.SHARES){

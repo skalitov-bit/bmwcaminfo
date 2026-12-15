@@ -33,9 +33,21 @@ function probe(source,uid,gid){
  return JSON.parse(cp.execFileSync(path.join(__dirname,'map-quota'),[source,String(uid),gid===null?'-':String(gid)],
   {timeout:1400,killSignal:'SIGKILL',maxBuffer:4096,encoding:'utf8'}));
 }
+// Use the worker's actual filesystem credentials, also when the unit is overridden.
+function identity(io){
+ try{
+  const status=io.readFileSync('/proc/self/status','utf8');
+  const u=/^Uid:\s+(\d+)\s+(\d+)\s+\d+\s+(\d+)/m.exec(status);
+  const g=/^Gid:\s+(\d+)\s+(\d+)\s+\d+\s+(\d+)/m.exec(status);
+  if(u&&g&&[u[3],g[3]].every(n=>Number(n)<=2147483647))
+   return {uid:+u[1],gid:+g[1],effectiveUid:+u[2],effectiveGid:+g[2],fsuid:+u[3],fsgid:+g[3]};
+ }catch(e){}
+ return {error:'HELPER_IDENTITY_UNAVAILABLE'};
+}
 function inspect(uid,pid,io,read){
  const gid=groupFor(uid,pid,io),table=io.readFileSync('/proc/self/mountinfo','utf8');
- const result={uid,gid,filesystems:[],errors:[]};
+ const helper=identity(io);
+ const result={uid,gid,helper,filesystems:[],errors:[]};
  if(gid===null)result.groupError='GROUP_NOT_VERIFIED';
  for(const name of ['/var/opt'].concat(mounts.SHARES)){
   try{
@@ -50,8 +62,16 @@ function inspect(uid,pid,io,read){
    try{
     const block=io.statSync(m.source);
     if(!block.isBlockDevice()||block.rdev!==st.dev)throw Error('BLOCK_DEVICE_MISMATCH');
-    const data=read(m.source,uid,gid);
-    volume.user=record(data.user);volume.group=record(data.group);
+    try{
+     const data=read(m.source,uid,gid);
+     volume.user=record(data.user);volume.group=record(data.group);
+    }catch(e){volume.error=e.code||e.message.slice(0,120);}
+    if(!helper.error){
+     try{
+      const data=read(m.source,helper.fsuid,helper.fsgid);
+      volume.helper={user:record(data.user),group:record(data.group)};
+     }catch(e){volume.helper={error:e.code||e.message.slice(0,120)};}
+    }
    }catch(e){volume.error=e.code||e.message.slice(0,120);}
   }catch(e){result.errors.push({path:name,error:e.code||e.message.slice(0,120)});}
  }
@@ -65,6 +85,11 @@ function collect(pid){
     if(err)return resolve({error:err.killed?'QUOTA_TIMEOUT':err.code||'QUOTA_WORKER_FAILED'});
     try{resolve(JSON.parse(out));}catch(e){resolve({error:'INVALID_QUOTA_RESPONSE'});}
    });
+ }).then(result=>{
+  result.service=identity(fs);
+  const last=require('./map-write-test').latest();
+  if(last)result.lastWriteTest=last;
+  return result;
  });
 }
 if(require.main===module){
@@ -73,4 +98,4 @@ if(require.main===module){
   process.stdout.write(JSON.stringify(inspect(uid,Number(process.argv[2]),fs,probe)));
  }catch(e){process.stdout.write(JSON.stringify({error:e.code||e.message.slice(0,120)}));}
 }
-module.exports={record,inspect,collect};
+module.exports={record,inspect,collect,identity,probe};
