@@ -126,7 +126,7 @@ def build(lock, out, cache, node, node8, result):
         target = service / Path(*p.parts[1:])
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
-    run(['cc', '-O2', '-Wall', service / 'map-quota.c', '-o', service / 'map-quota'], result, 'quota-probe')
+    run(['cc', '-O2', '-Wall', '-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2', service / 'map-quota.c', '-o', service / 'map-quota'], result, 'quota-probe')
     run([sys.executable, 'tools/pack_voice.py', '--out', out], result, 'pack-voice')
     packed_voice = payload(voice_out)
     for name in ('map-quota', 'map-quotas.js', 'audio-report.js', 'hdd-mounts.js', 'voice.js'):
