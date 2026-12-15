@@ -12,15 +12,6 @@ class NotificationSession {
   this.pendingEnd=null;this.lastEndToken=null;this.choice=null;}
  suspend(){this.live={};this.fix=null;this.current=null;this.visualCurrent=null;this.audioCurrent=null;this.pendingEnd=null;this.choice=null;if(this.voice.cancel)this.voice.cancel();}
  clear(){this.suspend();this.encounters.clear();}
- forget(id){
-  this.encounters.delete(id);delete this.live[id];
-  for(const key of ['current','visualCurrent','audioCurrent']){
-   if(this[key]&&this[key].camera.id===id)this[key]=null;
-  }
-  if(this.choice&&this.choice.id===id)this.choice=null;
-  if(this.pendingEnd&&this.pendingEnd.id===id)this.pendingEnd=null;
-  if(this.speakingId===id&&this.voice.cancel)this.voice.cancel();
- }
  update(states,fix,heading,events){
   // Capture the preceding encounter before pruning it after crossing the end.
   for(const e of events||[]){
@@ -33,7 +24,7 @@ class NotificationSession {
    // In speeding-only mode, close an audible warning, not a silent approach.
    if(!allowed(o,'voice',e.camera)||!freshFix(fix,this.now())||!o.forceAudio&&(o.voice==='off'||o.voice==='speeding'&&
       !(r&&r.stages[1]&&r.stages[1].done)&&!previous.speeding))continue;
-   this.pendingEnd={id:e.camera.id,token,createdAt:this.now()};break;
+   this.pendingEnd={token,createdAt:this.now()};break;
   }
   this.live=states;this.fix=fix;const now=this.now(),o=this.getOptions();
   for(const [id,r] of this.encounters){
@@ -93,7 +84,7 @@ class NotificationSession {
   // If stage 1 was delayed until very close, use the generic distance-free phrase, not "200 metres".
   const relevant=()=>this.encounters.get(r.id)===r&&(this.getOptions().forceAudio===true)===forced&&(forced||this.audioCurrent&&this.audioCurrent.camera.id===r.id)&&
     this.live[r.id]&&this.eligible(this.live[r.id])&&(stage!==2||this.getOptions().repeat200!==false&&this.live[r.id].phase!=='section'&&this.live[r.id].distanceM>=80&&this.live[r.id].distanceM<=210);
-  attempt.tries++;this.busy=true;this.speakingId=r.id;
+  attempt.tries++;this.busy=true;
   const assetStage=stage===2&&s.distanceM<150?1:stage;
   const dispatch=this.voice.cameraResult?this.voice.cameraResult(assetStage,relevant,s.camera,forced):this.voice.camera(assetStage,relevant,s.camera,forced).then(ok=>({ok,retryable:false}));
   Promise.resolve(dispatch).then(result=>{
@@ -102,18 +93,18 @@ class NotificationSession {
    else if(result&&result.skipped){attempt.tries--;attempt.nextAt=this.now()+1000;}
    else if(result&&result.retryable){attempt.nextAt=this.now()+2000;}
    else attempt.blocked=true; // Unknown playback outcome must not trigger duplicate speech.
-  },()=>{attempt.blocked=true;}).then(()=>{this.busy=false;this.speakingId=null;if(this.getOptions().forceAudio===true)this.pump();else this.pumpEnd();});
+  },()=>{attempt.blocked=true;}).then(()=>{this.busy=false;if(this.getOptions().forceAudio===true)this.pump();else this.pumpEnd();});
  }
  pumpEnd(){
   const end=this.pendingEnd;if(!end||this.busy)return;
   const relevant=()=>this.pendingEnd===end&&!this.current&&(this.getOptions().forceAudio===true||this.getOptions().voice!=='off')&&
     freshFix(this.fix,this.now())&&this.now()-end.createdAt<=5000;
   if(!relevant()||!this.voice.sectionEndResult){this.pendingEnd=null;return;}
-  this.busy=true;this.speakingId=end.id;
+  this.busy=true;
   // One attempt only: a lost acknowledgement must never repeat the end message.
   Promise.resolve().then(()=>this.voice.sectionEndResult(relevant)).catch(()=>{}).then(()=>{
    if(this.pendingEnd===end)this.pendingEnd=null;
-   this.busy=false;this.speakingId=null;
+   this.busy=false;
   });
  }
 }

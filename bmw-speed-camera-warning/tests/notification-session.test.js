@@ -17,15 +17,6 @@ function setup(options){
  return {session,voice,calls,o,advance(ms){now+=ms;},update(d,states,heading=0){return session.update(states||{test:state(d)},fix(d,now),heading);}};
 }
 async function run(){
- const active=setup({forceAudio:true}),other=Object.assign({},c,{id:'other'});
- let cancelled=0,valid;
- active.voice.cancel=()=>cancelled++;
- active.voice.cameraResult=async(stage,relevant)=>{valid=relevant;return {ok:true};};
- active.update(200,{test:state(200),other:state(300,other)});
- active.session.forget('other');assert.equal(cancelled,0);assert(valid());
- active.session.forget('test');assert.equal(cancelled,1);assert(!valid());
- assert.equal(active.session.current,null);assert.equal(active.session.encounters.size,0);
- await flush();assert(!active.session.busy);
  let x=setup();x.update(500);await flush();assert.deepStrictEqual(x.calls,[{stage:1,id:'test'}]);
  for(let d=480;d>=220;d-=20){x.advance(1000);x.update(d);await flush();}
  assert.strictEqual(x.calls.length,1);

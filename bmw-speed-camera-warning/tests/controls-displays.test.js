@@ -117,24 +117,6 @@ if(require.main===module){
    probe.radar.update({current,now:()=>0},true,60,state);
    checkMapSigns(latest(probe),count,limit!==null);
   }
-  for(const gpu of [false,true]){
-   const point={id:'radar',mapcamTypeCode:13,controlMask:(bits&1)|((bits&6)<<1)};
-   // Measure the visible rim after compositing the soft edge over the radar.
-   const surface=(gpu?new Recorder(600,190):new Canvas(600,190)).clear(load('screen-style').colors.panel);
-   load('control-canvas').radarSigns(surface,point,300,95);
-   const img=gpu?play(surface.words(),new Canvas(600,190)):surface;
-   const groups=[];
-   for(let x=0;x<600;x++)for(let y=0;y<190;y++){
-    const i=4*(y*600+x);
-    if(img.d[i]<140||img.d[i+1]>100||img.d[i+2]>100)continue;
-    const prev=groups[groups.length-1];
-    if(!prev||x>prev.right+1)groups.push({left:x,right:x});else prev.right=x;
-    break;
-   }
-   assert.equal(groups.length,count,'Radar must show only controls present in the record');
-   groups.forEach(g=>assert(Math.abs(g.right-g.left+1-168)<=2,'168 px radar sign'));
-   groups.forEach((g,i)=>assert(Math.abs((g.left+g.right+1)/2-(300+(i-(count-1)/2)*192))<=1));
-  }
   if(!bits)continue;
   for(const gpu of [true,false])for(const w of [850,1456])for(const limit of [60,null]){
    const test=Object.assign({},e,{camera:{id:'types'+bits,mapcamTypeCode:13,limit,controlMask:(bits&1)|((bits&6)<<1)},controlStartedAt:0});

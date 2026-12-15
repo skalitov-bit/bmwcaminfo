@@ -37,26 +37,6 @@ async function run(){
  }
  assert.equal(f.w.d.controllerRetryAttempts,3);assert.equal(f.w.d.controllerRecoveryStatus,'unavailable');
  f.advance(300000);assert.strictEqual(await f.w.d.retryController(),false);assert(f.w.d.active());assert(!f.w.d.gpu.grabbing);
- // A late gate can become available after the budget was exhausted.
- f.hide();assert.strictEqual(await f.w.d.retryController(),false);
- f.show();f.w.d._syncVisible();f.advance(4999);assert.strictEqual(await f.w.d.retryController(),false);
- f.advance(1);p=f.w.d.retryController();await flush();assert(f.w.d.controllerRetryBusy,'new foreground session must retry after the gate was unavailable');
- f.finish(true);await p;f.w.reconnect();f.w.ready(7);await f.draw();f.w.ack();
- assert.strictEqual(f.w.d.controllerRetryAttempts,0);
- f.w.ccu(123);f.w.ccu(124);f.w.ccu(124,1);assert.equal(f.hits(),1);
- // A declared controller can also go silent. Only a deliberate user action
- // may reconnect a healthy-looking socket. Inactivity alone is not a fault.
- f=await setup();f.w.ready(7);f.advance(300000);
- assert.strictEqual(await f.w.d.retryController(),false);
- f.hide();assert.strictEqual(await f.w.d.retryController(true),false);
- f.show();f.events.length=0;
- p=f.w.d.retryController(true);await flush();
- assert.deepEqual(f.events,['PNG_BEGIN']);assert.strictEqual(await f.w.d.retryController(true),false);
- f.finish(false);assert.strictEqual(await p,false);assert(f.w.d.active());assert(f.w.d.gpu.grabbing);
- f.advance(6000);p=f.w.d.retryController(true);await flush();f.finish(true);await p;
- assert(f.events.indexOf('PNG_DONE')<f.events.indexOf('HIDE'));assert(f.events.includes('RECONNECT'));
- f.w.reconnect();f.w.ready(7);await f.draw();f.w.ack();f.w.ccu(12);f.w.ccu(13);f.w.ccu(13,1);assert.equal(f.hits(),1);
- f.hide();f.show();assert.strictEqual(f.w.d.ccuLast,null);
  // A real capability repair clears only the capability lock, never a stall lock.
  f.w.ready(6);assert.equal(f.w.d.recoveryLocked,'INPUT_CAPABILITIES');f.w.ready(7);assert(!f.w.d.recoveryLocked);assert(f.w.d.active());
  f.w.d.recoveryLocked='REPEATED_STALL';f.w.ready(7);assert.equal(f.w.d.recoveryLocked,'REPEATED_STALL');assert(!f.w.d.active());

@@ -79,7 +79,7 @@ if __name__ == '__main__':
     def pack(im):
         return base64.b64encode(zlib.compress(im.tobytes(), 9)).decode('ascii')
     atlas['camera'] = pack(camera(0,0))
-    for size in (8,36,64,76,77,172):
+    for size in (8,36,64,76,77):
         atlas[size] = [pack(ico(i,size)) for i in range(3)]
     dest=Path(__file__).resolve().parents[1]/'apps/aurelm_speed_camera_warning/control-icons.json'
     dest.write_text(json.dumps(atlas,separators=(',',':'))+'\n',encoding='ascii')

@@ -20,7 +20,7 @@ function roundedPoints(){
  return out;
 }
 function layout(targets,target){
- const panel=target==='panel'||target==='slot105';
+ const panel=target==='panel';
  const match=(panel?/(?:^|[^a-z])panel:(\d+)x(\d+)/i:/(?:^|[^a-z])map:(\d+)x(\d+)/i).exec(String(targets||''));
  const valid=match&&Number(match[1])>=W&&Number(match[2])>=H;
  const width=valid?Number(match[1]):panel?1920:1088,height=valid?Number(match[2]):panel?720:480;

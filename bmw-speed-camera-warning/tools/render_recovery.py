@@ -73,7 +73,6 @@ def patch_display(raw):
         "this.gpu.grab(this._shown() && !this.blocked && !this.softDone && !this.rendererSuspended && gate && !process.env.MGU_NO_GRAB && (this.grabbing || this.own()));")
     s = replace(s, "const on = this._shown();", "const on = this._shown() && !this.softDone;")
     s = replace(s, "const on = this._shown() && !this.softDone;", """const on = this._shown() && !this.softDone;
-        require('./controller-recovery').visibility(this, this._shown(), Date.now());
         if (!this._shown()) { this.softEpoch = (this.softEpoch || 0) + 1; this.softPending = false; }""")
     s = replace(s, "    present(name, r, softImage) {", """    present(name, r, softImage) {
         // Preserve the last GPU frame and do not overwrite/coalesce the fallback
@@ -177,7 +176,7 @@ def patch_display(raw):
 """ + s[end:]
     s = replace(s, "if (this.blocked) return 'HMI image: renderer has another app in front';",
         "if (this.blocked) return 'HMI image: renderer has another app in front';\n        if (this.softDone) return 'HMI image: recovering stalled graphics layer';")
-    s += "\nDisplay.prototype.retryController = function(manual) { return require('./controller-recovery').check(this, Date.now(), manual); };\n"
+    s += "\nDisplay.prototype.retryController = function() { return require('./controller-recovery').check(this, Date.now()); };\n"
     return s.encode('utf-8')
 
 

@@ -11,15 +11,8 @@ const frame=vm.runInNewContext(source+'\n({makeFrame});',{
 });
 const bannerSource=fs.readFileSync(path.join(base,'central-alert.js'),'utf8');
 const texts=[];
-const Recorder=fs.existsSync(path.join(base,'kit/record.js'))?req('./kit/record').Recorder:null;
-function bannerModule(n){
- if(n==='./hud-canvas')return {text:(_cv,value)=>texts.push(String(value))};
- if(n==='./cluster-text')return {...textRenderer,draw:(_d,_w,_h,_scale,value)=>texts.push(String(value))};
- if(n==='./point-kind')return {...req(n),iconFor:()=>({drawCanvas:()=>{}})};
- return req(n);
-}
 const drawBanner=vm.runInNewContext(bannerSource+'\ndrawCentralAlert;',{
- Buffer,module:{exports:{}},require:bannerModule
+ Buffer,module:{exports:{}},require:n=>n==='./hud-canvas'?{text:(_cv,value)=>texts.push(String(value))}:n==='./point-kind'?{...req(n),iconFor:()=>({drawCanvas:()=>{}})}:n==='./camera-icon'?{drawCanvas:()=>{}}:req(n)
 });
 async function run(){
 const types=new Map();let count=0;
@@ -35,13 +28,8 @@ for(const c of [...types.values(),{camera_model:'СТРЕЛКА',camera_family:'
  for(const phase of ['point','section','rear']){
   const e={camera:c,distanceM:500,speedKmh:72,type:'speeding',speeding:true,phase,useAverage:phase==='section',averageKmh:72};
   const pixels=frame.makeFrame(e);assert.strictEqual(pixels.length,840*232*4);
-  texts.length=0;
-  // The actual GPU recorder provides the glyph atlas used by the control signs.
-  // Source-only checkouts use the software branch without the packaged kit.
-  const cv=Recorder?new Recorder(1600,520):new Proxy({}, {get:(_,key)=>key==='recording'?false:()=>cv});
-  let action;
-  drawBanner(cv,e,null,{x:266,y:74,w:850},0,rect=>{action=rect;});
-  assert(action&&action.x>=266&&action.x+action.w<=1116&&action.y>=74&&action.y+action.h<=176);
+  texts.length=0;const cv=new Proxy({}, {get:(_,key)=>key==='recording'?true:()=>cv});
+  drawBanner(cv,e,null,{x:282,y:92,w:1282});
   assert(texts.includes(hudLabels(c).control),'Control type must appear in the actual alert banner');
   if(hudLabels(c).model)assert(texts.includes(hudLabels(c).model),'Model must appear separately');
   assert(!texts.includes('КАМЕРА ВПЕРЕДИ'),'Generic title must not replace type');

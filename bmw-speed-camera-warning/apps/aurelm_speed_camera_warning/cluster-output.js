@@ -1,5 +1,4 @@
 'use strict';
-const slot=require('./kombi-slot');
 const { ClusterRender } = require('./cluster_render_client');
 const {hudLabels}=require('./camera-label');
 const {gpsMessage}=require('./gps-message');
@@ -188,48 +187,19 @@ class CameraClusterOutput{
   this.introEnabled=o.controlIntro!==false;this.intro=null;this.introTimer=null;this.introKey=null;
   this.now=o.now||monotonicMs;this.blinkStarted=0;this.blinkOpacity=-1;this.gpsStatus='';
   this.frameKey=null;this.footerKey=null;
-  this.kombiTarget=slot.target(o.kombiTarget);this.panelUnavailable=false;
+  this.kombiTarget=o.kombiTarget==='panel'?'panel':'map';this.panelUnavailable=false;
   this.hudPosition=normalizeHudPosition(o.hudPosition);this.clientName=o.clientName||'aurelm_speed_camera_warning';
   this.hudStripeWidth=Math.round(hudGeometry({distanceM:300}).stripeWidth);
   if(this.mode==='off')return;
-  this._connect();
- }
- _connect(){
-  this.slotVerified=false;
   try{
-   const cr=this.cr=new ClusterRender(this.clientName);
-   cr.on('ready',()=>{
-    if(cr!==this.cr)return;
-    this.log('CLUSTER_RENDER_READY backend='+cr.backend+' targets='+cr.targets);
-    this._checkRoute();this._makeLayers();
-    if(this.current)this._draw(this.current);else this._drawGpsStatus();
-   });
-   cr.on('status',text=>{
-    if(cr!==this.cr||!cr.ready||this.kombiTarget!=='slot105')return;
-    const route=slot.binding(text);
-    this.slotRoute=route;
-    if(this.slotVerified===route.verified)return;
-    this.slotVerified=route.verified;
-    if(!this.slotVerified){this.panelUnavailable=true;this._dropKombi();return;}
-    this._makeLayers();
-    if(this.current)this._draw(this.current);else this._drawGpsStatus();
-   });
+   this.cr=new ClusterRender(this.clientName);
+   this.cr.on('ready',()=>{this.log('CLUSTER_RENDER_READY backend='+this.cr.backend+' targets='+this.cr.targets);this._makeLayers();if(this.current)this._draw(this.current);else this._drawGpsStatus();});
    this.cr.on('target',(name,state,holder,reason,guideDisabled,disabled)=>this.log('CLUSTER_RENDER_TARGET '+name+' '+state+(holder?' holder='+holder:'')+(reason?' '+reason:'')+' guide_disabled='+!!guideDisabled+' disabled='+!!disabled));
    this.cr.on('layer',(ref,state,reason)=>this.log('CLUSTER_RENDER_LAYER '+ref+' '+state+(reason?' '+reason:'')));
    this.cr.on('refused',(op,ref,reason)=>this.log('CLUSTER_RENDER_REFUSED '+op+' '+reason));
-   cr.on('disconnected',()=>{
-    if(cr!==this.cr)return;
-    this.log('CLUSTER_RENDER_DISCONNECTED');
-    // The client replays cached layers BEFORE the next ready event.
-    if(this.kombiTarget==='slot105'){this._dropKombi();this._checkRoute();}
-   });
-   cr.connect();
+   this.cr.on('disconnected',()=>this.log('CLUSTER_RENDER_DISCONNECTED'));
+   this.cr.connect();
   }catch(e){this.log('CLUSTER_RENDER_INIT_FAILED '+String(e&&e.message||e));this.cr=null;}
- }
- _checkRoute(){
-  this.slotRoute=null;this.slotVerified=false;
-  this.panelUnavailable=this.kombiTarget==='slot105';
-  if(this.panelUnavailable&&this.cr&&this.cr.ready)this.cr.status();
  }
  _dropKombi(){
   if(this.cr)for(const ref of [this.rings.map,this.layers.map,this.backplate])if(ref)this.cr.drop(ref);
@@ -237,19 +207,18 @@ class CameraClusterOutput{
   this.frameKey=null;this.footerKey=null;
  }
  setKombiTarget(value){
-  const next=slot.target(value);
+  const next=value==='panel'?'panel':'map';
   if(next===this.kombiTarget)return;
-  this._dropKombi();this.kombiTarget=next;this._checkRoute();
+  this._dropKombi();this.kombiTarget=next;this.panelUnavailable=false;
   if(this.current)this._draw(this.current);else this._drawGpsStatus();
  }
  _makeLayers(){
   if(!this.cr||!this.cr.ready)return;
-  const targets=this.mode==='both'?(this.kombiTarget!=='map'?['hud','map']:['map','hud']):[this.mode==='hud'?'hud':'map'];
+  const targets=this.mode==='both'?(this.kombiTarget==='panel'?['hud','map']:['map','hud']):[this.mode==='hud'?'hud':'map'];
   targets.forEach(target=>{
    // 'map' remains the logical KOMBI key for dirty updates. Only the wire
    // target changes. The HUD keeps its original references and pulse clock.
-   if(target==='map'&&this.kombiTarget==='slot105'&&!this.slotVerified)return;
-   const wire=target==='map'?(this.kombiTarget==='map'?'map':'panel'):'hud';
+   const wire=target==='map'?this.kombiTarget:'hud';
    const backing=target==='map'?kombiBackplate.layout(this.cr.targets,wire):null;
    if(wire==='panel'&&!backing.reported){
     if(!this.panelUnavailable)this.log('KOMBI_PANEL_UNAVAILABLE targets='+this.cr.targets);
@@ -470,7 +439,6 @@ class CameraClusterOutput{
  }
  show(event){
   if(!event||!event.camera||this.closed)return;
-  if(this.kombiTarget==='slot105'&&!this.slotVerified&&this.cr&&this.cr.ready)this.cr.status();
   // Start the shared animation even when the HUD/KOMBI renderer is off or connecting.
   const controlStartedAt=this.introEnabled?controls.start(event,this.current,this.now()):null;
   this.current=Object.assign({},event,{controlStartedAt,stripeStartM:stripe.start(event,this.current)});
@@ -529,8 +497,7 @@ class CameraClusterOutput{
  setMode(mode){
   mode=String(mode||'kombi');if(['kombi','hud','both','off'].indexOf(mode)<0)return;
   if(mode===this.mode)return;this.clear();if(this.cr)this.cr.close();this.cr=null;this.layers={};this.rings={};this.backplate=null;this.backplateLayout='';this.mode=mode;
-  this.slotVerified=false;this.slotRoute=null;
-  if(mode!=='off')this._connect();
+  if(mode!=='off'){try{this.cr=new ClusterRender(this.clientName);this.cr.on('ready',()=>{this.log('CLUSTER_RENDER_READY backend='+this.cr.backend+' targets='+this.cr.targets);this._makeLayers();if(this.current)this._draw(this.current);else this._drawGpsStatus();});this.cr.on('target',(n,state,h,r,guideDisabled,disabled)=>this.log('CLUSTER_RENDER_TARGET '+n+' '+state+(h?' holder='+h:'')+(r?' '+r:'')+' guide_disabled='+!!guideDisabled+' disabled='+!!disabled));this.cr.on('refused',(o,ref,r)=>this.log('CLUSTER_RENDER_REFUSED '+o+' '+r));this.cr.connect();}catch(e){this.log('CLUSTER_RENDER_INIT_FAILED '+String(e));}}
  }
  close(){this.closed=true;this.clear();if(this.cr)this.cr.close();this.cr=null;}
 }
