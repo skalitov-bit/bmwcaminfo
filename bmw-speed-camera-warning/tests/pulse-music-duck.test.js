@@ -16,13 +16,17 @@ async function run(){
    f.s.createCarplayDuckingControl=async()=>{if(mode==='unsupported')throw Error('Source property units/types are not declared');return {candidates:[{type:7,name:'MSP_SOURCE_VOLUME_OFFSET_DB',units:1}],read:async()=>[{type:7,value:offset}],write:async(id,p,value)=>{assert.equal(id,266);offset=value;writes.push(value);},close:async()=>{}};};
    f.s.musicDucker=new MusicDucker(f.s,{musicDuckJournal:path.join(dir,'journal-'+mode),sleep:async()=>{}});
    const shouldDuck=preview&&mode!=='unsupported';
-   const opts=Object.assign({},f.o,{getMix:()=>({voice:60,beeper:40,duck:25,musicDuck:preview}),read:()=>{const b=Buffer.alloc(4800);for(let i=0;i<b.length;i+=2)b.writeInt16LE(5000,i);return b;},makePulseRuntime:()=>({stats:{},check:async()=>{},start:async()=>{started++;},writePair:async(v,b)=>{
-    const speaking=v.some(x=>x),beeping=b.some(x=>x);if(beeping)beepPairs++;if(speaking){voicePairs++;assert.equal(offset,shouldDuck?-6:0);if(beeping)overlap++;if(mode==='failure')throw Error('simulated output failure');}
+   // A 100 ms voice can fall between 700 ms beats while the duck journal is
+   // being written. Span one full beat interval, and fail on an actual mixed
+   // frame so this case always exercises restoration with both streams active.
+   let injected=false;
+   const opts=Object.assign({},f.o,{getMix:()=>({voice:60,beeper:40,duck:25,musicDuck:preview}),read:name=>{const b=Buffer.alloc(name==='camera-500.pcm'?48000:4800);for(let i=0;i<b.length;i+=2)b.writeInt16LE(5000,i);return b;},makePulseRuntime:()=>({stats:{},check:async()=>{},start:async()=>{started++;},writePair:async(v,b)=>{
+    const speaking=v.some(x=>x),beeping=b.some(x=>x);if(beeping)beepPairs++;if(speaking){voicePairs++;assert.equal(offset,shouldDuck?-6:0);if(beeping)overlap++;if(mode==='failure'&&beeping){injected=true;throw Error('simulated output failure');}}
    },drain:async()=>{},close:async()=>{}})});
    const out=new AudioOutput(f.s,opts),owner={};let timer;
    try{
     const beat=()=>out.set({cameraId:'test',intervalMs:700,volume:40},owner);beat();timer=setInterval(beat,400);
-    const result=await out.speak('camera-500.m4a',40,{live:()=>true});assert.equal(result.ok,mode!=='failure');assert.equal(offset,0);assert(voicePairs&&beepPairs&&overlap);
+    const result=await out.speak('camera-500.m4a',40,{live:()=>true});assert.equal(result.ok,mode!=='failure');assert.equal(offset,0);assert(voicePairs&&beepPairs&&overlap);assert.strictEqual(injected,mode==='failure');
     assert.deepStrictEqual(writes,shouldDuck?[-6,0]:[]);assert.equal(f.s.audioMix.musicDuck,saved,'Preview must not change saved preference');
     if(mode!=='failure'){assert(out.running,'Beeper remains active after music restoration');assert.equal(started,1);}
     if(mode==='unsupported'){assert(!f.s.musicDucker.snapshot().apiConfirmed);assert(musicStatus({musicDucking:f.s.musicDucker.snapshot()}).includes('НЕДОСТУПНО'));}
