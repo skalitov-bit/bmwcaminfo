@@ -150,7 +150,7 @@ def build(lock, out, cache, node, node8, result):
     assert pkg['version'] == app['version'] and pkg['mguInternet'] is True
     manual = json.loads(payload(built.with_suffix('.mgu'))['source/package.json'])
     for package in (pkg, manual):
-        assert package['oapAppSettings']['maxDiskUsage'] == app['maxDiskUsage'] == 1024 ** 3
+        assert package['oapAppSettings']['maxDiskUsage'] == app['maxDiskUsage'] == 512 * 1024 ** 2
     for name in ('city-roads.js', 'city-map-store.js', 'city-map-storage.js', 'city-map-hdd-dialog.js', 'city-map-panel.js', 'city-map-renderer.js', 'hybrid-index-v1.bin', 'hybrid-records-v1.bin'):
         assert 'package/javascript/' + name in files, name
     assert not any(n.endswith('.scroads') for n in files), 'Regional maps must stay separate'

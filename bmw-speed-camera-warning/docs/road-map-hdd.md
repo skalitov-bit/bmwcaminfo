@@ -15,7 +15,7 @@
 
 ## Квоты помощника и проба записи
 
-В обоих пакетах SpeedCAM запрашивает 1 ГиБ (1 073 741 824 байта) через `oapAppSettings.maxDiskUsage`. Фактический лимит назначает MGU. После обновления и после перезагрузки сравните `mapStorage.quotas.filesystems[].user.hardLimitBytes` и `remainingToHardLimitBytes` на разделе карт с прежним отчётом для того же UID и устройства. Запрос не изменяет системные квоты напрямую или собственные ограничения загрузчика карт.
+В обоих пакетах SpeedCAM запрашивает 512 МиБ (536 870 912 байт) через `oapAppSettings.maxDiskUsage`. Фактический лимит назначает MGU. После обновления и после перезагрузки сравните `mapStorage.quotas.filesystems[].user.hardLimitBytes` и `remainingToHardLimitBytes` на разделе карт с прежним отчётом для того же UID и устройства. Запрос не изменяет системные квоты напрямую или собственные ограничения загрузчика карт.
 
 В штатном unit службы указан User=root. Фактические UID, GID и файловые идентификаторы читаются из /proc/self/status отдельно в службе (mapStorage.quotas.service) и в процессе проверки (mapStorage.quotas.helper). На каждом разделе filesystems[].user и group относятся к приложению. В filesystems[].helper.user и helper.group находятся квоты по FSUID/FSGID процесса проверки. Нулевой hardLimitBytes при status=ok означает отсутствие жёсткого предела по байтам у этой записи. Ошибка чтения или отсутствующее поле такого вывода не позволяют.
 
