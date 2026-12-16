@@ -5,7 +5,7 @@ function section(view,dialog,warnings,types,maps,audio){
  if(view==='SETTINGS'&&warnings)return 'WARNINGS';
  if(view==='NOTIFICATION_TYPES')return types.channel==='banner'?'BANNERS':'VOICES';
  if(view==='CITY_MAPS')return maps.showStorage?'HDD':maps.scope==='installed'?'INSTALLED_MAPS':maps.scope==='russia'?'RU_MAPS':maps.scope==='germany'?'DE_MAPS':'CITY_MAPS';
- if(view==='AUDIO_CHANNELS')return {mixer:'MIXER','beeper-sounds':'BEEPER',share:'SHARE',report:audio.reportHome==='engineering'?'DISPLAY_LOG':'REPORT',duck:'DUCK'}[audio.screen]||view;
+ if(view==='AUDIO_CHANNELS')return {files:'OVERLAY_FILES',mixer:'MIXER','beeper-sounds':'BEEPER',share:'SHARE',report:audio.reportHome==='engineering'?'DISPLAY_LOG':'REPORT',duck:'DUCK'}[audio.screen]||view;
  return view;
 }
 // Use the same StringId cell as the stock state. The generic ui.text helper

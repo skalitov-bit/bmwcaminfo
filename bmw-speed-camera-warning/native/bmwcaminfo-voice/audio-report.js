@@ -27,6 +27,7 @@ async function collect(d,request,options){
   mapStorage:request.mapStorage&&request.mapStorage.schema===1&&Buffer.byteLength(JSON.stringify(request.mapStorage))<=8192?JSON.parse(JSON.stringify(request.mapStorage)):null,
   mixerSettings:d.mix?d.mix.snapshot():null,
   beeperSound:d.beeperSounds?d.beeperSounds.snapshot():null,
+  overlayFileProbes:d.fileProbes?d.fileProbes.snapshot():null,
   wavAudio:s.wavDiagnostics?JSON.parse(JSON.stringify(s.wavDiagnostics)):null,
   pulseAudio:s.pulseDiagnostics?JSON.parse(JSON.stringify(s.pulseDiagnostics)):null,
   musicDucking:s.musicDucker?s.musicDucker.snapshot():null,

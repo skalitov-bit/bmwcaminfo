@@ -54,7 +54,7 @@ class OverlayProbe {
    record.error=e.message;record.stage='failed';throw e;
   }
  }
- async test(alive,request,language){
+ async test(alive,request,language,probe){
   if(request)language=request.language;
   const backend=request&&request.backend||'file',combined=!!request;
   const converter=backend==='converter'||backend==='converter-stable'||isProfile(backend)||request&&request.probeProfile==='media-overlay-converter';
@@ -69,16 +69,19 @@ class OverlayProbe {
   const permit=alive,deadline=Date.now()+20000;alive=()=>permit()&&Date.now()<deadline;
   if(this.uncertain)throw Error('Previous Overlay route cleanup is uncertain; restart the sound service before another probe');
   this.last=null;
+  if(probe)probe.stage='inventory';
   const p=await this.inventory();if(!alive())throw Error('Overlay test cancelled');
   // This experiment needs ongoing CarPlay playback; route presence is necessary,
   // but the user still confirms that the phone was actually playing music.
   const music=p.before.filter(c=>p.carplay.includes(c.sourceID)&&c.sinkID===p.sinkID&&connected(c));
-  if(!wav&&!music.length)throw Error('No connected CarPlayMedia route on MediaSink_Front. Start CarPlay music first');
+  if(probe)Object.assign(probe,{sourceID:p.sourceID,sinkID:p.sinkID,carplayConnected:!!music.length,stage:'player'});
+  if(!probe&&!wav&&!music.length)throw Error('No connected CarPlayMedia route on MediaSink_Front. Start CarPlay music first');
   let mp,connection=null,pendingConnect=false,failure=null,cleanup=null,observedPause=false,routePreserved=true,accepted=false,streamResult=null;
   const sample=()=>readList(this.s.cc,'listOfMainConnections');
   const sameMusic=routes=>music.every(c=>routes.some(r=>r.mainConnectionID===c.mainConnectionID&&r.sourceID===c.sourceID&&r.sinkID===c.sinkID&&connected(r)));
   try{
    if(backend!=='alsa'&&backend!=='converter')mp=await this.s.createOverlayPlayer();if(!alive())throw Error('Overlay test cancelled');
+   if(probe)probe.stage='connect';
    pendingConnect=true;
    const r=await this.s.cc.callMethod('connect',{sourceID:p.sourceID,sinkID:p.sinkID},3000);
    pendingConnect=false;
@@ -93,7 +96,15 @@ class OverlayProbe {
     await this.sleep(150);
    }
    if(!ready||!alive())throw Error('Overlay route did not become ready or test cancelled');
-   if(wav){
+   if(probe){
+    const monitor=async()=>{
+     const routes=await sample();
+     if(!sameMusic(routes)){routePreserved=false;observedPause=true;throw Error('CarPlay route changed during file test');}
+     if(!routes.some(c=>c.mainConnectionID===connection&&c.sourceID===p.sourceID&&c.sinkID===p.sinkID&&connected(c)))throw Error('Overlay disconnected during file test');
+    };
+    await require('./overlay-files').playSample(this.o,mp,probe,alive,monitor,this.sleep);
+    accepted=true;
+   }else if(wav){
     streamResult={};
     const monitor=async()=>{
      if(music.length&&!sameMusic(await sample())){
@@ -160,6 +171,10 @@ class OverlayProbe {
    await this.dispose(mp);
   }
   this.last={at:new Date().toISOString(),instance:'OapGenericOverlay',backend,kind:combined?'both':'voice',sourceID:p.sourceID,sinkID:p.sinkID,accepted,carplayRoutePreserved:routePreserved,routeInterruptionObserved:observedPause,duckingConfirmed:false,audibleConfirmed:false,error:failure&&failure.message,cleanupError:cleanup};
+  if(probe){
+   this.last.probeProfile=probe.test;
+   Object.assign(probe,{carplayRoutePreserved:routePreserved,cleanupError:cleanup});
+  }
   if(wav){this.last.stream=streamResult;this.last.carplayConnected=!!music.length;}
   if(converter){this.last.probeProfile='media-overlay-converter';this.last.stream=streamResult;}
   console.log('OVERLAY_PROBE '+JSON.stringify(this.last));

@@ -127,6 +127,7 @@ def build(lock, out, cache, node, node8, result):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
     run(['cc', '-O2', '-Wall', '-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2', service / 'map-quota.c', '-o', service / 'map-quota'], result, 'quota-probe')
+    run([node, 'tools/build_overlay_samples.js'], result, 'overlay-file-samples')
     run([sys.executable, 'tools/pack_voice.py', '--out', out], result, 'pack-voice')
     packed_voice = payload(voice_out)
     for name in ('map-quota', 'map-quotas.js', 'map-write-test.js', 'audio-report.js', 'hdd-mounts.js', 'voice.js'):
@@ -138,7 +139,7 @@ def build(lock, out, cache, node, node8, result):
                  'road-guidance', 'approach-trajectory', 'adjacent-roads', 'trajectory-curve',
                  'vehicle-motion', 'region-cache', 'manual-launch', 'manual-supervisor',
                  'overspeed-beeper', 'notification-priority', 'hud-spacing', 'menu-selection',
-                 'pulse-music-duck', 'mixer-settings', 'overlay-runtime'):
+                 'pulse-music-duck', 'mixer-settings', 'overlay-runtime', 'overlay-files'):
         run([node, 'tests/' + test + '.test.js'], result, test)
     run([node8, 'tests/country-maps.test.js'], result, 'country-maps-node8')
     run([node8, 'tests/city-map-hdd.test.js'], result, 'city-map-hdd-node8')
@@ -181,7 +182,17 @@ def build(lock, out, cache, node, node8, result):
             os.environ['BMW_GPU_WIRE'] = env_before
     run([sys.executable, 'tests/no-native-bar.py', out], result, 'no-native-bar')
     catalog = json.loads((out / 'store/catalog.json').read_text('utf8'))
-    assert len(catalog['components']) == 2
+    assert len(catalog['components']) == 3
+    assert catalog['components'][0]['requires']['speedcam-cluster'] == catalog['components'][2]['version']
+    packed_cluster = payload(out / catalog['components'][2]['artifact']['name'])
+    helper = json.loads(packed_cluster['component.json'])
+    assert helper['deactivate'] == ['cluster.js', '--restore']
+    assert helper['requires'] == catalog['components'][2]['requires']
+    assert packed_cluster['files/cluster.js'] == (ROOT / 'native/speedcam-cluster/cluster.js').read_bytes().replace(b'\r\n', b'\n')
+    assert b'/var/opt/speedcam-cluster/current/cluster.js' in packed_cluster['units/speedcam-cluster.service']
+    run([node8, 'tests/cluster-priority.test.js'], result, 'cluster-priority-node8')
+    run([node8, 'tests/speedcam-cluster.test.js'], result, 'cluster-service-node8')
+    run([node8, 'tests/slot105.test.js', js], result, 'slot105-node8')
     for row in catalog['components']:
         artifact = row['artifact']
         verify((out / artifact['name']).read_bytes(), {'bytes': artifact['size'], 'sha256': artifact['sha256']})

@@ -1,7 +1,7 @@
 {
   "id": "bmwcaminfo-voice",
   "kind": "tool",
-  "version": "0.1.57",
+  "version": "0.1.58",
   "license": "MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later",
   "title": "BMW Camera Voice Service",
   "description": "ALSA voice and beeper mixer, M4A compatibility mode, experimental private PulseAudio + Overlay",
@@ -13,6 +13,41 @@
     "ID7"
   ],
   "files": [
+    {
+      "path": "overlay-files.js",
+      "from": "overlay-files.js",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/camera-500-24.wav",
+      "from": "audio/volume-40/camera-500-24.wav",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/camera-500-48.wav",
+      "from": "audio/volume-40/camera-500-48.wav",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-camera-500-24.wav",
+      "from": "audio/volume-40/de-camera-500-24.wav",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/de-camera-500-48.wav",
+      "from": "audio/volume-40/de-camera-500-48.wav",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/en-camera-500-24.wav",
+      "from": "audio/volume-40/en-camera-500-24.wav",
+      "mode": "0644"
+    },
+    {
+      "path": "audio/volume-40/en-camera-500-48.wav",
+      "from": "audio/volume-40/en-camera-500-48.wav",
+      "mode": "0644"
+    },
     {
       "path": "wav-output.js",
       "from": "wav-output.js",

@@ -33,7 +33,8 @@ function drawHudRaster(cv,pixels,zoom,widgetTop){
 }
 
 class RadarWidget {
- constructor(widget){
+ constructor(widget,probe){
+  this.probe=probe;
   this.widget=widget;
   this.sent=new Map();this.nextHidden=0;this.nextImage=0;this.pngTotal=0;this.lastDraw=0;
   this.map=new (require('./map-widget').MapWidget)();
@@ -78,21 +79,23 @@ class RadarWidget {
   // Retry a stationary frame after transport/reconnection errors as well.
   const blinking=event&&fullHud.shouldBlink(event)&&visible.some(i=>i.big);
   const pulse=blinking?Math.round(255*(output.blinkTimer!=null?output.blinkOpacity:pulseOpacity(now%1000))):0;
-  const frameKey=i=>i.big?fit.key+key+'|'+pulse+'|'+(intro?intro.key:''):key;
+  const trial=this.probe&&this.probe.active;
+  const mode=!event&&trial&&trial.ready&&Object.keys(trial.r.sent).length?trial.r.mode:'';
+  const frameKey=i=>i.big?fit.key+key+'|'+pulse+'|'+(intro?intro.key:''):key+mode;
   const pending=visible.filter(i=>{const last=this.sent.get(i.spawnId);return !last||last.key!==frameKey(i)||now>=last.refreshAt;});
   if(!pending.length)return;
   const big=pending.filter(i=>i.big);
   for(const instance of pending){
    const previous=this.sent.get(instance.spawnId);
    const refresh=!previous||now>=previous.refreshAt;
-   // The Drive Recorder template hides BackgroundImage1 at its smallest size.
+   // Keep the native small text outside the temporary ResourceId test.
    // Its dynamic text fields accept ASCII in the pinned kit.
    const upper=event?metres+' m':status?(status==='off'?'OFF':'GPS: '+status.toUpperCase()):
     (velocity===null?'':velocity+' km/h');
    const limit=event&&event.camera.limit;
    const lower=event?(limit>0?limit+' km/h':'')+(event.type==='speeding'?'  !':''):
     status?'':'Radar';
-   const cells=instance.big?['','']:[upper,lower];
+   const cells=instance.big||mode==='banner'?['','']:mode?['TEST','']:[upper,lower];
    ['TextRecordings','TextCam'].forEach((name,index)=>{
     if(refresh||previous.cells[index]!==cells[index])widget.set(instance.spawnId,name,cells[index],'Text');
    });

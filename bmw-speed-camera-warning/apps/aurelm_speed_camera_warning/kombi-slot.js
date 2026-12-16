@@ -13,6 +13,6 @@ function binding(text){
  const enabled=slot&&[1,2].indexOf(Number(slot[1]))>=0;
  const free=!!enabled&&!/\bmap\s+[1-9]/i.test(slot[2])&&(!slot[2]||/^(?:none|empty|-)$/i.test(slot[2])||/\bmap 0\b/.test(slot[2]));
  const conflict=!!(panel&&hud&&panel.scene===hud.scene);
- return {panel,hud,free,conflict,verified:!!(panel&&panel.slot===0x105&&!conflict&&(!slot||enabled))};
+ return {panel,hud,free,conflict,verified:!!(panel&&panel.slot===0x105&&panel.scene===0x010004f1&&hud&&!conflict&&(!slot||enabled))};
 }
 module.exports={target,binding};

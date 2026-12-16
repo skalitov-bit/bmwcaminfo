@@ -1,0 +1,70 @@
+'use strict';
+const assert=require('assert'),path=require('path');
+const root=path.resolve(process.argv[2]||path.join(__dirname,'../apps/aurelm_speed_camera_warning'));
+const {WidgetProbe}=require(path.join(root,'widget-probe'));
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+(async()=>{
+ let now=100,moving=false,warning=false,change;
+ const options={now:()=>now,moving:()=>moving,warning:()=>warning};
+ const missing=new WidgetProbe(null,options);
+ missing.start('icon');assert.strictEqual(missing.report().icon.state,'unavailable');
+ const small={spawnId:10,big:false,visible:false},big={spawnId:20,big:true,visible:true};
+ let slots=[big],writes=[],created=[],registered=new Set(),reject='',delayed;
+ const bundle={getResourceHandle:f=>registered.has(f)?1:null,
+  createResourceHandles:async names=>{created=names;for(const f of names)registered.add(f);}};
+ const w={ready:true,instances:()=>slots,onChange:f=>{change=f;},
+  comp:{getResourceBundle:()=>bundle,setValue:(id,cell,file,type)=>{
+   writes.push([id,cell,file,type]);
+   if(cell===reject)return Promise.reject(new Error('unsupported'));
+   return Promise.resolve();
+  }}};
+ const p=new WidgetProbe(w,options);
+ p.start('icon');assert.strictEqual(p.report().icon.state,'waiting');assert(!writes.length);
+ slots=[big,small];change();await settle();
+ assert.deepStrictEqual(created,['sc-empty.png','sc-camera.png']);
+ assert.deepStrictEqual(writes,[[10,'IconDR','sc-camera.png','ResourceId']]);
+ small.visible=true;change();await settle();assert.equal(writes.length,2);
+ assert.strictEqual(p.report().icon.visible,null);
+ p.confirm(true);assert.strictEqual(p.report().icon.visible,true);assert(!p.active);
+ assert.equal(writes.pop()[2],'sc-empty.png');
+ writes=[];p.start('banner');await settle();
+ assert.deepStrictEqual(writes,[[10,'BackgroundImage1','sc-banner.png','ResourceId']]);
+ p.confirm(false);assert.strictEqual(p.report().banner.visible,false);
+ assert.equal(writes.pop()[2],'sc-empty.png');
+ writes=[];p.start('cycle');await settle();
+ now+=1999;p.tick();assert.equal(writes.length,2);
+ now++;p.tick();now+=2000;p.tick();await settle();
+ assert.deepStrictEqual(writes.map(x=>x[2]),['sc-40.png','sc-40.png','sc-60.png','sc-60.png','sc-90.png','sc-90.png']);
+ assert(writes.every(x=>x[0]===10&&x[3]==='ResourceId'));
+ now+=26000;p.tick();assert(!p.active);assert.equal(p.report().cycle.state,'expired');
+ assert(writes.slice(-2).every(v=>v[2]==='sc-empty.png'));
+ assert.deepStrictEqual(Object.keys(p.report()),['icon','banner','cycle']);
+ p.start('cycle');await settle();writes=[];small.big=true;change();
+ assert.deepStrictEqual(writes,[[10,'IconDR','sc-empty.png','ResourceId']]);
+ p.stop();small.big=false;
+ p.start('icon');await settle();moving=true;p.tick();assert(!p.active);
+ assert.equal(p.report().icon.state,'moving');writes=[];p.start('banner');assert(!writes.length);
+ moving=false;p.start('banner');await settle();warning=true;p.tick();
+ assert.equal(p.report().banner.state,'warning');assert(!p.active);
+ warning=false;reject='IconDR';p.start('cycle');await settle();
+ assert(p.report().cycle.error.includes('unsupported'));assert.equal(p.report().cycle.sent.BackgroundImage1,1);
+ p.stop();reject='';registered.clear();writes=[];
+ bundle.createResourceHandles=()=>new Promise(resolve=>{delayed=resolve;});
+ p.start('cycle');p.stop();delayed();await settle();assert(!writes.length);
+ p.start('banner');slots=[big];delayed();await settle();assert(!writes.length);p.stop();
+ slots=[small];bundle.createResourceHandles=()=>Promise.reject(new Error('bundle'));
+ p.start('icon');await settle();assert.equal(p.report().icon.state,'error');assert(!p.active);
+ assert(!writes.length);assert(JSON.stringify(p.report()).length<1200);
+ if(process.argv[2]){
+  const {RadarWidget}=require(path.join(root,'radar-widget'));
+  const labels={};w.set=(id,key,value)=>{labels[key]=value;};
+  bundle.createResourceHandles=async()=>{};
+  const radar=new RadarWidget(w,p);
+  const draw=()=>radar.update({current:null},true,0,null,'medium');
+  draw();assert.equal(labels.TextCam,'Radar');
+  p.start('cycle');await settle();draw();assert.equal(labels.TextRecordings,'TEST');
+  p.start('banner');await settle();draw();assert.equal(labels.TextRecordings,'');assert.equal(labels.TextCam,'');
+  p.stop();draw();assert.equal(labels.TextCam,'Radar');assert.equal(labels.TextRecordings,'0 km/h');
+ }
+ console.log('PASS small ResourceId, cycle, hidden/home, timeout, feedback, resize, motion, warning, failures, cancellation and reset');
+})().catch(e=>{console.error(e);process.exitCode=1;});

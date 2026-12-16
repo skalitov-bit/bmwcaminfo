@@ -19,6 +19,9 @@ const ctx={dataDir:tmp,canvas:()=>native?new native.Recorder(1600,520):previewDi
     log:{info:()=>{},warn:s=>warnings.push(String(s))},
     settings:{get:k=>settings[k],set:(k,v)=>{settings[k]=v;},onChange:fn=>{changeHandler=fn;}},
     ui:{visible:(id,on)=>{nativeButtonState[id]=on;},enabled:()=>{},image:(id,image)=>{images++;pageTargets=image.targets||[];lastCanvas=native?native.play(image.words(),new Canvas(1600,520)):image;},onClick:(k,fn)=>{buttons[k]=fn;},isVisible:()=>true,onVisible:fn=>{visibleHandler=fn;}}};
+const widgetWrites=[];
+ctx.widget={ready:false,instances:()=>[{spawnId:33,big:false,visible:true}],set:()=>{},
+ comp:{setValue:(...args)=>{widgetWrites.push(args);return Promise.resolve();}}};
 const titleWrites=[];
 if(process.env.BMW_TITLE_TEST)ctx.ui.comp=name=>name==='MAIN_TITLE'?{setValue(row,cell,id,type){
  assert.deepStrictEqual([row,cell,type],[0,'Text','StringId']);titleWrites.push(id);return Promise.resolve(true);
@@ -65,7 +68,13 @@ let lastGpsOutput;
 let clusterFixture;
 class Cluster {constructor(o){clusterFixture=this;this.kombiTarget=o.kombiTarget||'map';this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiTarget(t){this.kombiTarget=t;this.slotVerified=t==='slot105';}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
 let audioDiagnostic,audioWizard;const audioRequests=[];
-class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnostics {constructor(change,options){super(change,options);audioDiagnostic=this;}async request(r){audioRequests.push(r);if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'1'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:25,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
+class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnostics {constructor(change,options){super(change,options);audioDiagnostic=this;}async request(r){audioRequests.push(r);
+ if(r.action==='audio-file-history')return {ok:true,fileProbeProtocol:1,probes:{history:[]}};
+ if(r.action==='audio-file-probe'||r.action==='audio-file-feedback'){
+  if(r.test)this.fileTest=r.test;
+  return {ok:true,fileProbeProtocol:1,record:{id:'demo',test:this.fileTest,playerAccepted:true,completed:true,hearing:r.hearing||'unknown'}};
+ }
+ if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'1'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:25,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
 const replacements={
  './runtime-recovery':{RuntimeRecovery:class extends appRequire('./runtime-recovery').RuntimeRecovery{constructor(o){super(Object.assign({},o,{now:()=>recoveryClock,setInterval:()=>0,clearInterval:()=>{}}));recoveryFixture=this;}}},
  './vehicle-speed':{VehicleSpeed:class extends appRequire('./vehicle-speed').VehicleSpeed{constructor(ctx){super(ctx,{now:()=>motionClock===null?Date.now():motionClock});vehicleFixture=this;}}},
@@ -677,6 +686,8 @@ async function run(){
       await press('motion-diagnostics');assert(texts.includes('GPS / СКОРОСТЬ'),'Joystick opens the motion diagnostics page');
       await press('motion-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick returns from motion diagnostics');
       await press('engineering-system');assert(texts.includes('СИСТЕМА И БАЗА'));await press('system-back');await press('engineering-back');await press('settings-displays');
+      save('displays-new');await press('settings-cluster-layer');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('displays-layer');
+      await press('kombi-back');assert(pageTargets.some(t=>t.key==='settings-cluster-layer'));
       await press('settings-widget-fit');assert.equal(settings.widget_fit,'large');
       await press('settings-widget-fit');assert.equal(settings.widget_fit,'small');
       await press('settings-widget-fit');assert.equal(settings.widget_fit,'medium');
@@ -696,7 +707,12 @@ async function run(){
       for(let i=0;i<10;i++)await press('nav-SETTINGS');
       await press('engineering-audio');assert(texts.includes('ПРОВЕРКА АУДИОКАНАЛОВ'));save('audio-channels-empty');
       assert(!pageTargets.some(t=>t.key.startsWith('action-')),'Audio page hides native actions');
-      assert.deepStrictEqual(pageTargets.filter(t=>t.key.startsWith('audio-')).map(t=>t.key),['audio-overlay','audio-force-notifications','audio-file','audio-pulse','audio-pulse-clean','audio-wav48-file','audio-wav48-live','audio-report-phone','audio-back','audio-mixer']);
+      assert.deepStrictEqual(pageTargets.filter(t=>t.key.startsWith('audio-')).map(t=>t.key),['audio-overlay','audio-force-notifications','audio-file','audio-pulse','audio-pulse-clean','audio-wav48-file','audio-wav48-live','audio-report-phone','audio-back','audio-mixer','audio-files']);
+      await press('audio-files');assert.equal(audioDiagnostic.screen,'files');save('overlay-files');
+      for(const id of ['m4a-installed','m4a-temp','wav24-installed','wav48-installed','wav48-temp'])assert(pageTargets.some(t=>t.key==='file-'+id));
+      await press('file-wav48-temp');assert.equal(audioRequests.slice(-1)[0].test,'wav48-temp');save('overlay-listening');
+      await press('file-silent');assert.equal(audioRequests.slice(-1)[0].hearing,'silent');save('overlay-silent');
+      await press('file-back');assert.equal(audioDiagnostic.screen,'channels');
       await press('audio-mixer');assert.equal(audioDiagnostic.screen,'mixer');save('mixer-default');
       for(const key of ['mixer-voice-down','mixer-voice-up','mixer-beeper-down','mixer-beeper-up','mixer-duck-down','mixer-duck-up','mixer-music-duck','mixer-listen','mixer-save','mixer-reset','mixer-back'])assert(pageTargets.some(t=>t.key===key),'Joystick '+key);
       await press('mixer-voice-down');await press('mixer-beeper-down');await press('mixer-duck-up');await press('mixer-music-duck');assert.equal(audioDiagnostic.mixerPanel.values.musicDuck,false);save('mixer-draft');
@@ -749,14 +765,51 @@ async function run(){
       await press('audio-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'));
       assert(!pageTargets.some(t=>['engineering-carplay-duck','engineering-audio-wizard'].includes(t.key)));
       assert(pageTargets.some(t=>t.key==='engineering-displays'));save('engineering-current');
+      await press('engineering-widget');
+      for(const key of ['icon','banner','cycle','back'])assert(pageTargets.some(t=>t.key==='widget-'+key));
+      save('widget-tests');
+      ctx.widget.ready=true;
+      const parked=vehicleFixture.snapshot;
+      vehicleFixture.snapshot=()=>({valid:true,speedKmh:0});gpsHandler({state:'lost',fix:null});
+      await press('widget-cycle');
+      visibleHandler('MAIN',false);await settle();visibleHandler('MAIN',true);await settle();
+      assert.deepStrictEqual(widgetWrites[0],[33,'IconDR','sc-40.png','ResourceId']);
+      assert(pageTargets.some(t=>t.key==='widget-stop'));
+      save('widget-running');await press('widget-yes');
+      assert(!pageTargets.some(t=>t.key==='widget-stop'));
+      assert.equal(widgetWrites[widgetWrites.length-1][2],'sc-empty.png');
+      const widgetReport=await audioDiagnostic.o.storageReport();
+      assert.equal(widgetReport.schema,1);
+      assert.strictEqual(widgetReport.widgetTests.cycle.visible,true);
+      assert(widgetReport.widgetTests.cycle.sent.BackgroundImage1>0);
+      assert(widgetReport.widgetTests.cycle.sent.IconDR>0);
+      ctx.widget.ready=false;vehicleFixture.snapshot=parked;
+      await press('widget-back');
       assert.equal(clusterFixture.kombiTarget,'map');
       await press('engineering-kombi-target');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('engineering-layers');
       await press('kombi-slot105');assert.equal(clusterFixture.kombiTarget,'map','Unverified slot must not be used');
       clusterFixture.cr.targets+=',panel:1920x720';
-      clusterFixture.cr.status=()=>clusterFixture.cr.emit('status','target panel: slot 0x105 scene 0x10004f1 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle');
-      await press('kombi-slot105');await new Promise(resolve=>setImmediate(resolve));
-      assert.equal(settings.kombi_target,'slot105');assert.equal(clusterFixture.kombiTarget,'slot105');save('engineering-slot105');
-      await press('kombi-panel');assert.equal(settings.kombi_target,'panel');assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
+      const helper=appRequire('./slot105-trial').Service.prototype,originalSend=helper.send;
+      const snapshot=vehicleFixture.snapshot;
+      vehicleFixture.snapshot=()=>({valid:true,speedKmh:0});gpsHandler({state:'lost',fix:null});
+      let routeMode='stock';
+      clusterFixture.cr.status=()=>{
+       const bound=routeMode!=='stock';
+       clusterFixture.slotVerified=bound&&clusterFixture.kombiTarget==='slot105';
+       clusterFixture.layers.map=clusterFixture.slotVerified?'panel':null;
+       clusterFixture.cr.emit('status','target panel: slot '+(bound?'0x105 scene 0x10004f1':'0x203 scene 0x1000400')+' 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle\nslot 0x105 status 1: none');
+      };
+      helper.send=async cmd=>{
+       if(cmd!=='status'){routeMode=cmd==='try'?'trial':cmd==='keep'?'kept':'stock';clusterFixture.cr.status();}
+       return routeMode;
+      };
+      await press('kombi-slot105');
+      for(let i=0;i<60&&settings.kombi_target!=='slot105';i++)await new Promise(r=>setTimeout(r,100));
+      assert.equal(settings.kombi_target,'slot105',texts.slice(-12).join('|'));assert.equal(routeMode,'kept');
+      assert.equal(clusterFixture.kombiTarget,'slot105');save('engineering-slot105');
+      await press('kombi-panel');assert.equal(settings.kombi_target,'panel');assert.equal(routeMode,'stock');
+      assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
+      helper.send=originalSend;vehicleFixture.snapshot=snapshot;
       tapHandler(500,172);assert.equal(settings.kombi_target,'map');assert.equal(clusterFixture.kombiTarget,'map');
       await press('kombi-back');
       const engineeringVoiceCount=voiceTests;

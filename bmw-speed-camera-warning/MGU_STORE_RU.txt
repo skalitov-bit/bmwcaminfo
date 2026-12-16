@@ -1,31 +1,28 @@
-SpeedCAM **0.9.119 gps test version** · BMW Camera Voice Service **0.1.57**
+SpeedCAM **0.9.120 gps test version** · BMW Camera Voice Service **0.1.58** · SpeedCAM Cluster Service **0.1.0**
 
 ### Русский
-- Виджеты «Карта» и «Радар» получили три размера графики в настройках дисплеев. Обновлены отрисовка дорог, размещение баннера с расстоянием и лимитом и диагностика виджетов.
-- На экране «Радар» появились крупные значки контроля скорости, ремня и телефона. На радаре и баннере карты можно исключить точку из уведомлений с подтверждением.
-- Карты автоматически группируются по странам, включая Казахстан. Обновлено восстановление управления джойстиком. В диагностике доступен экспериментальный слот 0x105 для приборки. По умолчанию выбран MAP.
-- В звуковом сервисе 0.1.57 можно сохранить Pulse Clean, WAV 48 FILE и LIVE с Overlay. Добавлен ускоряющийся бипер во время голоса. M4A и PulseAudio сохранены. Тест голоса использует язык меню.
+- MGU Store автоматически устанавливает SpeedCAM Cluster Service. В инженерном меню можно проверить и сохранить слот 0x105 для приборки вместе с HUD. MAP остаётся режимом по умолчанию. Смена слота перезапускает графический сервис. Проверяйте на стоянке.
+- Исправлена смена языка голосовых предупреждений во время работы приложения. В сравнении M4A и WAV через Overlay доступны пять проб одной фразы без бипера. Результаты входят в диагностический отчёт.
+- Для малого виджета добавлены проверки значка камеры, баннера и смены знаков 40 / 60 / 90. Выберите пробу, нажмите HOME и после возврата отметьте, было ли видно изображение. Проба длится до 30 секунд. Поддержка графики зависит от MGU.
 
 ### English
-- Choose one of three graphic sizes for the Map and Radar widgets in display settings. Updated road rendering, distance and speed limit placement, and widget diagnostics.
-- Radar shows larger icons for speed, seat belt and phone checks. Exclude a point from alerts on Radar or the map banner after confirmation.
-- Maps are automatically grouped by country, including Kazakhstan. Updated iDrive controller recovery. Diagnostics offers experimental cluster slot 0x105. MAP remains the default.
-- Voice service 0.1.57 adds saved Pulse Clean and WAV 48 FILE/LIVE modes with Overlay and an accelerating beeper during voice alerts. M4A and PulseAudio remain available. Voice tests follow the menu language.
+- MGU Store installs SpeedCAM Cluster Service automatically. Test and save slot 0x105 for the instrument cluster alongside the HUD in the engineering menu. MAP remains the default. Switching slots restarts the graphics service. Test while parked.
+- Fixed voice language switching while the app is running. Five M4A and WAV tests with Overlay use the same phrase without the beeper. Results appear in the diagnostic report.
+- Test the small widget with a camera icon, a banner or cycling 40 / 60 / 90 signs. Press HOME, then return to SpeedCAM to record whether the image appeared. Tests last up to 30 seconds. Graphics support depends on the MGU.
 
 ### Deutsch
-- In den Anzeigeeinstellungen stehen drei Grafikgrößen für die Karten- und Radar-Widgets zur Wahl. Straßendarstellung, Position von Entfernung und Tempolimit sowie Widget-Diagnose wurden überarbeitet.
-- Größere Symbole im Radar zeigen Geschwindigkeits-, Gurt- und Handykontrollen an. Im Radar oder Kartenbanner lassen sich Warnungen für einzelne Punkte nach Bestätigung deaktivieren.
-- Karten werden automatisch nach Ländern gruppiert, einschließlich Kasachstan. Die Wiederherstellung der iDrive-Bedienung wurde überarbeitet. In der Diagnose steht der experimentelle Slot 0x105 für das Kombiinstrument zur Wahl. MAP bleibt voreingestellt.
-- Der Audiodienst 0.1.57 unterstützt speicherbare Modi für Pulse Clean und WAV 48 FILE/LIVE mit Overlay sowie einen schneller werdenden Signalton während der Sprachausgabe. M4A und PulseAudio bleiben verfügbar. Der Sprachtest folgt der Menüsprache.
+- Der MGU Store installiert den SpeedCAM Cluster Service automatisch. Im Technikmenü lässt sich Slot 0x105 für das Kombiinstrument zusammen mit dem HUD testen und speichern. MAP bleibt voreingestellt. Beim Wechsel startet der Grafikdienst neu. Bitte im Stand testen.
+- Der Sprachwechsel für Warnansagen im laufenden Betrieb wurde korrigiert. Fünf M4A- und WAV-Tests mit Overlay verwenden dieselbe Ansage ohne Signalton. Die Ergebnisse stehen im Diagnosebericht.
+- Testen Sie das kleine Widget mit einem Kamerasymbol, einem Banner oder wechselnden Schildern 40 / 60 / 90. Drücken Sie HOME und geben Sie nach der Rückkehr an, ob das Bild sichtbar war. Die Tests dauern bis zu 30 Sekunden. Die Grafikanzeige hängt von der MGU ab.
 
 ### Установка / Installation
 - cauliflowermossgrape/idrive7-apps — idrive7-renderd + mgu-inputgate
 - robertnisipeanu/idrive-apps — cluster-render
 - robertnisipeanu/mgu-store — mgu-uplink
 
-Проверьте наличие этих источников в MGU Store и обновите каталоги. Магазин установит недостающие компоненты и звуковой сервис. Для установки с USB без интернета заранее установите внешние зависимости. Файл .mgu содержит только приложение.
-Check these sources in MGU Store and refresh the catalogs. The Store installs missing components and the audio service. Before an offline USB installation, install the external dependencies. The .mgu file contains only the app.
-Prüfen Sie diese Quellen im MGU Store und aktualisieren Sie die Kataloge. Der Store installiert fehlende Komponenten und den Audiodienst. Installieren Sie die externen Abhängigkeiten vor der Offline-Installation per USB. Die .mgu-Datei enthält nur die App.
+Проверьте наличие этих источников в MGU Store и обновите каталоги. Магазин установит недостающие компоненты, звуковой сервис и SpeedCAM Cluster Service. Для установки с USB без интернета заранее установите внешние зависимости. Файл .mgu содержит только приложение.
+Check these sources in MGU Store and refresh the catalogs. The Store installs missing components, the audio service and SpeedCAM Cluster Service. Before an offline USB installation, install the external dependencies. The .mgu file contains only the app.
+Prüfen Sie diese Quellen im MGU Store und aktualisieren Sie die Kataloge. Der Store installiert fehlende Komponenten, den Audiodienst und SpeedCAM Cluster Service. Installieren Sie die externen Abhängigkeiten vor der Offline-Installation per USB. Die .mgu-Datei enthält nur die App.
 
 Проверено в эмуляторе. На автомобиле версия пока не проверена. / Tested in the emulator. Vehicle testing is pending. / Im Emulator getestet. Der Test im Fahrzeug steht noch aus.
 

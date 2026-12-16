@@ -16,6 +16,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 'aurelm_speed_camera_warning'
 VOICE_ID = 'bmwcaminfo-voice'
+CLUSTER_ID = 'speedcam-cluster'
 # External store tools. The app speaks cluster-render v1 and reads uplink leases.
 SERVICE_REQUIREMENTS = {'cluster-render': '0.5.7', 'mgu-uplink': '0.7.11'}
 STORE_COPY = {
@@ -65,6 +66,12 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
         raise ValueError('Expected GitHub owner/repository')
     app = json.loads((ROOT / 'apps' / APP_ID / 'app.json').read_text(encoding='utf-8'))
     voice = json.loads((ROOT / 'native' / VOICE_ID / 'component.json').read_text(encoding='utf-8'))
+    from pack_voice import pack_component
+    cluster_root = ROOT / 'native' / CLUSTER_ID
+    cluster = json.loads((cluster_root / 'component.json').read_text(encoding='utf-8'))
+    if cluster['id'] != CLUSTER_ID or cluster['kind'] != 'tool':
+        raise ValueError('Invalid cluster component')
+    clusterfile = pack_component(artifacts, cluster_root, cluster)
     appfile = artifacts / (APP_ID + '@' + app['version'] + '.tgz')
     voicefile = artifacts / (VOICE_ID + '@' + voice['version'] + '.tgz')
     graphics = json.loads((ROOT / 'tools' / 'renderer-dependency.json').read_text(encoding='utf-8'))
@@ -93,10 +100,13 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
     rows = [
         entry(appfile, APP_ID, app['version'], 'app', 'SpeedCAM',
               texts['en']['description'],
-              {**graphics['requires'], **SERVICE_REQUIREMENTS, VOICE_ID: voice['version']}),
+              {**graphics['requires'], **SERVICE_REQUIREMENTS, VOICE_ID: voice['version'], CLUSTER_ID: cluster['version']}),
         entry(voicefile, VOICE_ID, voice['version'], 'tool', voice['title'],
               'Голосовые уведомления и бипер SpeedCAM. Устанавливается магазином вместе с приложением.',
               voice.get('requires', {}), True),
+        entry(clusterfile, CLUSTER_ID, cluster['version'], 'tool', cluster['title'],
+              cluster['description'], cluster['requires']),
+
     ]
     rows[0]['texts'] = texts
     # Store uses the manifest title to adopt a tool whose old source disappeared.
@@ -108,6 +118,11 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
         'en': {'title': 'SpeedCAM audio service', 'description': rows[1]['description']},
         'de': {'title': 'SpeedCAM-Audiodienst',
                'description': 'Sprachwarnungen auf Deutsch, Englisch und Russisch sowie Signaltöne. Wird automatisch zusammen mit SpeedCAM installiert.'},
+    }
+    rows[2]['texts'] = {
+        'ru': {'description': 'Управляет слотом 0x105 приборки без вытеснения штатного содержимого BMW.'},
+        'en': {'description': cluster['description']},
+        'de': {'description': 'Steuert Slot 0x105 im Kombiinstrument, ohne BMW-Inhalte zu verdrängen.'},
     }
     icon = ROOT / 'apps' / APP_ID / 'icon.png'
     if not icon.is_file() or icon.stat().st_size > 128 * 1024 or icon.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
@@ -125,7 +140,7 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
     # USB is an offline copy of the same source, so later online updates keep their origin.
     usb.mkdir(parents=True, exist_ok=True)
     local = json.loads(json.dumps(catalog))
-    for row, file in zip(local['components'], (appfile, voicefile)):
+    for row, file in zip(local['components'], (appfile, voicefile, clusterfile)):
         row['artifact']['url'] = file.name
         shutil.copyfile(file, usb / file.name)
     shutil.copyfile(icon, usb / 'SpeedCAM.png')

@@ -208,7 +208,14 @@ shared.close();assert.equal(timers.size,0);console.log('PASS HUD editor: product
  s=sockets[sockets.length-1];s.hello();c.cr.emit('status',original);
  assert(!s.messages.some(m=>m.target==='map'||m.target==='panel'));
  assert(!c.layers.map&&c.cr.layers.get(c.layers.hud).opts.visible);
+ c.cr.emit('status',routed.replace('10004f1','10004f0'));assert(!c.layers.map&&c.layers.hud);
  c.cr.emit('status',routed);assert(c.layers.map);
+ for(let i=0;i<3;i++){
+  c.clear();assert(!c.cr.layers.get(c.layers.map).opts.visible);
+  c.show(event);
+  assert(c.cr.layers.get(c.layers.map).opts.visible&&c.cr.layers.get(c.layers.hud).opts.visible);
+  assert(!s.messages.some(m=>m.target==='map'||m.contend===1||m.exclusive===1));
+ }
  c.cr.emit('status',original);assert(!c.layers.map&&c.layers.hud);
  c.setKombiTarget('map');assert.equal(c.cr.layers.get(c.layers.map).opts.target,'map');
  c.close();assert.equal(timers.size,0);

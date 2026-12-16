@@ -1,6 +1,6 @@
 {
-  "version": "0.9.119",
-  "ru": "Три размера графики виджетов. На радаре видны типы контроля, точку можно исключить из уведомлений. Карты сгруппированы по странам. Добавлены Pulse Clean и WAV 48 FILE/LIVE. Тест голоса учитывает выбранный язык.",
-  "en": "Three widget sizes, radar control icons and point exclusions. Maps are grouped by country. Added Pulse Clean and WAV 48 FILE/LIVE. Voice tests use the selected language.",
-  "de": "Drei Grafikgrößen für Widgets, Kontrollsymbole im Radar und Ausschluss einzelner Punkte. Karten nach Ländern gruppiert. Neu sind Pulse Clean und WAV 48 FILE/LIVE. Der Sprachtest nutzt die gewählte Sprache."
+  "version": "0.9.120",
+  "ru": "SpeedCAM Cluster Service устанавливается автоматически. Режим 0x105 для приборки сохраняется и работает совместно с HUD. По умолчанию выбран MAP. Исправлена смена языка голосовых предупреждений. Добавлены пять проверок M4A и WAV через Overlay и три проверки малого виджета.",
+  "en": "SpeedCAM Cluster Service installs automatically. Save cluster slot 0x105 for use alongside the HUD. MAP remains the default. Fixed voice language switching. Added five M4A and WAV tests with Overlay and three small widget tests.",
+  "de": "SpeedCAM Cluster Service wird automatisch installiert. Slot 0x105 lässt sich für den Betrieb mit dem HUD speichern. MAP bleibt voreingestellt. Sprachwechsel für Warnansagen korrigiert. Neu sind fünf M4A- und WAV-Tests mit Overlay und drei Tests für das kleine Widget."
 }

@@ -1,4 +1,5 @@
 {
+ "WIDGET_TESTS":["Малый виджет","Small widget","Kleines Widget"],
  "MAP":["Карта камер","Camera map","Blitzerkarte"],
  "RADAR":["Радар","Radar","Radar"],
  "ADD":["Добавить камеру","Add camera","Blitzer hinzufügen"],
@@ -24,6 +25,7 @@
  "ENGINEERING":["Диагностика","Diagnostics","Diagnose"],
  "MOTION_DIAGNOSTICS":["GPS и скорость","GPS and speed","GPS und Tempo"],
  "AUDIO_CHANNELS":["Каналы звука","Audio channels","Audiokanäle"],
+ "OVERLAY_FILES":["M4A / WAV + Overlay","M4A / WAV + Overlay","M4A / WAV + Overlay"],
  "MIXER":["Микшер","Mixer","Mixer"],
  "BEEPER":["Звук бипера","Beeper sound","Signalton"],
  "REPORT":["Отчёт","Report","Bericht"],

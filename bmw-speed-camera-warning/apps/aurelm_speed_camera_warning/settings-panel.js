@@ -3,7 +3,7 @@ const {TYPES,enabled}=require('./notification-types');
 const {donut}=require('./support-panel');
 const i18n=require('./i18n');
 const titles=require('./page-titles.json');
-const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING',layers:'ENGINEERING'};
+const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING',layers:'ENGINEERING',widgets:'WIDGET_TESTS'};
 const choices={range:'mapcam_distance',threshold:'mapcam_excess',voice:'mapcam_voice'};
 const displayNames={kombi:'Приборка',hud:'HUD',both:'Приборка + HUD',off:'Выключено'};
 const graphite=['#171b20','#0b0d10'];
@@ -79,6 +79,28 @@ class SettingsPanel{
    foot('warning-setting-auto_monitor',930,322,'Автозапуск контроля',toggle('auto_monitor'),on('auto_monitor'));
    foot('settings-close',1264,316,'ЗАКРЫТЬ ПРОГРАММУ',goto('close'));return;
   }
+  if(page==='widgets'){
+   const t=s.widgetTest;
+   label('Добавьте малый виджет SpeedCAM на главный экран BMW.',270,top+22,1300,25);
+   label('На стоянке выберите пробу и нажмите HOME. Через 30 секунд вернутся обычные показания.',270,top+61,1300,22,C.muted);
+   const y=top+100;
+   [['icon','ЗНАЧОК КАМЕРЫ','IconDR'],['banner','БАННЕР','BackgroundImage1'],['cycle','СМЕНА ЗНАКОВ','40 / 60 / 90']].forEach(([mode,title,detail],i)=>{
+    const x=266+i*442;
+    cv.rampRect(x,y,430,122,0,t.mode===mode?['#861a28','#281014']:graphite);
+    center(title,x+215,y+43,390,28);center(detail,x+215,y+86,394,22,C.muted);
+    hit('widget-'+mode,x,y,430,122,()=>a.startWidget(mode));
+   });
+   label(t.message,270,y+172,1140,26,C.yellow);
+   if(t.seconds)right(t.seconds+' s',1560,y+172,132,27);
+   if(t.confirm){
+    label('Вернитесь в SpeedCAM и отметьте, было ли видно изображение.',270,y+226,1300,22,C.muted);
+    foot('widget-yes',636,288,'БЫЛО ВИДНО',()=>a.confirmWidget(true),t.visible===true);
+    foot('widget-no',936,288,'НЕ БЫЛО ВИДНО',()=>a.confirmWidget(false),t.visible===false);
+   }
+   foot('widget-back',266,228,'НАЗАД',a.backWidgets);
+   if(t.seconds)foot('widget-stop',1250,330,'ОСТАНОВИТЬ ПРОБУ',a.stopWidget);
+   return;
+  }
   if(page==='layers'){
    const y=top+54;
    label('Выберите режим вывода',270,top+22,900,23,C.muted);
@@ -89,12 +111,12 @@ class SettingsPanel{
     center(['MAP','PANEL','SLOT 0x105'][i],x+229,y+56,310,30);
     hit('kombi-'+value,x,y,430,112,()=>a.chooseLayer(value));
    });
-   label(s.layerMessage||'Для сохранения 0x105 назначьте этот слот слою PANEL в cluster-render.',270,y+153,1300,24,C.yellow);
-   label('Проба на стоянке покажет Стрелку на приборке и HUD. Выбранный режим не изменится.',270,y+205,1300,21);
-   label('Если нужна смена слота, Cluster Slot Lab перезапустит общий графический сервис.',270,y+245,1300,21,C.muted);
-   label('Возможны перерывы в работе других приложений. Автовозврат в течение 30 секунд.',270,y+281,1300,21,C.muted);
+   label(s.layerMessage||'Выбор 0x105 запустит проверку на стоянке и сохранит режим при успехе.',270,y+153,1300,24,C.yellow);
+   label('Кнопка «Проба» покажет Стрелку на приборке и HUD без сохранения.',270,y+205,1300,21);
+   label('При смене слота SpeedCAM Cluster Service перезапустит графический сервис.',270,y+245,1300,21,C.muted);
+   label('Временная проба завершится автоматически. Возможен перерыв в работе других приложений.',270,y+281,1300,21,C.muted);
    foot('kombi-back',266,230,'НАЗАД',a.backLayer);
-   foot('kombi-trial',1030,550,s.layerBusy?'ОСТАНОВИТЬ ПРОБУ':'ПРОБА 0x105 + HUD',a.trySlot);
+   foot('kombi-trial',1030,550,s.layerBusy?'ОСТАНОВИТЬ ПРОБУ':'ПРОБА 0x105 + HUD',()=>a.trySlot(false));
    return;
   }
   if(page==='eng'){
@@ -104,7 +126,9 @@ class SettingsPanel{
     ['engineering-displays','screens','ЛОГ HUD + ПРИБОРКА','Совместный вывод',a.log],
     ['engineering-kombi-target','layer','СЛОЙ ПРИБОРКИ',s.layer,a.layer],
     ['engineering-phone','phone','ОТЧЁТ НА ТЕЛЕФОН','Доступ по Wi-Fi',a.phone]]);
-   foot('engineering-back',266,196,'НАЗАД',a.home);label(s.status||'Проверяйте на стоянке',486,487,575,18,C.muted);
+   foot('engineering-back',266,196,'НАЗАД',a.home);
+   foot('engineering-widget',476,270,'МАЛЫЙ ВИДЖЕТ',a.widgets);
+   label(s.status||'Проверяйте на стоянке',760,487,306,18,C.muted);
    foot('engineering-test',1080,500,'ТЕСТ ГОЛОСА И ДИСПЛЕЕВ',a.test);return;
   }
   if(page==='close'){
@@ -124,22 +148,23 @@ class SettingsPanel{
     hit('display-'+k,266,y,650,step-8,()=>a.display(k));
    });
    cv.fillRect(930,top,650,442-top,C.panel);
-   const hudHeight=442-top-222;
+   const hudHeight=114;
    label('Проекция на стекло',964,top+hudHeight*.19,560,22,C.muted);
    label(i18n.t(s.hud.banner==='short'?'Сокращённый':'Полный')+' / '+s.hud.scale+'%',964,top+hudHeight*.48,550,33);
    label(s.hud.stripe?'Полоса включена':'Полоса выключена',964,top+hudHeight*.79,555,22,C.muted);
    const fit=require('./widget-layout').layout(s.get('widget_fit'));
    const controls=[
+    ['settings-cluster-layer','СЛОЙ ПРИБОРКИ',s.savedLayer==='slot105'?'0x105':(s.savedLayer||'map').toUpperCase(),a.layer],
     ['settings-hud-position','Настроить HUD',null,a.hud],
     ['settings-large-widget','Большой виджет',s.get('large_widget')==='radar'?'РАДАР':'КАРТА',a.toggleWidget],
     ['settings-widget-fit','Размер графики',fit.label,a.resizeWidget]
    ];
    controls.forEach(([key,title,detail,run],i)=>{
-    const y=220+i*74;
-    cv.rampRect(956,y,596,66,0,graphite);
-    label(title,982,y+33,detail?320:465,24);
-    if(detail)right(detail,1526,y+33,204,24,C.yellow);else arrow(1516,y+33);
-    hit(key,956,y,596,66,run);
+    const step=Math.floor((442-top-hudHeight)/4),y=top+hudHeight+i*step,cy=y+Math.round((step-6)/2);
+    cv.rampRect(956,y,596,step-6,0,graphite);
+    label(title,982,cy,detail?320:465,24);
+    if(detail)right(detail,1526,cy,204,24,C.yellow);else arrow(1516,cy);
+    hit(key,956,y,596,step-6,run);
    });
    back('home');label(s.status||'ВЫБЕРИТЕ ДИСПЛЕЙ',470,487,660,20,C.muted);
    foot('settings-test',1150,430,'Проверить дисплеи',a.testScreens);return;

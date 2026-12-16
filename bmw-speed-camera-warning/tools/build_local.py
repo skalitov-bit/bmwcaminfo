@@ -131,6 +131,9 @@ def build(out, cache):
         with tempfile.TemporaryDirectory() as temp_dir:
             widget=Path(temp_dir)/'rhmiDataStartWidget'
             builder.build_start_widget(app,app['id'],icon_path,str(widget))
+            for suffix in ('camera','banner','40','60','90','empty'):
+                image=ROOT/'assets'/'widget-probes'/('sc-'+suffix+'.png')
+                (widget/'resources'/image.name).write_bytes(image.read_bytes())
             for f in widget.rglob('*'):
                 if not f.is_file():continue
                 rel=f.relative_to(widget).as_posix()

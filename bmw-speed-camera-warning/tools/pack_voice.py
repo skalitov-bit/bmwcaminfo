@@ -35,20 +35,28 @@ def pack(out, root=ROOT):
     declared = re.search(r"const SERVICE_VERSION='([^']+)';", runtime)
     if declared and declared.group(1) != c['version']:
         raise ValueError('Runtime/component version mismatch')
-    manifest = {k: c[k] for k in ('id', 'kind', 'version', 'title', 'description', 'enable', 'restart', 'mguHmi', 'crashNames')}
-    for key in ('requires', 'uninstallable', 'optional', 'license'):
+    return pack_component(out, root, c)
+
+
+def pack_component(out, root, c):
+    manifest = {k: c[k] for k in ('id', 'kind', 'version', 'title', 'description', 'enable', 'restart', 'mguHmi')}
+    for key in ('crashNames', 'deactivate', 'requires', 'uninstallable', 'optional', 'license'):
         if key in c:
             manifest[key] = c[key]
     manifest.update(files=[], units=[], recmgr=[])
     entries = {}
     for f in c['files']:
         data = (root / f.get('from', f['path'])).read_bytes()
+        if c.get('deactivate', [None])[0] == f['path'] and data.startswith(b'#!'):
+            data = data.replace(b'\r\n', b'\n')
         manifest['files'].append({'path': f['path'], 'mode': f['mode'], 'sha256': hashlib.sha256(data).hexdigest()})
         entries['files/' + f['path']] = (data, int(f['mode'], 8))
     for unit in c['units']:
         manifest['units'].append({'name': unit['name']})
-        entries['units/' + unit['name']] = ((root / unit['from']).read_bytes(), 0o644)
+        entries['units/' + unit['name']] = ((root / unit.get('from', unit['name'])).read_bytes().replace(b'\r\n', b'\n'), 0o644)
     entries['component.json'] = ((json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode(), 0o644)
+    if c.get('deactivate') and not any(f['path'] == c['deactivate'][0] and f['mode'] == '0755' for f in c['files']):
+        raise ValueError('Missing executable deactivation hook')
     out.mkdir(parents=True, exist_ok=True)
     target = out / (c['id'] + '@' + c['version'] + '.tgz')
     with tarfile.open(target, 'w:gz', format=tarfile.USTAR_FORMAT) as archive:

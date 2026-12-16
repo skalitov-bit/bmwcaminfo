@@ -30,7 +30,7 @@ async function run(){
 
  // Reconnect silence, but do not reconnect every bad-quality/tunnel fix.
  let tick,attempts=0;const callbacks=[];
- const gpsContext={module:{exports:{}},require:n=>n==='oap-sdk'?{someipBuilders:{buildAndInitTypedProxy:async()=>{attempts++;return {updatePosition:{subscribe:async fn=>callbacks.push(fn)}};}}}:require(n),Date:class extends Date{static now(){return now;}},setInterval:fn=>{tick=fn;return 1;},setTimeout,clearTimeout,clearInterval(){}};
+ const gpsContext={module:{exports:{}},require:n=>n==='oap-sdk'?{someipBuilders:{buildAndInitTypedProxy:async()=>{attempts++;return {updatePosition:{subscribe:async fn=>callbacks.push(fn)}};}}}:createRequire(path.join(app,'gps.js'))(n),Date:class extends Date{static now(){return now;}},setInterval:fn=>{tick=fn;return 1;},setTimeout,clearTimeout,clearInterval(){}};
  vm.createContext(gpsContext);vm.runInContext(fs.readFileSync(path.join(app,'gps.js'),'utf8'),gpsContext);
  const gps=new gpsContext.module.exports.BmwGps();gps.start();await flush();assert.equal(attempts,1);
  now+=16000;tick();tick();await flush();assert.equal(attempts,2);
@@ -42,9 +42,16 @@ async function run(){
  // Real native request dispatcher: disconnect/expiry cancel only unstarted sound.
  const file=path.resolve(__dirname,'../native/bmwcaminfo-voice/voice.js');let handler;
  const server=new EventEmitter();server.listen=()=>{};
- const context={require:n=>n==='./pcm-output'?{MixedOutput:class{clear(){}close(){return Promise.resolve();}}}:n==='fs'?{existsSync:()=>true,unlinkSync(){}}:n==='net'?{createServer:fn=>{handler=fn;return server;}}:createRequire(file)(n),console:{log(){}},Date:class extends Date{static now(){return now;}},process:{on(){},exit(){}},setTimeout,clearTimeout};
+ const context={Buffer,require:n=>n==='./music-ducker'?{MusicDucker:class{startRecovery(){}}}:
+  n==='./channel-diagnostics'?{ChannelDiagnostics:class extends createRequire(file)(n).ChannelDiagnostics{
+   constructor(s,o){super(s,o);this.reportShare.initialize=async()=>{};}
+  }}:n==='./audio-output'?{AudioOutput:class{clear(){}close(){return Promise.resolve();}}}:n==='fs'?{existsSync:p=>p.endsWith('.m4a'),unlinkSync(){}}:n==='net'?{createServer:fn=>{handler=fn;return server;}}:createRequire(file)(n),console:{log(){}},Date:class extends Date{static now(){return now;}},process:{on(){},exit(){}},setTimeout,clearTimeout};
  vm.createContext(context);vm.runInContext(fs.readFileSync(file,'utf8'),context);
- const svc=context.voice;svc.mixer=null;let plays=0,release=0,resolveWait;
+ const historySocket=new EventEmitter(),responses=[];
+ historySocket.setEncoding=()=>{};historySocket.write=s=>responses.push(JSON.parse(s));handler(historySocket);
+ historySocket.emit('data',JSON.stringify({action:'audio-file-history'})+'\n');await flush();
+ assert.equal(responses[0].fileProbeProtocol,1);assert(Array.isArray(responses[0].probes.history));
+ const svc=context.voice;svc.mixer=null;svc.audioOverlay=false;svc.musicDucker=null;let plays=0,release=0,resolveWait;
  svc.connectAudio=async()=>{};svc.release=async()=>{release++;};svc.mp={callMethod:async()=>{plays++;return {EntError:'OK'};}};
  for(const reason of ['disconnect','expiry']){
   svc.waitAvailable=()=>new Promise(r=>{resolveWait=r;});

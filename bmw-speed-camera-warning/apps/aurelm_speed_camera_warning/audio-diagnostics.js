@@ -22,7 +22,7 @@ function channelError(message){const s=String(message||'');
  return s;
 }
 class AudioDiagnostics {
- constructor(change,options){this.change=change;this.o=options||{};this.net=this.o.net||net;this.busy=false;this.testing=false;this.backend=null;this.overlay=false;this.result=null;this.generation=0;this.message='Выберите режим для проверки голоса и бипера.';this.buttons=[];this.socket=null;this.mixerPanel=new (require('./mixer-panel').MixerPanel)(this);this.beeperPanel=new (require('./beeper-sound-panel').BeeperSoundPanel)(this);
+ constructor(change,options){this.change=change;this.o=options||{};this.net=this.o.net||net;this.busy=false;this.testing=false;this.backend=null;this.overlay=false;this.result=null;this.generation=0;this.message='Выберите режим для проверки голоса и бипера.';this.buttons=[];this.socket=null;this.filePanel=new (require('./overlay-file-panel').OverlayFilePanel)(this);this.mixerPanel=new (require('./mixer-panel').MixerPanel)(this);this.beeperPanel=new (require('./beeper-sound-panel').BeeperSoundPanel)(this);
 
  }
  async shareReport(){
@@ -89,7 +89,7 @@ class AudioDiagnostics {
   finally{if(generation===this.generation){this.busy=false;this.reporting=false;this.change();}}
  }
  turnReport(step){if(this.busy)return;this.reportPage=Math.max(0,Math.min(this.reportPages.length-1,this.reportPage+step));this.change();}
- closeReport(){if(this.busy)this.stop();this.screen='channels';if(this.reportHome==='engineering'&&this.o.closeDisplayReport){this.reportHome='audio';this.o.closeDisplayReport();}else this.change();}
+ closeReport(){if(this.busy)this.stop();if(this.reportHome==='files'){this.reportHome='audio';this.filePanel.open();return;}this.screen='channels';if(this.reportHome==='engineering'&&this.o.closeDisplayReport){this.reportHome='audio';this.o.closeDisplayReport();}else this.change();}
  async saveReport(){
   if(this.busy)return;
   if(this.moving()){this.message='Для сохранения отчёта остановите автомобиль.';this.change();return;}
@@ -244,6 +244,7 @@ class AudioDiagnostics {
   this.confirming=false;this.confirmable=false;
   this.result=null;
   if(!this.busy&&!this.socket)return;
+  if(this.screen==='files')this.filePanel.cancel();
   ++this.generation;const testing=this.testing,reporting=this.reporting;this.busy=false;this.testing=false;this.reporting=false;
   if(this.socket)this.socket.destroy();
   this.message=reporting?(this.screen==='report'?'Просмотр отчёта закрыт. Звук не менялся.':'Сохранение продолжится в сервисе. Результат не получен.'):this.saving?'Ответ о сохранении не получен. Проверьте режим в сервисе.':testing?'Проба остановлена. Короткая запись M4A может доиграть.':'Проверка отменена';this.saving=false;this.change();
@@ -252,12 +253,13 @@ class AudioDiagnostics {
  tap(x,y){const b=this.buttons.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);if(b)b.run();}
  draw(cv,style,target){
   const C=style.colors,txt=style.text;this.buttons=[];
-  style.heading(cv,this.screen==='beeper-sounds'?'ЗВУК БИПЕРА':this.screen==='mixer'?'МИКШЕР ЗВУКА':this.screen==='share'?'ОТЧЁТ НА ТЕЛЕФОН':this.screen==='report'?'ДИАГНОСТИЧЕСКИЙ ОТЧЁТ':this.screen==='duck'?'ПРИГЛУШЕНИЕ CARPLAY':'ПРОВЕРКА АУДИОКАНАЛОВ','SPEEDCAM');
+  style.heading(cv,this.screen==='files'?'M4A / WAV + OVERLAY':this.screen==='beeper-sounds'?'ЗВУК БИПЕРА':this.screen==='mixer'?'МИКШЕР ЗВУКА':this.screen==='share'?'ОТЧЁТ НА ТЕЛЕФОН':this.screen==='report'?'ДИАГНОСТИЧЕСКИЙ ОТЧЁТ':this.screen==='duck'?'ПРИГЛУШЕНИЕ CARPLAY':'ПРОВЕРКА АУДИОКАНАЛОВ','SPEEDCAM');
   const button=(label,x,y,w,h,run,key,enabled)=>{
    cv.fillRect(x,y,w,h,C.panel);cv.strokeRoundRect(x,y,w,h,0,1,enabled?C.edge:'#343434');
    txt(cv,label,x+w/2,y+h/2+10,26,enabled?C.text:C.muted,{align:'center',maxWidth:w-24});
    if(enabled){this.buttons.push({x,y,w,h,run});target(cv,x,y,w,h,run,key);}
   };
+  if(this.screen==='files'){this.filePanel.draw(cv,style,button);return;}
   if(this.screen==='beeper-sounds'){this.beeperPanel.draw(cv,style,target);return;}
   if(this.screen==='mixer'){this.mixerPanel.draw(cv,style,target);return;}
   if(this.screen==='share'){
@@ -359,6 +361,7 @@ class AudioDiagnostics {
   button('ОТЧЁТ НА ТЕЛЕФОН',710,382,426,48,()=>this.shareReport(),'audio-report-phone',!this.busy);
   button('НАЗАД',1154,382,426,48,()=>{this.stop();this.o.back();},'audio-back',typeof this.o.back==='function');
   button('МИКШЕР',266,442,426,42,()=>this.mixerPanel.open(),'audio-mixer',!this.busy);
+  button('СРАВНИТЬ M4A / WAV',710,442,870,42,()=>this.filePanel.open(),'audio-files',!this.busy);
   txt(cv,forced?'ТЕСТ ЗВУКА ВКЛЮЧЁН. БИПЕР ДОСТУПЕН В PULSEAUDIO.':'ПРОБА НЕ МЕНЯЕТ РЕЖИМ БЕЗ СОХРАНЕНИЯ. НАЗАД — В ИНЖЕНЕРНОЕ МЕНЮ.',286,510,18,forced?C.yellow:C.muted,{maxWidth:1270});
  }
 }

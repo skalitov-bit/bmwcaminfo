@@ -51,25 +51,37 @@ function planner(have,list=all,providers=[]){
 const deploy={'mgu-deploy':'0.8.16','mgu-updater':'0.8.42'};
 const graphics=Object.assign({},deploy,{[renderer]:'2.1.18',[gate]:'1.1.0'});
 const voiceVersion=require('../native/bmwcaminfo-voice/component.json').version;
+const helper='speedcam-cluster',helperVersion=require('../native/speedcam-cluster/component.json').version;
 const oldInstall=Object.assign({},graphics,{[voice]:voiceVersion});
-const ready=Object.assign({},oldInstall,{[cluster]:'0.5.7',[uplink]:'0.7.11'});
+const ready=Object.assign({},oldInstall,{[helper]:helperVersion,[cluster]:'0.5.7',[uplink]:'0.7.11'});
 check('upgrade from SpeedCAM 0.9.117 installs German audio before the application',()=>{
  assert.deepStrictEqual(planner(Object.assign({},ready,{[voice]:'0.1.55',[app]:'0.9.117'})).plan(),[voice,app]);
  for(const item of entries){
   for(const lang of ['ru','en','de'])assert(item.texts[lang].description.trim());
  }
 });
-check('catalog has only our app and voice; exact external requirements',()=>{
- assert.deepStrictEqual(entries.map(e=>e.id),[app,voice]);
- assert.deepStrictEqual(entries.find(e=>e.id===app).requires,{[renderer]:'2.1.18',[gate]:'1.1.0',[cluster]:'0.5.7',[uplink]:'0.7.11',[voice]:voiceVersion});
+check('catalog has app, voice and cluster service; exact external requirements',()=>{
+ assert.deepStrictEqual(entries.map(e=>e.id),[app,voice,helper]);
+ assert.deepStrictEqual(entries.find(e=>e.id===app).requires,{[renderer]:'2.1.18',[gate]:'1.1.0',[cluster]:'0.5.7',[uplink]:'0.7.11',[voice]:voiceVersion,[helper]:helperVersion});
  assert.equal(entries.find(e=>e.id===voice).kind,'tool');
 });
+check('upgrade from 0.9.119 updates voice and adds the cluster service before SpeedCAM',()=>{
+ const have=Object.assign({},ready,{[app]:'0.9.119',[voice]:'0.1.57'});delete have[helper];
+ assert.deepStrictEqual(planner(have).plan(),[voice,helper,app]);
+});
+check('0.9.119 installs the cluster service first without Dante',()=>{
+ const have=Object.assign({},ready,{[app]:'0.9.119'});delete have[helper];
+ const p=planner(have);
+ assert.deepStrictEqual(p.plan(),[helper,app]);
+ assert.deepStrictEqual(entries.find(e=>e.id===helper).requires,{'mgu-deploy':'0.7.0',[cluster]:'0.5.7'});
+ assert.throws(()=>planner(have,all.filter(e=>e.id!==helper)).plan(),/needs speedcam-cluster/);
+});
 check('fresh install resolves external sources before SpeedCAM',()=>{
- const p=planner(deploy);assert.deepStrictEqual(p.plan(),[renderer,gate,cluster,uplink,voice,app]);
+ const p=planner(deploy);assert.deepStrictEqual(p.plan(),[renderer,gate,cluster,uplink,voice,helper,app]);
  assert.equal(p.rows.get(renderer).source,'idrive7');assert.equal(p.rows.get(gate).source,'idrive7');
 });
 check('existing graphics and sound still require both services',()=>{
- assert.deepStrictEqual(planner(oldInstall).plan(),[cluster,uplink,app]);
+ assert.deepStrictEqual(planner(oldInstall).plan(),[cluster,uplink,helper,app]);
  const p=planner(oldInstall);
  assert.equal(p.rows.get(cluster).source,'idrive');
  assert.equal(p.rows.get(uplink).source,'builtin');
@@ -107,7 +119,7 @@ check('older installed engine with missing upstream source fails clearly',()=>{
 });
 check('old Store renderer is not a substitute for idrive7 or a new dependency',()=>{
  const p=planner(Object.assign({},deploy,{'mgu-render':'0.6.21'}),all,['mgu-render']);
- assert.deepStrictEqual(p.plan(),[renderer,gate,cluster,uplink,voice,app]);
+ assert.deepStrictEqual(p.plan(),[renderer,gate,cluster,uplink,voice,helper,app]);
  assert.equal(p.u.requirementMet(renderer,'2.1.18'),false);
 });
 check('missing gate fails explicitly',()=>assert.throws(()=>planner(deploy,all.filter(e=>e.id!==gate)).plan(),/needs mgu-inputgate .*no source has/));
@@ -128,7 +140,7 @@ check('our artifact sizes, hashes and URLs match packages',()=>{
 check('USB copy has only our packages and keeps GitHub origin',()=>{
  const dir=path.join(release,'store/usb/mgu-repo/speedcam');
  const local=lib.parse(fs.readFileSync(path.join(dir,'catalog.json'),'utf8')).components;
- assert.deepStrictEqual(local.map(e=>e.id),[app,voice]);
+ assert.deepStrictEqual(local.map(e=>e.id),[app,voice,helper]);
  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'mgu-copy.json'),'utf8')).copyOf,'github:skalitov-bit/bmwcaminfo');
  assert.deepStrictEqual(fs.readdirSync(dir).filter(n=>n.endsWith('.tgz')).sort(),entries.map(e=>e.artifact.name).sort());
  local.forEach(e=>{
