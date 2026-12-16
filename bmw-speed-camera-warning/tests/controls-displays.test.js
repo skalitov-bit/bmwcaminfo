@@ -42,7 +42,7 @@ function checkMapSigns(cv,count,hasLimit){
  };
  const columns=[];
  for(let x=0;x<cv.w;x++){
-  for(let y=64;y<cv.h;y++)if(red(x,y)){
+  for(let y=256;y<cv.h;y++)if(red(x,y)){
    const last=columns[columns.length-1];
    if(!last||last.right<x-1)columns.push({left:x,right:x,top:y,bottom:y});
    else{last.right=x;last.top=Math.min(last.top,y);last.bottom=Math.max(last.bottom,y);}
@@ -50,15 +50,161 @@ function checkMapSigns(cv,count,hasLimit){
  }
  assert.equal(columns.length,count,'Only active controls appear below the banner');
  columns.forEach(({left,right,top,bottom},i)=>{
-  assert(Math.abs(right-left+1-50)<=1&&Math.abs(bottom-top+1-50)<=1,'50 px map sign');
-  assert(Math.abs((left+right+1)/2-(192+(i-(count-1)/2)*58))<=.5,'Centred row');
-  assert(Math.abs((top+bottom+1)/2-95)<=.5,'Aligned below banner');
+  assert(Math.abs(right-left+1-72)<=1&&Math.abs(bottom-top+1-72)<=1,'72 px map sign');
+  assert(Math.abs((left+right+1)/2-(384+(i-(count-1)/2)*86))<=.5,'Centred row');
+  assert(Math.abs((top+bottom+1)/2-296)<=.5,'Aligned below banner');
  });
- assert.equal(red(324,34),hasLimit,'Limit remains in the header');
- for(let y=4;y<64;y++)for(let x=4;x<72;x++)assert(!red(x,y),'No animated badges on the camera');
+ assert.equal(red(567,208),hasLimit,'Limit remains in the header');
+ for(let y=164;y<252;y++)for(let x=120;x<210;x++)assert(!red(x,y),'No animated badges on the camera');
+}
+function checkWidgetSizes(){
+ const camera3=Object.assign({},camera,{limit:120});
+ const current={camera:camera3,distanceM:1000,speedKmh:145,type:'speeding'};
+ const output={current,blinkTimer:1,blinkOpacity:1};
+ const map=widget(true),radar=widget(true);
+ const state=()=>({position:null,track:[],cameras:[],store:{}});
+ const latest=w=>w.frames[w.frames.length-1];
+ for(const [fit,side] of [['small',78],['medium',60],['large',38]]){
+  map.radar.update(output,true,145,state,fit);
+  radar.radar.update(output,true,145,null,fit);
+  for(const w of [map,radar]){
+   const cv=latest(w);
+   assert.equal(cv.w,768);assert.equal(cv.h,512);
+   let count=0;
+   for(let y=0;y<cv.h;y++)for(let x=0;x<cv.w;x++){
+    const i=4*(y*cv.w+x);
+    if(w===map?cv.d[i]<100:!cv.d[i+3])continue;
+    assert(x>=side*2&&x<768-side*2&&y>=144&&y<424,'Content clipped at '+fit);
+    count++;
+   }
+   assert(count>7000,'Empty '+fit);
+  }
+  assert.equal(latest(map).d[(184*768+side*2)*4],11);
+  const on=latest(radar);
+  output.blinkOpacity=0;radar.radar.update(output,true,145,null,fit);
+  const off=latest(radar);
+  const g=load('cluster-output').fullHud.layout,k=(768-side*4)/280;
+  const cx=384+(g.signX-g.center)*k,cy=Math.round(288-58*k)+g.signY*k;
+  let changed=0;
+  for(let i=3;i<on.d.length;i+=4)if(on.d[i]!==off.d[i]){
+   const p=(i-3)/4,r=Math.hypot(p%768+.5-cx,Math.floor(p/768)+.5-cy);
+   assert(Math.abs(r-34*k)<k+2,'Pulse stays concentric');changed++;
+  }
+  assert(changed>100);
+  output.blinkOpacity=1;
+ }
+ assert.equal(map.frames.length,3,'Changing fit redraws the same alert at rest');
+}
+function checkHiddenWidget(){
+ const slots=[{visible:false,spawnId:1,big:true},{visible:false,spawnId:2,big:false}];
+ const frames=[],cells={},timing={png:0};
+ const w=new RadarWidget({ready:true,instances:()=>slots,timing,
+  image:(id,cv)=>{frames.push(cv);timing.png+=75;},
+  set:(id,k,v)=>{cells[k]=v;}});
+ const saved=Date.now;
+ let now=10000;
+ Date.now=()=>now;
+ try{
+  const output={current:{camera,distanceM:500,stripeStartM:500}};
+  const update=()=>w.update(output,true,60,null);
+  update();assert.equal(frames.length,1);assert.equal(cells.Progress,.2);
+  now+=200;output.current.distanceM=250;update();assert.equal(frames.length,1);
+  now+=2800;update();assert.equal(frames.length,2);assert.equal(cells.Progress,.6);
+  slots.forEach(i=>{i.visible=true;});
+  now+=100;output.current.distanceM=0;update();assert.equal(frames.length,2);
+  assert.equal(cells.Progress,1,'Native progress independent of PNG budget');
+  output.current=null;update();assert.equal(frames.length,3,'Clear immediately');
+  assert.equal(cells.ProgressbarVisible,false);
+ }finally{Date.now=saved;}
+}
+function checkHomeWidgets(){
+ const slots=[{visible:true,big:false,spawnId:1},{visible:true,big:true,spawnId:2}];
+ const frames={},cells={},sent=[];
+ let change;
+ const radar=new RadarWidget({ready:true,instances:()=>slots,onChange:fn=>{change=fn;},
+  set:(id,name,value)=>{cells[id+name]=value;sent.push(id);},image:(id,cv)=>{frames[id]=cv;}});
+ const position={lat:55.75,lon:37.62};
+ const store={ensure:()=>Promise.resolve()};
+ const state=()=>({position,heading:0,scale:.18,live:true,cameras:[],track:[],store});
+ const current={camera,distanceM:300,type:'camera'};
+ const output={current:null};
+ const saved=Date.now;
+ let now=10000;
+ Date.now=()=>now;
+ try{
+  radar.update(output,true,0,state);
+  assert.equal(cells['1TextRecordings'],'0 km/h');
+  assert.equal(cells['1TextCam'],'Radar');
+  const idle=frames[2];
+  output.current=current;
+  radar.update(output,true,60,state);
+  assert.equal(cells['1TextRecordings'],'300 m');
+  assert.equal(cells['1TextCam'],'60 km/h');
+  assert.equal(cells['2TextCam'],'');
+  assert(!frames[1]);
+  // Reject any alert pixels in the shaded header, side crop or GPS arrow.
+  const alert=frames[2];
+  for(let y=0;y<512;y++)for(let x=0;x<768;x++){
+   if(x>=120&&x<648&&y>=164&&y<346)continue;
+   const i=(y*768+x)*4;
+   for(let c=0;c<4;c++)assert.equal(alert.d[i+c],idle.d[i+c]);
+  }
+  cells['1TextCam']='';sent.length=0;
+  now+=200;current.distanceM=250;
+  radar.update(output,true,60,state);
+  assert.deepEqual(sent,[1,1]);assert.equal(cells['1Progress'],.80);
+  now+=4800;
+  radar.update(output,true,60,state);
+  assert.equal(cells['1TextCam'],'60 km/h','Retry lost text even while metres change');
+  slots[0].big=true;slots[1].big=false;change('resized');
+  radar.update(output,true,60,state);
+  assert.equal(cells['2TextRecordings'],'250 m');
+  assert.equal(cells['1TextRecordings'],'');
+  assert(frames[1]);
+  radar.update(output,true,60,null);
+  for(let y=0;y<512;y++)for(let x=0;x<768;x++){
+   if(frames[1].d[(y*768+x)*4+3])assert(x>=120&&x<648&&y>=144&&y<424,'Full radar stays visible');
+  }
+ }finally{Date.now=saved;}
+}
+async function checkWidgetRoads(){
+ const position={lat:55.751,lon:37.62};
+ const store={reader:null,ensure:()=>Promise.resolve()};
+ const state=()=>({position,heading:0,scale:.0725,live:true,cameras:[],track:[],store});
+ const w=widget(true),out={current:null};
+ const saved=Date.now;
+ let now=10000;
+ Date.now=()=>now;
+ try{
+  w.radar.update(out,true,0,state);
+  assert.equal(w.radar.map.lastMap.segments,0);
+  // A minor road visible at 1x on the full map must survive the 1/2 scale projection.
+  const row=[5,'',0,0,0,0,[37610000,55745000,37630000,55756000]];
+  store.reader={file:'test',version:1,contains:()=>true,rows:[row]};
+  store.readerId='region';
+  await Promise.resolve();
+  now+=100;
+  w.radar.update(out,true,0,state);
+  assert.equal(w.frames.length,2,'Refresh a stationary frame after async map load');
+  assert.equal(w.radar.map.lastMap.segments,1);
+  assert.equal(w.radar.map.lastMap.region,'region');
+  store.reader.rows=[];store.reader.version++;
+  now+=300;
+  w.radar.update(out,true,0,state);
+  assert.equal(w.radar.map.lastMap.segments,0);
+  assert(!Buffer.from(w.frames[1].d).equals(Buffer.from(w.frames[2].d)),'Removing roads changes the bitmap');
+  w.radar.map.reset();
+  assert.equal(w.radar.map.lastMap.region,'region','Keep diagnostics after leaving the home screen');
+  const Renderer=load('city-map-renderer').CityMapRenderer;
+  const full=new Renderer(),tile=new Renderer(true);
+  for(const zoom of [.55,.75,1,1.25,1.6,2,2.5]){
+   assert.equal(full.maxKind(.145*zoom),tile.maxKind(.145*zoom*.5));
+  }
+ }finally{Date.now=saved;}
 }
 module.exports={widget,mainImage,camera,Canvas,CameraClusterOutput,load};
 if(require.main===module){
+ checkHomeWidgets();checkWidgetSizes();checkHiddenWidget();
  let clock=5000;
  const output=new CameraClusterOutput({mode:'off',now:()=>clock});
  const e={camera,distanceM:300,speedKmh:60,type:'camera'};
@@ -117,6 +263,24 @@ if(require.main===module){
    probe.radar.update({current,now:()=>0},true,60,state);
    checkMapSigns(latest(probe),count,limit!==null);
   }
+  for(const gpu of [false,true]){
+   const point={id:'radar',mapcamTypeCode:13,controlMask:(bits&1)|((bits&6)<<1)};
+   // Measure the visible rim after compositing the soft edge over the radar.
+   const surface=(gpu?new Recorder(600,190):new Canvas(600,190)).clear(load('screen-style').colors.panel);
+   load('control-canvas').radarSigns(surface,point,300,95);
+   const img=gpu?play(surface.words(),new Canvas(600,190)):surface;
+   const groups=[];
+   for(let x=0;x<600;x++)for(let y=0;y<190;y++){
+    const i=4*(y*600+x);
+    if(img.d[i]<140||img.d[i+1]>100||img.d[i+2]>100)continue;
+    const prev=groups[groups.length-1];
+    if(!prev||x>prev.right+1)groups.push({left:x,right:x});else prev.right=x;
+    break;
+   }
+   assert.equal(groups.length,count,'Radar must show only controls present in the record');
+   groups.forEach(g=>assert(Math.abs(g.right-g.left+1-168)<=2,'168 px radar sign'));
+   groups.forEach((g,i)=>assert(Math.abs((g.left+g.right+1)/2-(300+(i-(count-1)/2)*192))<=1));
+  }
   if(!bits)continue;
   for(const gpu of [true,false])for(const w of [850,1456])for(const limit of [60,null]){
    const test=Object.assign({},e,{camera:{id:'types'+bits,mapcamTypeCode:13,limit,controlMask:(bits&1)|((bits&6)<<1)},controlStartedAt:0});
@@ -136,5 +300,6 @@ if(require.main===module){
   mainImage(output.current,clock);mainImage(output.current,clock,false);
  }
  output.close();
+ checkWidgetRoads().catch(e=>{console.error(e);process.exitCode=1;});
  console.log('PASS central GPU/PNG, centred static map signs, radar animation, off mode, live metres, text widget, clear, cache and restart');
 }

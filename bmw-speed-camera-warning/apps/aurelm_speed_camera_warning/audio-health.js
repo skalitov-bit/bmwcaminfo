@@ -23,7 +23,7 @@ class AudioHealth {
   const compatible=s.speechProtocol>=3&&s.beeperProtocol>=3;
   const top='ЗВУК: '+version+' · '+(!s.ok?'НЕДОСТУПЕН':!compatible?'НУЖНО ОБНОВЛЕНИЕ':s.ready?'ГОТОВ':'ОЖИДАНИЕ BMW');
   const error=beeperError||voiceError||s.error||s.lastError;
-  return [top,error?'ОШИБКА: '+String(error).slice(0,105):(s.audioBackend==='pulse'?'PULSEAUDIO + OVERLAY · ЭКСПЕРИМЕНТ':require('./audio-profiles').isProfile(s.audioBackend)?require('./audio-profiles').PROFILES.find(p=>p[0]===s.audioBackend)[1]+' + OVERLAY':s.audioBackend==='converter-stable'?'CONVERTER ТЕСТ · НАТИВНЫЙ МИКШЕР −6 ДБ':s.audioBackend==='converter'?'ALSA CONVERTER · ГОЛОС + ЖИВОЙ БИПЕР':s.audioBackend==='alsa'?'ALSA · ГОЛОС + ЖИВОЙ БИПЕР':'BMW MEDIAPLAYER: '+(s.mpAvailable?'ДОСТУПЕН':'НЕДОСТУПЕН'))+' · АУДИОКАНАЛ: '+(s.ccAvailable?'ДОСТУПЕН':'НЕДОСТУПЕН')];
+  return [top,error?'ОШИБКА: '+String(error).slice(0,105):(s.audioBackend==='wav48-file'?'WAV 48 FILE + OVERLAY':s.audioBackend==='wav48-live'?'WAV 48 LIVE + OVERLAY':s.audioBackend==='pulse-clean'?'PULSE CLEAN + OVERLAY':s.audioBackend==='pulse'?'PULSEAUDIO + OVERLAY · ЭКСПЕРИМЕНТ':require('./audio-profiles').isProfile(s.audioBackend)?require('./audio-profiles').PROFILES.find(p=>p[0]===s.audioBackend)[1]+' + OVERLAY':s.audioBackend==='converter-stable'?'CONVERTER ТЕСТ · НАТИВНЫЙ МИКШЕР −6 ДБ':s.audioBackend==='converter'?'ALSA CONVERTER · ГОЛОС + ЖИВОЙ БИПЕР':s.audioBackend==='alsa'?'ALSA · ГОЛОС + ЖИВОЙ БИПЕР':'BMW MEDIAPLAYER: '+(s.mpAvailable?'ДОСТУПЕН':'НЕДОСТУПЕН'))+' · АУДИОКАНАЛ: '+(s.ccAvailable?'ДОСТУПЕН':'НЕДОСТУПЕН')];
  }
  close(){this.closed=true;if(this.finish)this.finish({ok:false,error:'Проверка остановлена'});}
 }

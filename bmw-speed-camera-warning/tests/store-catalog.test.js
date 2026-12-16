@@ -15,7 +15,14 @@ const external=require('./fixtures/idrive7-components.json').components.map(e=>l
  requires:Object.assign({},e.dropins?{'mgu-deploy':'0.3.2'}:{},e.requires||{}),
  mguNeeds:e.id===gate?['renderer']:undefined
 })));
-const all=entries.concat(external);
+const cluster='cluster-render',uplink='mgu-uplink';
+// Relevant fields from robertnisipeanu/idrive-apps@61a9c8d and mgu-store@407f13e.
+// optional on the upstream tool does not override an application's requires.
+const services=[
+ {id:cluster,kind:'tool',version:'0.5.7',mguHmi:['ID7','ID8'],requires:{'mgu-deploy':'0.4.0'}},
+ {id:uplink,kind:'tool',version:'0.7.11',optional:true,requires:{'mgu-updater':'0.7.2'}}
+].map(e=>lib.checkExtras(e));
+const all=entries.concat(external,services);
 const checks=[];
 function check(name,fn){fn();checks.push(name);}
 check('Store preserves localized release notes and English fallback',()=>{
@@ -25,43 +32,60 @@ check('Store preserves localized release notes and English fallback',()=>{
  for(const lang of ['ru','en','de']){
   const description=item.texts[lang].description;
   assert(description.split('\n')[0].includes(item.version));
-  assert(description.includes('cauliflowermossgrape/idrive7-apps'));
+  for(const source of ['cauliflowermossgrape/idrive7-apps','robertnisipeanu/idrive-apps','robertnisipeanu/mgu-store'])assert(description.includes(source));
   assert.equal(description,JSON.parse(text).components.find(e=>e.id===app).texts[lang].description);
  }
 });
 function planner(have,list=all,providers=[]){
  const u=Object.create(Updater.prototype);
- const rows=new Map(list.map(entry=>[entry.id,{entry,source:entries.some(e=>e.id===entry.id)?'speedcam':'idrive7'}]));
+ const sourceOf=id=>id===cluster?'idrive':id===uplink?'builtin':entries.some(e=>e.id===id)?'speedcam':'idrive7';
+ const rows=new Map(list.map(entry=>[entry.id,{entry,source:sourceOf(entry.id)}]));
  u.installedOf=id=>have[id]?{id,version:have[id]}:null;
  u.resolved=()=>rows;
- u.src=new Map([['speedcam',{}],['idrive7',{}],['builtin',{}]]);
- u.defs=()=>[{id:'speedcam'},{id:'idrive7'},{id:'builtin'}];
+ u.src=new Map(['speedcam','idrive7','idrive','builtin'].map(id=>[id,{}]));
+ u.defs=()=>Array.from(u.src.keys(),id=>({id}));
  u.providerIds=cap=>cap==='renderer'?providers:[];
  u.incompatible=entry=>lib.compat(entry.mguHmi,'ID7')==='no'?'wrong HMI':null;
  return {u,rows,plan:()=>u.installPlan(rows.get(app),[]).map(s=>s.id)};
 }
-const deploy={'mgu-deploy':'0.8.16'};
+const deploy={'mgu-deploy':'0.8.16','mgu-updater':'0.8.42'};
 const graphics=Object.assign({},deploy,{[renderer]:'2.1.18',[gate]:'1.1.0'});
 const voiceVersion=require('../native/bmwcaminfo-voice/component.json').version;
-const ready=Object.assign({},graphics,{[voice]:voiceVersion});
+const oldInstall=Object.assign({},graphics,{[voice]:voiceVersion});
+const ready=Object.assign({},oldInstall,{[cluster]:'0.5.7',[uplink]:'0.7.11'});
 check('upgrade from SpeedCAM 0.9.117 installs German audio before the application',()=>{
- assert.deepStrictEqual(planner(Object.assign({},graphics,{[voice]:'0.1.55',[app]:'0.9.117'})).plan(),[voice,app]);
+ assert.deepStrictEqual(planner(Object.assign({},ready,{[voice]:'0.1.55',[app]:'0.9.117'})).plan(),[voice,app]);
  for(const item of entries){
   for(const lang of ['ru','en','de'])assert(item.texts[lang].description.trim());
  }
 });
 check('catalog has only our app and voice; exact external requirements',()=>{
  assert.deepStrictEqual(entries.map(e=>e.id),[app,voice]);
- assert.deepStrictEqual(entries.find(e=>e.id===app).requires,{[renderer]:'2.1.18',[gate]:'1.1.0',[voice]:voiceVersion});
+ assert.deepStrictEqual(entries.find(e=>e.id===app).requires,{[renderer]:'2.1.18',[gate]:'1.1.0',[cluster]:'0.5.7',[uplink]:'0.7.11',[voice]:voiceVersion});
  assert.equal(entries.find(e=>e.id===voice).kind,'tool');
 });
-check('fresh install resolves both sources before SpeedCAM',()=>{
- const p=planner(deploy);assert.deepStrictEqual(p.plan(),[renderer,gate,voice,app]);
+check('fresh install resolves external sources before SpeedCAM',()=>{
+ const p=planner(deploy);assert.deepStrictEqual(p.plan(),[renderer,gate,cluster,uplink,voice,app]);
  assert.equal(p.rows.get(renderer).source,'idrive7');assert.equal(p.rows.get(gate).source,'idrive7');
 });
-check('matching graphics and voice reused',()=>assert.deepStrictEqual(planner(ready).plan(),[app]));
+check('existing graphics and sound still require both services',()=>{
+ assert.deepStrictEqual(planner(oldInstall).plan(),[cluster,uplink,app]);
+ const p=planner(oldInstall);
+ assert.equal(p.rows.get(cluster).source,'idrive');
+ assert.equal(p.rows.get(uplink).source,'builtin');
+ for(const id of [cluster,uplink]){
+  const missing=Object.assign({},ready);delete missing[id];
+  assert.deepStrictEqual(planner(missing).plan(),[id,app]);
+  assert.deepStrictEqual(planner(Object.assign({},ready,{[id]:'0.1.0'})).plan(),[id,app]);
+  assert.throws(()=>planner(missing,all.filter(e=>e.id!==id)).plan(),new RegExp('needs '+id+' .*no source has'));
+ }
+});
+check('missing updater blocks a new uplink',()=>{
+ assert.throws(()=>planner(Object.assign({},oldInstall,{'mgu-updater':'0.7.1'})).plan(),/needs mgu-updater/);
+});
+check('matching dependencies reused',()=>assert.deepStrictEqual(planner(ready).plan(),[app]));
 check('newer graphics/voice not downgraded',()=>{
- assert.deepStrictEqual(planner(Object.assign({},ready,{[renderer]:'2.2.0',[gate]:'1.2.0',[voice]:'9.0.0'})).plan(),[app]);
+ assert.deepStrictEqual(planner(Object.assign({},ready,{[renderer]:'2.2.0',[gate]:'1.2.0',[voice]:'9.0.0',[cluster]:'0.9.7',[uplink]:'0.7.29'})).plan(),[app]);
 });
 check('old renderer upgraded',()=>{
  assert.deepStrictEqual(planner(Object.assign({},ready,{[renderer]:'1.9.0'})).plan(),[renderer,app]);
@@ -83,7 +107,7 @@ check('older installed engine with missing upstream source fails clearly',()=>{
 });
 check('old Store renderer is not a substitute for idrive7 or a new dependency',()=>{
  const p=planner(Object.assign({},deploy,{'mgu-render':'0.6.21'}),all,['mgu-render']);
- assert.deepStrictEqual(p.plan(),[renderer,gate,voice,app]);
+ assert.deepStrictEqual(p.plan(),[renderer,gate,cluster,uplink,voice,app]);
  assert.equal(p.u.requirementMet(renderer,'2.1.18'),false);
 });
 check('missing gate fails explicitly',()=>assert.throws(()=>planner(deploy,all.filter(e=>e.id!==gate)).plan(),/needs mgu-inputgate .*no source has/));
@@ -113,7 +137,8 @@ check('USB copy has only our packages and keeps GitHub origin',()=>{
   assert.equal(e.artifact.url,e.artifact.name);
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,e.artifact.name))).digest('hex'),online.artifact.sha256);
  });
- assert(fs.readFileSync(path.join(dir,'INSTALL_RU.txt'),'utf8').includes('cauliflowermossgrape/idrive7-apps'));
+ const guide=fs.readFileSync(path.join(dir,'INSTALL_RU.txt'),'utf8');
+ for(const id of [renderer,gate,cluster,uplink])assert(guide.includes(id));
 });
 check('bounded PNG store icon matches hash',()=>{
  const raw=JSON.parse(text).components.find(e=>e.id===app);

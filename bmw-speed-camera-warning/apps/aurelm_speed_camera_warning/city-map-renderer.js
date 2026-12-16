@@ -9,7 +9,12 @@ function viewportBounds(center,scale,heading,area,located){
 }
 // No database work here: only the asynchronously loaded road cells, bounded drawing.
 class CityMapRenderer{
- constructor(){this.key='';this.lines=[];this.labels=[];this.stats={segments:0,labels:0,prepareMs:0,limited:false};}
+ constructor(widget=false){this.widget=widget;this.key='';this.lines=[];this.labels=[];this.stats={segments:0,labels:0,prepareMs:0,limited:false};}
+ // A widget uses half as many pixels per metre for the same selected zoom.
+ maxKind(scale){
+  const detail=this.widget?scale*2:scale;
+  return detail<.1?4:detail<.16?5:6;
+ }
  // Keep a padded set of road fragments in world coordinates. Reuse it across
  // intermediate frames, including small turns, without resampling an image.
  candidates(reader,center,scale,heading,area,origin,project){
@@ -21,7 +26,7 @@ class CityMapRenderer{
    const rotation=Math.abs((heading-old.heading+540)%360-180)*Math.PI/180;
    if(shift+rotation*Math.hypot(area.w/2,area.h)<82)return old.groups;
   }
-  const groups=Array.from({length:7},()=>[]),maxKind=scale<.1?4:scale<.16?5:6;
+  const groups=Array.from({length:7},()=>[]),maxKind=this.maxKind(scale);
   const left=area.x-90,right=area.x+area.w+90,top=area.y-90,bottom=area.y+area.h+90;
   for(const road of reader.rows){
    if(road[0]>maxKind)continue;
@@ -41,7 +46,7 @@ class CityMapRenderer{
  prepare(reader,center,scale,heading,area,project,clip){
   const origin=project(center.lat,center.lon),key=[reader.file,reader.version,center.lat,center.lon,heading,scale,area.w,area.h,origin[0],origin[1]].join(':');if(key===this.key&&this.window&&reader===this.window.reader)return;this.key=key;const start=process.hrtime();this.lines=[];this.labels=[];let limited=false;
   const groups=this.candidates(reader,center,scale,heading,area,origin,project);
-  const cellLimit=scale<.1?4:scale<.16?5:6;
+  const cellLimit=this.maxKind(scale);
   // Major roads first. Skip fine geometry at distant zoom, preserve all coordinates in package.
   for(let kind=0;kind<=cellLimit;kind++){
    for(const road of groups[kind]){const pts=road[6];let a=project(pts[1]/1e6,pts[0]/1e6),longest=null,length=0;
@@ -59,9 +64,16 @@ class CityMapRenderer{
  }
  draw(cv,reader,center,scale,heading,area,project,clip,text,labelsTop=0){this.prepare(reader,center,scale,heading,area,project,clip);
   // Draw outlines once, then interiors: intersections do not have capped seams.
-  for(const inner of [false,true])for(const l of this.lines){const major=l[4]<=3,w=major?8:4,color=l[5]?'#263039':inner?(major?'#303b47':'#232c35'):(major?'#56616c':'#39444f');cv.line(l[0],l[1],l[2],l[3],inner?Math.max(1,w-3):w,color);}
+  for(const inner of [false,true])for(const l of this.lines){
+   const major=l[4]<=3,w=major?8:4;
+   // BackgroundImage1 is dimmed by iDrive. Preserve the main display palette.
+   const color=this.widget?
+    (l[5]?'#43515f':inner?(major?'#55687c':'#405368'):(major?'#94aec6':'#72879c')):
+    (l[5]?'#263039':inner?(major?'#303b47':'#232c35'):(major?'#56616c':'#39444f'));
+   cv.line(l[0],l[1],l[2],l[3],inner?Math.max(1,w-3):w,color);
+  }
   this.labels.forEach(l=>{
-   if(l[2]-16<labelsTop)return;
+   if(l[2]-16<labelsTop||this.widget&&l[2]+7>area.h-66)return;
    cv.fillRect(l[1]-98,l[2]-16,196,23,'#070a0dc0');text(cv,l[0],l[1],l[2]+2,15,'#b9c2cc',{align:'center',maxWidth:190});
   });
  }

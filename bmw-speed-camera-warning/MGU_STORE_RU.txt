@@ -1,24 +1,31 @@
-SpeedCAM **0.9.118 gps test version** · BMW Camera Voice Service **0.1.56**
+SpeedCAM **0.9.119 gps test version** · BMW Camera Voice Service **0.1.57**
 
 ### Русский
-- Немецкий язык для меню, карты, виджетов, HUD, приборной панели и страницы скачивания отчёта. Добавлены 17 немецких голосовых предупреждений.
-- На первом запуске доступны русский, английский и немецкий. После обновления сохранится ваш язык. Для переключения откройте «Настройки» → «Язык / Language» → Deutsch.
-- MGU Store обновит звуковой сервис до 0.1.56 вместе с приложением. Русские и английские записи сохранены.
+- Виджеты «Карта» и «Радар» получили три размера графики в настройках дисплеев. Обновлены отрисовка дорог, размещение баннера с расстоянием и лимитом и диагностика виджетов.
+- На экране «Радар» появились крупные значки контроля скорости, ремня и телефона. На радаре и баннере карты можно исключить точку из уведомлений с подтверждением.
+- Карты автоматически группируются по странам, включая Казахстан. Обновлено восстановление управления джойстиком. В диагностике доступен экспериментальный слот 0x105 для приборки. По умолчанию выбран MAP.
+- В звуковом сервисе 0.1.57 можно сохранить Pulse Clean, WAV 48 FILE и LIVE с Overlay. Добавлен ускоряющийся бипер во время голоса. M4A и PulseAudio сохранены. Тест голоса использует язык меню.
 
 ### English
-- German is now available for menus, maps, widgets, the HUD, the instrument cluster and the report download page. Includes 17 German voice alerts.
-- Choose Russian, English or German on first launch. Updates keep your current language. To switch, go to Settings → Language → Deutsch.
-- MGU Store updates the audio service to 0.1.56 with the app. Russian and English recordings are unchanged.
+- Choose one of three graphic sizes for the Map and Radar widgets in display settings. Updated road rendering, distance and speed limit placement, and widget diagnostics.
+- Radar shows larger icons for speed, seat belt and phone checks. Exclude a point from alerts on Radar or the map banner after confirmation.
+- Maps are automatically grouped by country, including Kazakhstan. Updated iDrive controller recovery. Diagnostics offers experimental cluster slot 0x105. MAP remains the default.
+- Voice service 0.1.57 adds saved Pulse Clean and WAV 48 FILE/LIVE modes with Overlay and an accelerating beeper during voice alerts. M4A and PulseAudio remain available. Voice tests follow the menu language.
 
 ### Deutsch
-- Menüs, Karte, Widgets, Head-up-Display, Kombiinstrument und die Downloadseite für Diagnoseberichte sind jetzt auf Deutsch verfügbar. Hinzu kommen 17 deutsche Sprachwarnungen.
-- Beim ersten Start stehen Russisch, Englisch und Deutsch zur Auswahl. Beim Update bleibt die bisherige Sprache erhalten. Zum Wechseln unter Settings → Language die Option Deutsch wählen.
-- Der MGU Store aktualisiert den Audiodienst zusammen mit der App auf 0.1.56. Die russischen und englischen Aufnahmen bleiben unverändert.
+- In den Anzeigeeinstellungen stehen drei Grafikgrößen für die Karten- und Radar-Widgets zur Wahl. Straßendarstellung, Position von Entfernung und Tempolimit sowie Widget-Diagnose wurden überarbeitet.
+- Größere Symbole im Radar zeigen Geschwindigkeits-, Gurt- und Handykontrollen an. Im Radar oder Kartenbanner lassen sich Warnungen für einzelne Punkte nach Bestätigung deaktivieren.
+- Karten werden automatisch nach Ländern gruppiert, einschließlich Kasachstan. Die Wiederherstellung der iDrive-Bedienung wurde überarbeitet. In der Diagnose steht der experimentelle Slot 0x105 für das Kombiinstrument zur Wahl. MAP bleibt voreingestellt.
+- Der Audiodienst 0.1.57 unterstützt speicherbare Modi für Pulse Clean und WAV 48 FILE/LIVE mit Overlay sowie einen schneller werdenden Signalton während der Sprachausgabe. M4A und PulseAudio bleiben verfügbar. Der Sprachtest folgt der Menüsprache.
 
 ### Установка / Installation
-- Для графики и джойстика добавьте источник **cauliflowermossgrape/idrive7-apps**. Для ручной установки приложения используйте файл .mgu.
-- For graphics and controller support, add **cauliflowermossgrape/idrive7-apps**. Use the .mgu file for manual app installation.
-- Für Grafik und Controller die Quelle **cauliflowermossgrape/idrive7-apps** hinzufügen. Für die manuelle Installation der App die .mgu-Datei verwenden.
+- cauliflowermossgrape/idrive7-apps — idrive7-renderd + mgu-inputgate
+- robertnisipeanu/idrive-apps — cluster-render
+- robertnisipeanu/mgu-store — mgu-uplink
+
+Проверьте наличие этих источников в MGU Store и обновите каталоги. Магазин установит недостающие компоненты и звуковой сервис. Для установки с USB без интернета заранее установите внешние зависимости. Файл .mgu содержит только приложение.
+Check these sources in MGU Store and refresh the catalogs. The Store installs missing components and the audio service. Before an offline USB installation, install the external dependencies. The .mgu file contains only the app.
+Prüfen Sie diese Quellen im MGU Store und aktualisieren Sie die Kataloge. Der Store installiert fehlende Komponenten und den Audiodienst. Installieren Sie die externen Abhängigkeiten vor der Offline-Installation per USB. Die .mgu-Datei enthält nur die App.
 
 Проверено в эмуляторе. На автомобиле версия пока не проверена. / Tested in the emulator. Vehicle testing is pending. / Im Emulator getestet. Der Test im Fahrzeug steht noch aus.
 

@@ -3,7 +3,7 @@
 const RATE=24000, DUCK=0.25;
 class PcmMixer {
  constructor(pulse,options){
-  options=options||{};this.pulse=pulse;this.getPulse=options.getPulse||(()=>this.pulse);this.now=options.now||Date.now;
+  options=options||{};this.clean=!!options.clean;this.pulse=pulse;this.getPulse=options.getPulse||(()=>this.pulse);this.now=options.now||Date.now;
   this.getMix=options.getMix||(()=>require('./mixer-settings').DEFAULTS);this.diagnostics=!!options.diagnostics;this.resetSignalStats();
   this.beep=null;this.lastBeat=-Infinity;this.clock=0;this.tails=[];
   this.jobs=[];this.completed=[];this.speech=null;this.gain=1;this.limiter=1;
@@ -59,6 +59,8 @@ class PcmMixer {
    if(this.speech){const j=this.speech,raw=j.pcm.readInt16LE(j.pos++*2);if(this.diagnostics&&Math.abs(raw)>=32767)this.signal.voiceSourceFullScaleSamples++;v=raw/32768*j.volume/100*mix.voice/100;
     if(j.pos>=j.pcm.length/2){this.speech=null;this.completed.push(j);}
    }
+   // Single-stream output: combine in floating point before the only S16 quantization.
+   if(this.clean){v*=.80;b*=.45;}
    const sum=v+b*this.gain, needed=Math.min(1,0.96/Math.max(0.000001,Math.abs(sum)));
    this.limiter=Math.min(needed,this.limiter+1/(RATE*0.1));
    const sample=Math.round(sum*this.limiter*32767);
@@ -68,7 +70,7 @@ class PcmMixer {
   return out;
  }
 }
-function wavHeader(bytes){
- const b=Buffer.alloc(44);b.write('RIFF');b.writeUInt32LE(bytes+36,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(RATE,24);b.writeUInt32LE(RATE*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(bytes,40);return b;
+function wavHeader(bytes,rate=RATE,channels=1){
+ const b=Buffer.alloc(44);b.write('RIFF');b.writeUInt32LE(bytes+36,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(channels,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*channels*2,28);b.writeUInt16LE(channels*2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(bytes,40);return b;
 }
 module.exports={PcmMixer,wavHeader,RATE,DUCK};

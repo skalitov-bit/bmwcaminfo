@@ -16,16 +16,18 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 'aurelm_speed_camera_warning'
 VOICE_ID = 'bmwcaminfo-voice'
+# External store tools. The app speaks cluster-render v1 and reads uplink leases.
+SERVICE_REQUIREMENTS = {'cluster-render': '0.5.7', 'mgu-uplink': '0.7.11'}
 STORE_COPY = {
     'ru': ('Что нового в {version}',
            'SpeedCAM предупреждает о камерах голосом, на HUD и приборной панели.',
-           'Для графики добавьте источник {source}. Звуковой сервис установится автоматически.'),
+           'Источники для установки: {sources}. Магазин установит недостающие сервисы автоматически.'),
     'en': ('What’s new in {version}',
            'SpeedCAM provides voice, HUD and instrument cluster camera alerts.',
-           'For graphics, add the {source} source. The audio service installs automatically.'),
+           'Required sources: {sources}. The Store installs missing services automatically.'),
     'de': ('Neu in {version}',
            'SpeedCAM warnt per Sprachausgabe, im HUD und im Kombiinstrument vor Blitzern.',
-           'Fügen Sie für die Grafik die Quelle {source} hinzu. Der Audiodienst wird automatisch installiert.'),
+           'Erforderliche Quellen: {sources}. Der Store installiert fehlende Dienste automatisch.'),
 }
 
 
@@ -38,7 +40,7 @@ def store_texts(version, notes):
         if not isinstance(changes, str) or not changes.strip():
             raise ValueError('Missing MGU Store release notes: ' + lang)
         description = '\n'.join((heading.format(version=version), changes.strip(), intro,
-                                 install.format(source='cauliflowermossgrape/idrive7-apps')))
+                                 install.format(sources='cauliflowermossgrape/idrive7-apps, robertnisipeanu/idrive-apps, robertnisipeanu/mgu-store')))
         # MGU Store slices JavaScript strings at 1000 UTF-16 code units.
         if len(description.encode('utf-16-le')) > 2000:
             raise ValueError('MGU Store description exceeds 1000 characters: ' + lang)
@@ -74,6 +76,8 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
         raise ValueError('Application package does not match source')
     if (svc['id'], svc['kind'], svc['version']) != (VOICE_ID, 'tool', voice['version']):
         raise ValueError('Voice package does not match source')
+    if pkg.get('mguInternet') is not True:
+        raise ValueError('SpeedCAM requires mguInternet=true for mgu-uplink')
     if svc.get('requires') != voice.get('requires'):
         raise ValueError('Voice artifact is missing its installer requirements; rebuild it')
     tag = APP_ID + '@' + app['version']
@@ -89,7 +93,7 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
     rows = [
         entry(appfile, APP_ID, app['version'], 'app', 'SpeedCAM',
               texts['en']['description'],
-              dict(graphics['requires'], **{VOICE_ID: voice['version']})),
+              {**graphics['requires'], **SERVICE_REQUIREMENTS, VOICE_ID: voice['version']}),
         entry(voicefile, VOICE_ID, voice['version'], 'tool', voice['title'],
               'Голосовые уведомления и бипер SpeedCAM. Устанавливается магазином вместе с приложением.',
               voice.get('requires', {}), True),
@@ -110,11 +114,11 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
         raise ValueError('Store icon must be a PNG of at most 128 KiB')
     rows[0].update(icon='SpeedCAM.png', iconSha256=digest(icon))
     out.mkdir(parents=True, exist_ok=True)
-    # Refuse to mix an old three-package USB bundle with the new external source.
-    # Build into a fresh folder; do not silently retain orphaned engine artifacts.
+    # Keep third-party packages out of the USB copy, including stale builds.
     usb = out / 'usb' / 'mgu-repo' / 'speedcam'
-    if usb.exists() and any(p.name.startswith(('mgu-render@', 'idrive7-renderd@', 'mgu-inputgate@')) for p in usb.iterdir()):
-        raise ValueError('Old renderer package in USB output; use a fresh output folder')
+    external_ids = {'mgu-render', *graphics['requires'], *SERVICE_REQUIREMENTS}
+    if usb.exists() and any(p.name.split('@')[0] in external_ids for p in usb.glob('*.tgz')):
+        raise ValueError('External package in USB output; use a fresh output folder')
     shutil.copyfile(icon, out / 'SpeedCAM.png')
     catalog = dict(schema=2, components=rows)
     (out / 'catalog.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

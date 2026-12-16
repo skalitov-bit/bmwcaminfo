@@ -5,7 +5,7 @@ const ORDER=['nav-MAP','nav-RADAR','nav-ADD','nav-MY','nav-SETTINGS',
  'action-BTN_CAM_PREV','action-BTN_CAM_NEXT','action-BTN_ZOOM',
  'action-BTN_REFRESH','action-BTN_VOICE_TEST','action-BTN_CAMERA_MENU',
  'settings-alerts','settings-sound','settings-displays','settings-city-maps','settings-language','settings-support','warning-setting-auto_monitor','settings-close','display-kombi','display-hud','display-both','display-off','settings-hud-position','hud-left','hud-right','hud-up','hud-down','hud-test','hud-stripe','hud-full','hud-short','hud-smaller','hud-larger','hud-save','hud-reset','hud-back',
- 'motion-diagnostics','engineering-system','engineering-audio','engineering-displays','engineering-kombi-target','engineering-phone','engineering-back','engineering-test','audio-scan','audio-prev','audio-next','audio-voice','audio-beeper','audio-both','audio-heard','audio-independent','audio-mode','audio-save','audio-reset','audio-back'];
+ 'motion-diagnostics','engineering-system','engineering-audio','engineering-displays','engineering-kombi-target','engineering-phone','engineering-back','engineering-test','kombi-map','kombi-panel','kombi-slot105','kombi-back','kombi-trial','audio-scan','audio-prev','audio-next','audio-voice','audio-beeper','audio-both','audio-heard','audio-independent','audio-mode','audio-save','audio-reset','audio-back'];
 // Knob rotation follows draw order. Tilts follow the two visible columns.
 const ADD_NEIGHBOURS={
  'add-gps':{W:'nav-ADD',E:'add-manual',S:'add-type'},
@@ -38,11 +38,12 @@ function install(display){
    const target=key=>({k:'tgt:'+key,tgt:targets.find(t=>t.key===key)});
    if(this.focusKey==='tgt:map-control'){
     if(direction==='W')return target(this.mapReturnTab||'nav-MAP');
-    if(direction==='E')return target('map-refresh');
+    if(direction==='E')return target(targets.some(t=>t.key==='point-exclude')?'point-exclude':'map-refresh');
     if(direction==='N'||direction==='S')map.run({step:direction==='N'?-1:1});
     return target('map-control');
    }
-   if(this.focusKey==='tgt:map-refresh')return target(direction==='W'?'map-control':'map-refresh');
+   if(this.focusKey==='tgt:point-exclude')return target(direction==='W'?'map-control':direction==='E'?'map-refresh':'point-exclude');
+   if(this.focusKey==='tgt:map-refresh')return target(direction==='W'?(targets.some(t=>t.key==='point-exclude')?'point-exclude':'map-control'):'map-refresh');
    if(direction==='E')return target('map-control');
   }
   if(direction==='N'||direction==='S'){

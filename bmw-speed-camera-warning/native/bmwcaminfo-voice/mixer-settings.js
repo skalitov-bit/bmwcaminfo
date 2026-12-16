@@ -11,15 +11,16 @@ class MixerSettings {
  busy(){const d=this.d,s=d.s;if(d.busy||s.speechPending||s.musicDucker&&s.musicDucker.pending||s.mixer&&s.mixer.running)throw Error('Audio busy; wait for the current warning');}
  save(v){this.busy();const values=validate(v),folder=path.dirname(this.file);if(!fs.existsSync(folder))fs.mkdirSync(folder);fs.writeFileSync(this.file+'.tmp',JSON.stringify({version:1,values})+'\n',{mode:0o600});fs.renameSync(this.file+'.tmp',this.file);this.values=values;this.d.s.audioMix=values;this.loadError=null;return this.snapshot();}
  async listen(r,alive){
-  this.busy();const values=validate(r.values),volume=r.volume===undefined?40:r.volume;if(!Number.isInteger(volume)||volume<0||volume>100||volume%20)throw Error('Invalid preview volume');
+  this.busy();const phrase=require('./speech-language').file('camera-500.m4a',r.language);
+  const values=validate(r.values),volume=r.volume===undefined?40:r.volume;if(!Number.isInteger(volume)||volume<0||volume>100||volume%20)throw Error('Invalid preview volume');
   const d=this.d,s=d.s;d.busy=true;s.diagnosticBusy=true;d.cancelled=false;let output=null,timer=null,error=null;const owner={},live=()=>!d.cancelled&&(!alive||alive());
   try{
-   if(s.fileFallback){const result=await s.play('camera-500.m4a',volume,{live},{diagnostic:true,mixConfig:values});if(!result.ok)throw Error(result.error||'Preview cancelled');return {ok:true,mixerProtocol:1,voiceOnly:true,values,musicDuckProtocol:1,musicDucking:this.duckStatus()};}
+   if(s.fileFallback){const result=await s.play(phrase,volume,{live},{diagnostic:true,mixConfig:values});if(!result.ok)throw Error(result.error||'Preview cancelled');return {ok:true,mixerProtocol:1,voiceOnly:true,values,musicDuckProtocol:1,musicDucking:this.duckStatus()};}
    output=new (require('./audio-output').AudioOutput)(s,Object.assign({},this.o,{getMix:()=>values}));
    const beat=()=>{if(!live())return;try{output.set({cameraId:'mixer-preview',intervalMs:700,volume:volume||10},owner);}catch(e){error=e;}};
    if(volume){beat();timer=setInterval(beat,400);}
    await (this.o.sleep||sleep)(600);if(!live()||error)throw error||Error('Preview cancelled');
-   const result=await output.speak('camera-500.m4a',volume,{live});if(!result.ok)throw Error(result.error||'Preview cancelled');
+   const result=await output.speak(phrase,volume,{live});if(!result.ok)throw Error(result.error||'Preview cancelled');
    await (this.o.sleep||sleep)(900);clearInterval(timer);timer=null;output.clear(owner);
    if(s.audioBackend==='converter-hold')await output.releaseIdle();else if(output.running)await output.running;if(s.lastError)throw Error(s.lastError);if(!live()||error)throw error||Error('Preview cancelled');
    return {ok:true,mixerProtocol:1,voiceOnly:false,values,musicDuckProtocol:1,musicDucking:this.duckStatus()};

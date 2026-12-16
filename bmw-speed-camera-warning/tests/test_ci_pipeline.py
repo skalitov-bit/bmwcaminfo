@@ -26,7 +26,8 @@ class StoreNotes(unittest.TestCase):
             lines = entry['description'].splitlines()
             self.assertIn(self.version, lines[0])
             self.assertIn(self.notes[lang].strip(), entry['description'])
-            self.assertIn('cauliflowermossgrape/idrive7-apps', lines[-1])
+            for source in ('cauliflowermossgrape/idrive7-apps', 'robertnisipeanu/idrive-apps', 'robertnisipeanu/mgu-store'):
+                self.assertIn(source, lines[-1])
 
     def test_stale_or_incomplete_notes_fail(self):
         with self.assertRaisesRegex(ValueError, 'MGU_STORE_NOTES'):

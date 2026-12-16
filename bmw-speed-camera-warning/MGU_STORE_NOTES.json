@@ -1,6 +1,6 @@
 {
-  "version": "0.9.118",
-  "ru": "Добавлены немецкий интерфейс и 17 голосовых предупреждений на немецком. Чтобы сменить язык, откройте «Настройки» → «Язык / Language» → Deutsch. После обновления сохранится текущий язык.",
-  "en": "German menus and 17 German voice alerts are now available. Select Settings → Language → Deutsch to switch. Updating keeps your current language.",
-  "de": "Die App ist jetzt auf Deutsch verfügbar, einschließlich 17 deutscher Sprachwarnungen. Zum Wechseln unter Settings → Language die Option Deutsch wählen. Beim Update bleibt die bisherige Sprache erhalten."
+  "version": "0.9.119",
+  "ru": "Три размера графики виджетов. На радаре видны типы контроля, точку можно исключить из уведомлений. Карты сгруппированы по странам. Добавлены Pulse Clean и WAV 48 FILE/LIVE. Тест голоса учитывает выбранный язык.",
+  "en": "Three widget sizes, radar control icons and point exclusions. Maps are grouped by country. Added Pulse Clean and WAV 48 FILE/LIVE. Voice tests use the selected language.",
+  "de": "Drei Grafikgrößen für Widgets, Kontrollsymbole im Radar und Ausschluss einzelner Punkte. Karten nach Ländern gruppiert. Neu sind Pulse Clean und WAV 48 FILE/LIVE. Der Sprachtest nutzt die gewählte Sprache."
 }

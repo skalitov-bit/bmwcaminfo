@@ -63,7 +63,7 @@ class Voice {cancel(){}camera(stage,relevant,camera){assert(camera&&camera.id,'V
 let lastClusterCamera=null,lastCentralCamera=null;
 let lastGpsOutput;
 let clusterFixture;
-class Cluster {constructor(o){clusterFixture=this;this.kombiTarget=o.kombiTarget||'map';this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiTarget(t){this.kombiTarget=t;}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
+class Cluster {constructor(o){clusterFixture=this;this.kombiTarget=o.kombiTarget||'map';this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiTarget(t){this.kombiTarget=t;this.slotVerified=t==='slot105';}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
 let audioDiagnostic,audioWizard;const audioRequests=[];
 class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnostics {constructor(change,options){super(change,options);audioDiagnostic=this;}async request(r){audioRequests.push(r);if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'1'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:25,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
 const replacements={
@@ -88,6 +88,90 @@ vm.runInNewContext(fs.readFileSync(file,'utf8'),{require:n=>replacements[n]||app
     __dirname:path.dirname(path.resolve(file)),console,Buffer,process,setTimeout:fn=>setTimeout(fn,0),setInterval:(fn,ms)=>{if(ms===250)backgroundTick=fn;if(ms===100)motionTick=fn;return 0;}}, {filename:file});
 async function run(){
     await startPromise;await activeStore.pending;await new Promise(resolve=>setTimeout(resolve,30));
+    if(process.env.BMW_EXCLUSION_TEST){
+      const settle=()=>new Promise(resolve=>setTimeout(resolve,90));
+      const save=name=>{if(previewDir&&!wire)fs.writeFileSync(path.join(previewDir,name+'.png'),lastCanvas.png());};
+      const tap=async(x,y)=>{texts.length=0;tapHandler(x,y);await settle();};
+      const checkExclude=visible=>{
+       assert.equal(texts.includes('ИСКЛЮЧИТЬ'),visible,'Text action follows the visible point');
+       if(wire||native){
+        const btn=(wire?wire.d.pageTargets:pageTargets).find(t=>t.key==='point-exclude');
+        assert.equal(!!btn,visible,warnings.join(' '));
+        if(btn)assert(btn.w>=128&&btn.h>=68,'Readable text and usable touch target');
+       }
+      };
+      const list=()=>new (appRequire('./point-exclusions').PointExclusions)(tmp,m=>assert.fail(m)).points;
+      const c={id:'mapcam-42',lat:55,lon:37,source:'MapCam.info',typeNamespace:'mapcam',typeCode:1,
+       mapcamTypeCode:1,camera_model:'СТРЕЛКА',camera_family:'fixed',controlMask:13,mapcamPath:[],averageControl:false,
+       limit:60,mapcamDirectionType:0,mapcamTravel:[],mapcamAngleDeg:60,warningEnabled:true,mapcamWarningDistanceM:2000};
+      const second=Object.assign({},c,{id:'mapcam-43',camera_model:'КОРДОН',controlMask:1,lat:55+100/111320});
+      let points=[c],now=Date.now();
+      activeStore.current.near=()=>points;activeStore.current.nearWarnings=()=>points;
+      const sample=(d,t,accuracyM=5)=>gpsHandler({fix:{lat:55-d/111320,lon:37,accuracyM,speedKmh:90,headingDeg:0,timeMs:t},state:'fix'});
+      if(wire)wire.ack();
+      await tap(100,160);
+      checkExclude(false);
+      for(let i=5;i>=0;i--)sample(500+i*15,now-i*600);
+      await settle();backgroundTick();
+      checkExclude(true);
+      for(const label of ['СТРЕЛКА','СКОРОСТЬ','РЕМЕНЬ','ТЕЛЕФОН','ПРЕВЫШЕНИЕ','+30 КМ/Ч'])assert(texts.includes(label),label);
+      assert.strictEqual(lastClusterCamera,c.id);assert.equal(beeperState.cameraId,c.id);save('radar');
+      await tap(1405,461);assert(texts.includes('ИСКЛЮЧИТЬ ТОЧКУ ИЗ УВЕДОМЛЕНИЙ?'));save('confirm');
+      await tap(100,50);assert(!texts.includes('КАРТА КАМЕР'));
+      await tap(1405,461);assert(!list().size,'Double tap cannot confirm');
+      await tap(560,310);assert(!list().size);
+      if(process.env.BMW_TITLE_TEST)assert.equal(titleWrites[titleWrites.length-1],'SID_SPEEDCAM_PAGE_RADAR_RU');
+      else assert(texts.includes('РАДАР'));
+      texts.length=0;sample(480,Date.now(),25);await settle();
+      assert.equal(texts.filter(s=>s==='🛰 GPS: ТОЧНОСТЬ СНИЖЕНА').length,1,'One radar accuracy note');
+      sample(470,Date.now());await settle();
+      await tap(100,50);assert.equal(lastCentralCamera,c.id);checkExclude(true);save('map');
+      if(wire){
+       let k=200;wire.ccu(k);
+       const tilt=async df=>{wire.ccu(k,0,df);wire.ccu(k);await settle();};
+       await tilt(4);await tilt(4);assert.equal(wire.d.focusKey,'tgt:point-exclude');
+       wire.ccu(k,1);wire.ccu(k);await settle();
+       assert.equal(wire.d.focusKey,'tgt:exclusion-cancel');
+       assert(wire.d.pageTargets.every(b=>b.key.startsWith('exclusion-')));
+      }else await tap(1040,lastCentralBounds.y+51);
+      assert(texts.includes('ИСКЛЮЧИТЬ ТОЧКУ ИЗ УВЕДОМЛЕНИЙ?'));
+      if(!wire){
+       const lock=path.join(tmp,'excluded-points.json.tmp');
+       fs.mkdirSync(lock);
+       await tap(1000,310);assert(texts.includes('НЕ УДАЛОСЬ СОХРАНИТЬ ИЗМЕНЕНИЯ'));
+       assert(!list().size);assert.equal(beeperState.cameraId,c.id);fs.rmdirSync(lock);
+      }
+      const voices=voiceWarnings;
+      if(wire){
+       const ring=wire.d._ring();let k=200;
+       wire.ccu(++k);const index=ring.findIndex(t=>t.k===wire.d.focusKey);
+       k+=ring.findIndex(t=>t.k==='tgt:exclusion-confirm')-index;wire.ccu(k);
+       assert.equal(wire.d.focusKey,'tgt:exclusion-confirm');
+       wire.ccu(k,1);wire.ccu(k);await settle();
+      }else await tap(1000,310);
+      assert(list().has(c.id));assert.equal(beeperState,null);assert.equal(clusterFixture.current,null);
+      settings.audio_force_notifications='on';changeHandler('audio_force_notifications');
+      sample(465,Date.now());await settle();backgroundTick();
+      assert.equal(voiceWarnings,voices);assert.equal(beeperState,null);assert.equal(clusterFixture.current,null);
+      await tap(100,160);checkExclude(false);
+      points=[c,second];sample(460,Date.now());await settle();backgroundTick();
+      assert.equal(lastClusterCamera,second.id);assert.equal(beeperState.cameraId,second.id);
+      await tap(1405,461);assert(texts.includes('ИСКЛЮЧИТЬ ТОЧКУ ИЗ УВЕДОМЛЕНИЙ?'));
+      // The next point becomes active while the old confirmation is open.
+      const third=Object.assign({},c,{id:'mapcam-44',camera_model:'ТРЕТИЙ'});
+      points=[third];gpsHandler({state:'lost',fix:null});now=Date.now();sample(450,now-1000);sample(425,now);await settle();
+      assert.equal(lastClusterCamera,third.id);await tap(1000,310);backgroundTick();
+      assert.deepStrictEqual(Array.from(list().keys()),[c.id,second.id]);
+      assert.equal(beeperState.cameraId,third.id);assert.equal(clusterFixture.current.camera.id,third.id);
+      await tap(100,364);assert(texts.includes('ИСКЛЮЧЕНИЯ (2)'));save('my');
+      await tap(1320,400);await tap(1300,310);save('restore');
+      assert(texts.some(s=>s.includes('СТРЕЛКА')));await tap(1000,310);
+      assert.deepStrictEqual(Array.from(list().keys()),[second.id]);
+      points=[c];gpsHandler({state:'lost',fix:null});now=Date.now();sample(370,now-1000);sample(345,now);await settle();backgroundTick();
+      assert.equal(beeperState.cameraId,c.id);
+      assert(!warnings.some(w=>/UI_RENDER_FAILED|ReferenceError|TypeError/.test(w)),warnings.join(' '));
+      console.log('PASS radar/map exclusions, cancel, forced audio, next point, persistence and restore');return;
+    }
     if(process.env.BMW_ADD_TEST){
       const settle=()=>new Promise(r=>setTimeout(r,80));
       if(wire)wire.ack();
@@ -143,7 +227,11 @@ async function run(){
       for(const k of ['alerts','sound','displays','city-maps','language','support'])assert((wire?wire.d.pageTargets:pageTargets).some(b=>b.key==='settings-'+k),k);
       const targets=()=>wire?wire.d.pageTargets:pageTargets;
       const button=async key=>{const b=targets().find(t=>t.key===key);assert(b,key);await tap(b.x+b.w/2,b.y+b.h/2);};
-      await button('settings-displays');check('DISPLAYS');await button('settings-hud-position');check('HUD_POSITION');
+      await button('settings-displays');check('DISPLAYS');
+      for(const size of ['large','small','medium']){
+       await button('settings-widget-fit');assert.equal(settings.widget_fit,size);
+      }
+      await button('settings-hud-position');check('HUD_POSITION');
       await button('hud-back');check('DISPLAYS');await button('settings-back');check('SETTINGS');
       await button('settings-close');check('CLOSE_APP');await button('settings-cancel');assert.equal(manualCloses,0);
       await button('settings-alerts');check('WARNINGS');
@@ -588,7 +676,11 @@ async function run(){
       assert(!pageTargets.some(t=>t.key==='engineering-overlay'),'Separate Overlay entry removed');
       await press('motion-diagnostics');assert(texts.includes('GPS / СКОРОСТЬ'),'Joystick opens the motion diagnostics page');
       await press('motion-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick returns from motion diagnostics');
-      await press('engineering-system');assert(texts.includes('СИСТЕМА И БАЗА'));await press('system-back');await press('engineering-back');await press('settings-displays');await press('settings-hud-position');assert(texts.includes('ПОЛОЖЕНИЕ HUD'));
+      await press('engineering-system');assert(texts.includes('СИСТЕМА И БАЗА'));await press('system-back');await press('engineering-back');await press('settings-displays');
+      await press('settings-widget-fit');assert.equal(settings.widget_fit,'large');
+      await press('settings-widget-fit');assert.equal(settings.widget_fit,'small');
+      await press('settings-widget-fit');assert.equal(settings.widget_fit,'medium');
+      await press('settings-hud-position');assert(texts.includes('ПОЛОЖЕНИЕ HUD'));
       const hudKeys=['hud-left','hud-right','hud-up','hud-down','hud-test','hud-stripe','hud-full','hud-short','hud-smaller','hud-larger','hud-save','hud-reset','hud-back'];
       for(const key of hudKeys)assert(pageTargets.some(t=>t.key===key),'Focusable HUD control: '+key);
       focus('hud-left');for(const key of hudKeys.slice(1)){input(0,7);assert.equal(controller.focusKey,'tgt:'+key);input();}
@@ -604,7 +696,7 @@ async function run(){
       for(let i=0;i<10;i++)await press('nav-SETTINGS');
       await press('engineering-audio');assert(texts.includes('ПРОВЕРКА АУДИОКАНАЛОВ'));save('audio-channels-empty');
       assert(!pageTargets.some(t=>t.key.startsWith('action-')),'Audio page hides native actions');
-      assert.deepStrictEqual(pageTargets.filter(t=>t.key.startsWith('audio-')).map(t=>t.key),['audio-overlay','audio-force-notifications','audio-converter','audio-alsa','audio-file','audio-pulse','audio-converter-hold','audio-converter-reset','audio-converter-period','audio-report-phone','audio-back','audio-mixer']);
+      assert.deepStrictEqual(pageTargets.filter(t=>t.key.startsWith('audio-')).map(t=>t.key),['audio-overlay','audio-force-notifications','audio-file','audio-pulse','audio-pulse-clean','audio-wav48-file','audio-wav48-live','audio-report-phone','audio-back','audio-mixer']);
       await press('audio-mixer');assert.equal(audioDiagnostic.screen,'mixer');save('mixer-default');
       for(const key of ['mixer-voice-down','mixer-voice-up','mixer-beeper-down','mixer-beeper-up','mixer-duck-down','mixer-duck-up','mixer-music-duck','mixer-listen','mixer-save','mixer-reset','mixer-back'])assert(pageTargets.some(t=>t.key===key),'Joystick '+key);
       await press('mixer-voice-down');await press('mixer-beeper-down');await press('mixer-duck-up');await press('mixer-music-duck');assert.equal(audioDiagnostic.mixerPanel.values.musicDuck,false);save('mixer-draft');
@@ -612,22 +704,19 @@ async function run(){
       await press('mixer-save');assert.equal(audioDiagnostic.savedMix.voice,80);save('mixer-saved');await press('mixer-reset');assert.equal(audioDiagnostic.savedMix.voice,80);
       await press('mixer-back');assert.equal(audioDiagnostic.screen,'channels');
       focus('audio-file');
-      for(const key of ['audio-pulse','audio-converter-hold','audio-converter-reset','audio-converter-period','audio-report-phone','audio-back']){knob++;input();assert.equal(controller.focusKey,'tgt:'+key);}
-      for(const key of ['audio-report-phone','audio-converter-period','audio-converter-reset','audio-converter-hold','audio-pulse','audio-file']){knob--;input();assert.equal(controller.focusKey,'tgt:'+key);}
-      save('converter-profiles');
+      for(const key of ['audio-pulse','audio-pulse-clean','audio-wav48-file','audio-wav48-live','audio-report-phone','audio-back']){knob++;input();assert.equal(controller.focusKey,'tgt:'+key);}
+      for(const key of ['audio-report-phone','audio-wav48-live','audio-wav48-file','audio-pulse-clean','audio-pulse','audio-file']){knob--;input();assert.equal(controller.focusKey,'tgt:'+key);}
+      save('audio-output-trials');
       const savedRoute=audioDiagnostic.backend;await press('audio-force-notifications');assert.equal(settings.audio_force_notifications,'on');assert.equal(audioDiagnostic.backend,savedRoute);save('audio-always');await press('audio-force-notifications');assert.equal(settings.audio_force_notifications,'off');
-      focus('audio-overlay');knob++;input();assert.equal(controller.focusKey,'tgt:audio-force-notifications');knob++;input();assert.equal(controller.focusKey,'tgt:audio-converter');
+      focus('audio-overlay');knob++;input();assert.equal(controller.focusKey,'tgt:audio-force-notifications');knob++;input();assert.equal(controller.focusKey,'tgt:audio-file');
       await press('audio-overlay');assert(audioDiagnostic.overlay);save('audio-overlay-enabled');
       await press('audio-overlay');assert(!audioDiagnostic.overlay);
       const simpleStart=audioRequests.length;
-      for(const pair of [['audio-converter','converter'],['audio-alsa','alsa'],['audio-file','file']]){
-       await press(pair[0]);await new Promise(resolve=>setImmediate(resolve));
-       assert.equal(audioRequests.slice(-1)[0].backend,pair[1]);assert.equal(audioRequests.slice(-1)[0].kind,'both');
-      }
+      await press('audio-file');await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(audioRequests.slice(-1)[0].backend,'file');assert.equal(audioRequests.slice(-1)[0].kind,'both');
       assert(!audioRequests.slice(simpleStart).some(r=>/save|reset/.test(r.action)));
-      focus('audio-converter');knob++;input();assert.equal(controller.focusKey,'tgt:audio-alsa');
-      knob++;input();assert.equal(controller.focusKey,'tgt:audio-file');
-      knob--;input();assert.equal(controller.focusKey,'tgt:audio-alsa');
+      focus('audio-file');knob++;input();assert.equal(controller.focusKey,'tgt:audio-pulse');
+      knob--;input();assert.equal(controller.focusKey,'tgt:audio-file');
       save('audio-channels-simulated');
       await press('audio-save');assert(audioDiagnostic.confirming);save('audio-save-confirm');
       focus('audio-cancel');knob++;input();assert.equal(controller.focusKey,'tgt:audio-confirm');
@@ -635,24 +724,41 @@ async function run(){
       await press('audio-save');await press('audio-confirm');await new Promise(resolve=>setImmediate(resolve));
       assert.equal(audioRequests.slice(-1)[0].action,'audio-save');assert.equal(audioRequests.slice(-1)[0].backend,'file');assert(!audioDiagnostic.confirmable);save('audio-mode-saved');
       await press('audio-overlay');
-      for(const backend of ['converter','alsa','file']){
+      for(const backend of ['file','pulse','pulse-clean']){
        await press('audio-'+backend);await new Promise(resolve=>setImmediate(resolve));assert(audioDiagnostic.confirmable);
        await press('audio-save');save('audio-overlay-'+backend+'-confirm');
        focus('audio-cancel');knob++;input();assert.equal(controller.focusKey,'tgt:audio-confirm');
        await press('audio-confirm');await new Promise(resolve=>setImmediate(resolve));
        assert(audioDiagnostic.message.includes('сохранён'));assert(audioRequests.slice(-1)[0].overlay);assert.equal(audioRequests.slice(-1)[0].backend,backend);save('audio-overlay-'+backend+'-saved');
       }
-      for(const backend of ['converter-hold','converter-reset','converter-period','pulse']){
-       await press('audio-'+backend);await new Promise(resolve=>setImmediate(resolve));assert(audioDiagnostic.confirmable&&audioDiagnostic.overlay);
-       await press('audio-save');assert(audioDiagnostic.confirming);await press('audio-confirm');await new Promise(resolve=>setImmediate(resolve));
-       assert.equal(audioRequests.slice(-1)[0].backend,backend);assert(audioRequests.slice(-1)[0].overlay);save(backend+'-saved');
+      await press('audio-overlay');assert(!audioDiagnostic.overlay);assert.equal(audioDiagnostic.backend,'file');
+      await press('audio-pulse');await new Promise(resolve=>setImmediate(resolve));
+      assert(audioDiagnostic.overlay&&audioDiagnostic.confirmable);
+      assert.equal(audioRequests.slice(-1)[0].action,'audio-overlay-test');
+      for(const backend of ['wav48-file','wav48-live']){
+       await press('audio-'+backend);await new Promise(resolve=>setImmediate(resolve));
+       assert(audioDiagnostic.confirmable&&audioDiagnostic.overlay&&pageTargets.some(t=>t.key==='audio-save'));
+       assert.equal(audioRequests.slice(-1)[0].backend,backend);save('audio-'+backend);
+       await press('audio-save');assert(audioDiagnostic.confirming);
+       await press('audio-cancel');assert(!audioDiagnostic.confirming&&audioDiagnostic.confirmable);
+       await press('audio-save');await press('audio-confirm');await new Promise(resolve=>setImmediate(resolve));
+       const request=audioRequests.slice(-1)[0];
+       assert(request.action==='audio-save'&&request.backend===backend&&request.overlay&&request.heard);
+       assert(audioDiagnostic.message.includes('сохранён'));save('audio-'+backend+'-saved');
       }
       await press('audio-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'));
       assert(!pageTargets.some(t=>['engineering-carplay-duck','engineering-audio-wizard'].includes(t.key)));
       assert(pageTargets.some(t=>t.key==='engineering-displays'));save('engineering-current');
       assert.equal(clusterFixture.kombiTarget,'map');
-      await press('engineering-kombi-target');assert.equal(settings.kombi_target,'panel');assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
-      tapHandler(500,360);assert.equal(settings.kombi_target,'map');assert.equal(clusterFixture.kombiTarget,'map');
+      await press('engineering-kombi-target');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('engineering-layers');
+      await press('kombi-slot105');assert.equal(clusterFixture.kombiTarget,'map','Unverified slot must not be used');
+      clusterFixture.cr.targets+=',panel:1920x720';
+      clusterFixture.cr.status=()=>clusterFixture.cr.emit('status','target panel: slot 0x105 scene 0x10004f1 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle');
+      await press('kombi-slot105');await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(settings.kombi_target,'slot105');assert.equal(clusterFixture.kombiTarget,'slot105');save('engineering-slot105');
+      await press('kombi-panel');assert.equal(settings.kombi_target,'panel');assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
+      tapHandler(500,172);assert.equal(settings.kombi_target,'map');assert.equal(clusterFixture.kombiTarget,'map');
+      await press('kombi-back');
       const engineeringVoiceCount=voiceTests;
       await press('engineering-test');assert.strictEqual(voiceTests,engineeringVoiceCount+1,'Joystick activates engineering output test');
       texts.length=0;await press('engineering-back');assert(!texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick back exits engineering');

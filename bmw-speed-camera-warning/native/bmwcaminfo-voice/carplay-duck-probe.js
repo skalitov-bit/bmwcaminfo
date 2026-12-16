@@ -32,7 +32,7 @@ class CarplayDuckProbe {
   if(j.uncertain&&result==='already-restored')throw Error('Previous offset write outcome unknown; recovery pending');
   fs.unlinkSync(this.journal);return result;
  }
- async run(live,recoveryOnly){
+ async run(live,recoveryOnly,language){
   if(this.busy)throw Error('CarPlay ducking test busy');this.busy=true;
   const report={at:new Date().toISOString(),duckProtocol:1,backend:'file',overlay:true,attenuationDb:6,apiConfirmed:false,audibleConfirmed:false,duckingConfirmed:false,continuousBeeper:false,restoration:'not-needed',properties:[]};
   let control,output,changed=false,writeConfirmed=false,deadline=Date.now()+20000;
@@ -61,8 +61,8 @@ class CarplayDuckProbe {
    await control.write(id,property,applied);writeConfirmed=true;journal.uncertain=false;this.persist(this.journal,journal);guard();
    if(await this.value(control,id,property)!==applied)throw Error('BMW did not confirm reduced CarPlay offset');
    await checkRoute();guard();
-   const file=path.join(this.o.root||'/var/opt/bmwcaminfo-voice/current','audio/volume-40/'+require('./speech-language').file('strelka.m4a'));
-   const duration=require('./audio-manifest')[require('./speech-language').file('strelka.m4a')].durationSeconds;
+   const file=path.join(this.o.root||'/var/opt/bmwcaminfo-voice/current','audio/volume-40/'+require('./speech-language').file('strelka.m4a',language));
+   const duration=require('./audio-manifest')[require('./speech-language').file('strelka.m4a',language)].durationSeconds;
    if(!(duration>0&&duration<10))throw Error('Invalid test phrase duration');
    const r=await output.mp.callMethod('playFile',{path:file,languageCode:7695972},3000);
    if(!r||r.EntError!=='OK')throw Error('Overlay rejected M4A test phrase');

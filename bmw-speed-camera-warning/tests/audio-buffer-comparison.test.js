@@ -7,7 +7,7 @@ const assert=require('assert'),fs=require('fs');
 const path=require('path');
 const native=fs.readFileSync(path.join(__dirname,'../native/bmwcaminfo-voice/alsa-probe.c'),'utf8');
 const telemetry=require('../native/bmwcaminfo-voice/buffer-telemetry');
-assert(native.includes('pcm_params(pcm,2,3,channels,rate,1,192000)'));
+assert(native.includes('pcm_params(pcm,2,3,channels,rate,direct?0:1,192000)'));
 assert.equal(telemetry.start({},{}).requestedLatencyMs,192,'Diagnostics must match the native request');
 function simulate(capacity,stallMs,phase){
  let queue=capacity,missing=0,underruns=0,inUnderrun=false,maxQueue=queue;

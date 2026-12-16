@@ -70,17 +70,18 @@ class CameraVoiceAlerts {
     const output=r=>detailed?r:r.ok===true;
     if(!file)return Promise.resolve(output({ok:true,visualOnly:true}));
     if(this.pending>=2)return Promise.resolve(output({ok:false,skipped:true}));
+    const language=require('./i18n').language();
     file=require('./i18n').voiceFile(file);fallback=fallback&&require('./i18n').voiceFile(fallback);
     this.pending++;
     const generation=this.generation,created=Date.now();
     const expired=()=>generation!==this.generation||Date.now()-created>8000||(relevant&&!relevant());
     const task=this.queue.then(async()=>{
       if(expired())return {ok:false,skipped:true};
-      let result=await this._request(file,expired);
+      let result=await this._request(file,expired,language);
       if(fallback&&file!==fallback&&unsupportedAsset(result)){
         if(expired())return {ok:false,skipped:true};
         this.log('BMW voice service: model recording unavailable; using generic warning');
-        result=await this._request(fallback,expired);
+        result=await this._request(fallback,expired,language);
       }
       if(result&&result.skipped)return {ok:false,skipped:true};
       if(result&&result.ok){this.lastError=null;return {ok:true};}
@@ -105,7 +106,7 @@ class CameraVoiceAlerts {
     return task.then(output);
   }
 
-  _request(file,expired) {
+  _request(file,expired,language) {
     const raw=this.getVolume(), number=raw===undefined||raw===null||raw===''?100:Number(raw);
     const volume=Number.isFinite(number)?Math.max(0,Math.min(100,Math.round(number/10)*10)):100;
     // Mute must not acquire an audio route or interrupt music.
@@ -132,7 +133,7 @@ class CameraVoiceAlerts {
         // Older services ignore extra fields on play. A separate action prevents
         // them from playing at full volume when a quieter level was requested.
         if(settled)return;
-        sent=true;socket.write(JSON.stringify({action:'play-v3',id,file,volume,ttlMs:8000,language:require('./i18n').language()}) + '\n');
+        sent=true;socket.write(JSON.stringify({action:'play-v3',id,file,volume,ttlMs:8000,language}) + '\n');
       });
       socket.on('data', (chunk) => {
         buffer += chunk;

@@ -35,9 +35,9 @@ class MixerPanel {
  draw(cv,style,target){
   const p=this.p,C=style.colors,txt=style.text,enabled=this.ready&&!p.busy;
   const button=(label,x,y,w,h,run,key,on)=>{cv.fillRect(x,y,w,h,C.panel);cv.strokeRoundRect(x,y,w,h,0,1,on?C.edge:'#343434');txt(cv,label,x+w/2,y+h/2+9,25,on?C.text:C.muted,{align:'center',maxWidth:w-18});if(on){p.buttons.push({x,y,w,h,run});target(cv,x,y,w,h,run,key);}};
-  const labels={file:'M4A',pulse:'PULSEAUDIO',converter:'ALSA CONVERTER',alsa:'ALSA','converter-hold':'НЕПРЕРЫВНЫЙ ПОТОК','converter-reset':'ПОЛНЫЙ ПЕРЕЗАПУСК','converter-period':'ПО ГОТОВНОСТИ ALSA'};
+  const labels={file:'M4A',pulse:'PULSEAUDIO','pulse-clean':'PULSE CLEAN','wav48-file':'WAV 48 FILE','wav48-live':'WAV 48 LIVE',converter:'ALSA CONVERTER',alsa:'ALSA','converter-hold':'НЕПРЕРЫВНЫЙ ПОТОК','converter-reset':'ПОЛНЫЙ ПЕРЕЗАПУСК','converter-period':'ПО ГОТОВНОСТИ ALSA'};
   txt(cv,'КАНАЛ: '+(labels[this.backend]||this.backend||'…')+(this.overlay?' + OVERLAY':''),286,style.expanded?35:91,24,C.text,{maxWidth:1270});
-  txt(cv,this.backend==='file'?'M4A: ТОЛЬКО ГОЛОС, ДИСКРЕТНЫЕ УРОВНИ. БИПЕР — В ALSA / PULSEAUDIO.':'БАЛАНС ОТНОСИТЕЛЬНО ОБЩЕЙ ГРОМКОСТИ. ПРОБА ИСПОЛЬЗУЕТ СОХРАНЁННЫЙ КАНАЛ.',286,style.expanded?63:115,18,C.muted,{maxWidth:1270});
+  txt(cv,this.backend==='file'?'M4A ВОСПРОИЗВОДИТ ТОЛЬКО ГОЛОС. ДЛЯ БИПЕРА ВЫБЕРИТЕ PULSEAUDIO.':'БАЛАНС ОТНОСИТЕЛЬНО ОБЩЕЙ ГРОМКОСТИ. ПРОБА ИСПОЛЬЗУЕТ СОХРАНЁННЫЙ КАНАЛ.',286,style.expanded?63:115,18,C.muted,{maxWidth:1270});
   [['voice','ГОЛОС'],['beeper','БИПЕР'],['duck','ПРИГЛУШЕНИЕ БИПЕРА ПРИ РЕЧИ']].forEach((row,i)=>{
    const key=row[0],y=style.expanded?78+i*80:132+i*62,extra=style.expanded?18:0;cv.fillRect(266,y,1314,56+extra,C.panel);txt(cv,row[1],286,y+42+extra/2,key==='duck'?23:29,C.text,{maxWidth:590});
    button('−',890,y+4,90,48+extra,()=>this.change(key,-1),'mixer-'+key+'-down',enabled);

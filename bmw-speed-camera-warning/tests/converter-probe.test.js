@@ -35,7 +35,7 @@ async function run(){
  f=fixture();const d=new ChannelDiagnostics(f.s,{file:'nonexistent-converter-settings.json',alsa:f.alsa,overlay:f.p});
  await d.handle({action:'audio-overlay-converter-test'},()=>true);assert(!d.last,'Experimental probe must not authorize persistence');assert(!d.saved);assert(!d.busy&&!f.s.diagnosticBusy);
  assert.throws(()=>d.save({overlay:true,backend:'alsa',sinkID:1024,sourceID:1048,heard:true}),/Run combined/);
- await assert.rejects(d.handle({action:'audio-overlay-test',backend:'alsa',kind:'both',probeProfile:'media-overlay-converter'}),/separate probe/);
+ await assert.rejects(d.handle({action:'audio-overlay-test',backend:'alsa',kind:'both',probeProfile:'media-overlay-converter'}),/Old SMARTX comparison removed; use Converter profiles/);
  const ui=new AudioDiagnostics(()=>{});ui.backend='file';ui.overlay=true;const requests=[];
  ui.request=async request=>{requests.push(request);return r;};await ui.testConverter();assert.deepStrictEqual(requests,[{action:'audio-overlay-converter-test'}]);
  assert.equal(ui.backend,'file');assert(ui.overlay&&!ui.confirmable&&!ui.busy);assert(ui.message.includes('поток завершён'));

@@ -13,9 +13,15 @@ async function run(){
  try{
   const checked=await runtime.check();assert(checked.available&&!checked.hardwareTested);
   runtime.socket='/run/bmwcaminfo-voice/pulse-test/native';runtime.server=runtime.child('pulseaudio',['--version']);
-  runtime.streams=[runtime.child('pacat',[]),runtime.child('pacat',[])];
+  runtime.startStreams();
+  assert.equal(runtime.streams.length,2);
+  assert(children[1].args.includes('--stream-name=voice')&&children[2].args.includes('--stream-name=beeper'));
   await runtime.writePair(Buffer.alloc(960),Buffer.alloc(960));await runtime.drain();assert(runtime.stats.drained);
   await Promise.all([runtime.close(),runtime.close()]);assert.equal(children[0].p.killed,'SIGTERM');assert(!children[1].p.killed);assert(runtime.children.every(c=>c.done));
+  const clean=new PulseRuntime(Object.assign({},options,{clean:true}));
+  clean.socket=runtime.socket;clean.startStreams();
+  assert.equal(clean.streams.length,1);assert(children[3].args.includes('--stream-name=mix'));
+  await clean.writeMix(Buffer.alloc(960));await clean.drain();await clean.close();assert(clean.stats.drained);
   const bad=new PulseRuntime(Object.assign({},options,{pulseExec(bin,args,o,cb){cb(Error('loader failed'),'','libasound.so.2 missing');}}));let error;try{await bad.check();}catch(e){error=e;}assert(error.message.includes('libasound.so.2'));assert.equal(bad.children.length,0);
   const broken=new PulseRuntime(options);broken.streams=[broken.child('pacat',[]),broken.child('pacat',[])];broken.streams[0].p.emit('close',1,null);assert.throws(()=>broken.assert(),/exited/);await broken.close();
   console.log('PASS PulseAudio child lifecycle: dependency rejection, two pipes, successful drain, unexpected exit, owned-PID termination and idempotent cleanup. Child processes mocked; no BMW audio claim.');

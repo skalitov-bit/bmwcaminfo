@@ -184,3 +184,33 @@ assert.equal(editor.deadline,45000,'Showing recent calls must not restart the te
 editor.move(5,0);assert(testSocket.messages.some(m=>m.op==='set'&&m.ref===testCard.ref&&m.x===205));
 clock=45001;editor.tick();assert.equal(shared.mode,'both');assert.deepStrictEqual(shared.hudPosition,saved);
 shared.close();assert.equal(timers.size,0);console.log('PASS HUD editor: production renderer identity, ready handshake, visible layer, live coordinates, timeout and restoration');
+
+// On reconnect, cached layers are sent before hello. Never replay a slot
+// 0x105 banner to a new renderer whose PANEL may be back on 0x203.
+{
+ const c=new outputModule.exports.CameraClusterOutput({mode:'both',kombiTarget:'slot105',now:()=>0,controlIntro:false});
+ let s=sockets[sockets.length-1];s.hello();
+ const routed='target panel: slot 0x105 scene 0x10004f1 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle';
+ const original=routed.replace('0x105','0x203');
+ const event={camera:{id:'probe',limit:60,mapcamTypeCode:1},speedKmh:90,distanceM:420,type:'speeding'};
+ c.show(event);
+ assert(s.messages.some(m=>m.op==='status'));
+ assert(c.layers.hud&&!c.layers.map&&c.panelUnavailable);
+ c.cr.emit('status',original);assert(!c.layers.map);
+ c.cr.emit('status',routed.replace('10004f1','1000400'));assert(!c.layers.map);
+ c.cr.emit('status',routed);
+ assert(c.slotVerified&&c.layers.map&&c.backplate&&c.rings.map&&!c.panelUnavailable);
+ assert(c.cr.layers.get(c.layers.map).opts.visible&&c.cr.layers.get(c.layers.hud).opts.visible);
+ assert.strictEqual(s.messages.filter(m=>m.op==='layer'&&m.target==='panel').length,3);
+ assert(!s.messages.some(m=>m.target==='map'||m.contend===1||m.exclusive===1));
+ s.destroy();assert(!c.slotVerified&&!c.layers.map&&c.layers.hud);
+ const timer=c.cr.timer;timers.get(timer)();timers.delete(timer);
+ s=sockets[sockets.length-1];s.hello();c.cr.emit('status',original);
+ assert(!s.messages.some(m=>m.target==='map'||m.target==='panel'));
+ assert(!c.layers.map&&c.cr.layers.get(c.layers.hud).opts.visible);
+ c.cr.emit('status',routed);assert(c.layers.map);
+ c.cr.emit('status',original);assert(!c.layers.map&&c.layers.hud);
+ c.setKombiTarget('map');assert.equal(c.cr.layers.get(c.layers.map).opts.target,'map');
+ c.close();assert.equal(timers.size,0);
+ console.log('PASS SLOT 0x105: verified mapping only, HUD concurrent, scene conflicts, reconnect and restore.');
+}

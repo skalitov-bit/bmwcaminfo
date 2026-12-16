@@ -42,9 +42,10 @@ async function run(){
   const targets=[],labels=[],cv={fillRect(){},strokeRoundRect(){},line(){}};
   ui.draw(cv,{colors:{},heading(){},text(c,t){labels.push(t);},drawSelection(){}},(c,x,y,w,h,run,key)=>targets.push({x,y,w,h,run,key}));
   assert(!labels.some(t=>/SMARTX/.test(t)));assert(!targets.some(t=>/compare|smartx/.test(t.key)));
-  for(const p of PROFILES){const t=targets.find(t=>t.key==='audio-'+p[0]);assert(t&&t.y>targets.find(t=>t.key==='audio-converter').y);}
+  assert(!targets.some(t=>/^audio-(converter|alsa)/.test(t.key)));
+  for(const key of ['audio-file','audio-pulse'])assert(targets.some(t=>t.key===key));
   assert(targets.some(t=>t.key==='audio-back'));assert.equal(new Set(targets.map(t=>t.key)).size,targets.length);
-  ui.request=async()=>({saved:{backend:'converter-hold',overlay:true}});await ui.loadSaved();assert.equal(ui.backend,'converter-hold');ui.toggleOverlay();assert.equal(ui.backend,'converter');assert(!ui.overlay);
+  ui.request=async()=>({saved:{backend:'converter-hold',overlay:true}});await ui.loadSaved();assert.equal(ui.backend,'converter-hold');ui.toggleOverlay();assert.equal(ui.backend,'file');assert(!ui.overlay);
   ui.request=async r=>({overlayProtocol:2,backend:r.backend,carplayConnected:true});await ui.testMode('converter-period');assert(!ui.confirmable);assert(ui.message.includes('Обновите'));
   console.log('PASS three production Converter profiles: 3-phrase probe, exact-profile save guards, restart/runtime identity, persistent session reuse and release, full close, failure/cancel cleanup, SMARTX migration, M4A return, touch/joystick targets and old-helper denial. BMW/ALSA hardware mocked.');
  }finally{if(fs.existsSync(file))fs.unlinkSync(file);fs.rmdirSync(dir);}

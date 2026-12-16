@@ -10,7 +10,7 @@ function config(socket,cookie){
  'load-module module-native-protocol-unix socket='+socket+' auth-anonymous=0 auth-cookie-enabled=1 auth-cookie='+cookie+'\nset-default-sink speedcam_overlay\n';
 }
 class PulseRuntime {
- constructor(options){this.o=options||{};this.root=path.join(this.o.root||'/var/opt/bmwcaminfo-voice/current','pulse');this.exec=this.o.pulseExec||cp.execFile;this.spawn=this.o.pulseSpawn||cp.spawn;this.children=[];this.error=null;this.log='';this.closing=false;this.stats={protocol:1,experimental:true,device:DEVICE,rate:24000,channels:1,format:'s16le',requestedSinkMs:200,requestedClientMs:200,tsched:false,mmap:false,streams:2,stderr:''};}
+ constructor(options){this.o=options||{};this.root=path.join(this.o.root||'/var/opt/bmwcaminfo-voice/current','pulse');this.exec=this.o.pulseExec||cp.execFile;this.spawn=this.o.pulseSpawn||cp.spawn;this.children=[];this.error=null;this.log='';this.closing=false;this.stats={protocol:1,experimental:true,device:DEVICE,rate:24000,channels:1,format:'s16le',requestedSinkMs:200,requestedClientMs:200,tsched:false,mmap:false,streams:this.o.clean?1:2,stderr:''};}
  env(){return Object.assign({},process.env,{LD_LIBRARY_PATH:[path.join(this.root,'lib'),process.env.LD_LIBRARY_PATH].filter(Boolean).join(':'),PULSE_RUNTIME_PATH:this.dir||'/run/bmwcaminfo-voice',PULSE_STATE_PATH:this.dir||'/run/bmwcaminfo-voice',PULSE_CONFIG_PATH:this.dir||'/run/bmwcaminfo-voice',PULSE_CLIENTCONFIG:this.dir?path.join(this.dir,'client.conf'):'/dev/null',PULSE_COOKIE:this.cookie||'/dev/null',PULSE_SERVER:this.socket?'unix:'+this.socket:'unix:/run/bmwcaminfo-voice/no-default-pulse',LC_ALL:'C'});}
  command(bin,args){return new Promise((resolve,reject)=>this.exec(path.join(this.root,'bin',bin),args,{env:this.env(),timeout:2500,maxBuffer:16384},(e,out,err)=>e?reject(Error('PulseAudio '+bin+': '+String(err||e.message).slice(-700))):resolve(String(out))));}
  async check(){
@@ -40,7 +40,7 @@ class PulseRuntime {
   fs.writeFileSync(this.cookie,crypto.randomBytes(256),{mode:0o600,flag:'wx'});
   this.stats.authentication='private-cookie';
   fs.writeFileSync(path.join(this.dir,'client.conf'),'autospawn = no\nenable-shm = no\ncookie-file = '+this.cookie+'\n',{mode:0o600});
-  // Both streams and the sink stay at 24 kHz. Only convert on a rate mismatch.
+  // Streams and the sink stay at 24 kHz. Only convert on a rate mismatch.
   this.stats.resampleMethod='speex-float-3';
   fs.writeFileSync(path.join(this.dir,'daemon.conf'),'flat-volumes = no\nrealtime-scheduling = no\nhigh-priority = no\ndefault-sample-format = s16le\ndefault-sample-rate = 24000\nalternate-sample-rate = 24000\ndefault-sample-channels = 1\ndefault-channel-map = mono\nresample-method = '+this.stats.resampleMethod+'\nenable-shm = no\n',{mode:0o600});
   fs.writeFileSync(path.join(this.dir,'private.pa'),config(this.socket,this.cookie),{mode:0o600});
@@ -55,10 +55,14 @@ class PulseRuntime {
    }catch(e){last=e.message;await sleep(100);}
   }
   if(!this.stats.sink)throw Error('PulseAudio sink not ready: '+last+' '+this.log.slice(-600));
-  this.streams=['voice','beeper'].map(name=>this.child('pacat',['--server=unix:'+this.socket,'--device=speedcam_overlay','--playback','--raw','--format=s16le','--rate=24000','--channels=1','--channel-map=mono','--latency-msec=200','--process-time-msec=20','--client-name=SpeedCAM-'+name,'--stream-name='+name]));
+  this.startStreams();
+ }
+ startStreams(){
+  this.streams=(this.o.clean?['mix']:['voice','beeper']).map(name=>this.child('pacat',['--server=unix:'+this.socket,'--device=speedcam_overlay','--playback','--raw','--format=s16le','--rate=24000','--channels=1','--channel-map=mono','--latency-msec=200','--process-time-msec=20','--client-name=SpeedCAM-'+name,'--stream-name='+name]));
   this.stats.stage='streams-started';
  }
  write(entry,buffer){this.assert();return new Promise((resolve,reject)=>{let done=false;const finish=e=>{if(done)return;done=true;clearTimeout(timer);e?reject(e):resolve();};const timer=setTimeout(()=>finish(Error('PulseAudio stream backpressure timeout')),1500);try{entry.p.stdin.write(buffer,finish);}catch(e){finish(e);}});}
+ async writeMix(data){this.assert();await this.write(this.streams[0],data);}
  async writePair(voice,beeper){this.assert();await Promise.all([this.write(this.streams[0],voice),this.write(this.streams[1],beeper)]);}
  async drain(){
   this.assert();this.streams.forEach(e=>{e.draining=true;e.p.stdin.end();});
