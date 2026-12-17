@@ -29,7 +29,7 @@ function rig(banner,options){
   setTimeout:(fn,delay)=>{tasks.set(++id,{fn,at:time+delay});return id;},clearTimeout:k=>tasks.delete(k),
   setInterval:()=>++id,clearInterval:()=>{}
  });
- const o=new api.CameraClusterOutput(Object.assign({mode:'both',hudPosition:{banner},now:()=>time},options));
+ const o=new api.CameraClusterOutput(Object.assign({kombiTarget:'map',mode:'both',hudPosition:{banner},now:()=>time},options));
  function advance(ms){
   time=ms;
   for(const [key,t] of Array.from(tasks))if(tasks.has(key)&&time>=t.at){tasks.delete(key);t.fn();}

@@ -3,7 +3,7 @@ const {TYPES,enabled}=require('./notification-types');
 const {donut}=require('./support-panel');
 const i18n=require('./i18n');
 const titles=require('./page-titles.json');
-const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING',layers:'ENGINEERING',widgets:'WIDGET_TESTS'};
+const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',position:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING',layers:'ENGINEERING',widgets:'WIDGET_TESTS'};
 const choices={range:'mapcam_distance',threshold:'mapcam_excess',voice:'mapcam_voice'};
 const displayNames={kombi:'Приборка',hud:'HUD',both:'Приборка + HUD',off:'Выключено'};
 const graphite=['#171b20','#0b0d10'];
@@ -139,28 +139,44 @@ class SettingsPanel{
    back('home');foot('settings-cancel',946,250,'ОТМЕНА',goto('home'));
    foot('settings-confirm',1210,370,'ЗАКРЫТЬ ПРОГРАММУ',a.close,undefined,true);return;
   }
+  if(page==='position'){
+   s.position.draw(cv,style,hit,foot,label,center,top,goto('screens'));return;
+  }
   if(page==='screens'){
-   const step=Math.floor((450-top)/4);
+   const step=Math.floor((354-top)/4);
    Object.keys(displayNames).forEach((k,i)=>{
     const y=top+i*step,cy=Math.round(y+(step-8)/2),active=k===s.display;
     if(active)style.drawSelection(cv,266,y,650,step-8);else cv.rampRect(266,y,650,step-8,0,graphite);
     label(displayNames[k],288,cy,530,27);if(active)mark(868,cy,true);
     hit('display-'+k,266,y,650,step-8,()=>a.display(k));
    });
+   const level=s.kombiTransparency;
+   cv.fillRect(266,354,650,88,C.panel);
+   center('Прозрачность подложки приборки',591,377,430,22,C.muted);
+   center(level+'%',591,413,200,30,C.yellow);
+   for(const delta of [-5,5]){
+    const plus=delta>0,x=plus?824:266,cx=x+46;
+    const color=(plus?level===100:level===0)?C.muted:C.text;
+    cv.rampRect(x,354,92,88,0,graphite);
+    cv.line(cx-14,398,cx+14,398,4,color);
+    if(plus)cv.line(cx,384,cx,412,4,color);
+    hit('kombi-transparency-'+(plus?'plus':'minus'),x,354,92,88,()=>a.changeTransparency(delta));
+   }
    cv.fillRect(930,top,650,442-top,C.panel);
-   const hudHeight=114;
-   label('Проекция на стекло',964,top+hudHeight*.19,560,22,C.muted);
-   label(i18n.t(s.hud.banner==='short'?'Сокращённый':'Полный')+' / '+s.hud.scale+'%',964,top+hudHeight*.48,550,33);
-   label(s.hud.stripe?'Полоса включена':'Полоса выключена',964,top+hudHeight*.79,555,22,C.muted);
+   const hudHeight=78;
+   label('HUD',964,top+21,95,22,C.muted);
+   label(i18n.t(s.hud.banner==='short'?'Сокращённый':'Полный')+' / '+s.hud.scale+'%',1040,top+21,490,25);
+   label(s.hud.stripe?'Полоса включена':'Полоса выключена',964,top+55,555,21,C.muted);
    const fit=require('./widget-layout').layout(s.get('widget_fit'));
    const controls=[
-    ['settings-cluster-layer','СЛОЙ ПРИБОРКИ',s.savedLayer==='slot105'?'0x105':(s.savedLayer||'map').toUpperCase(),a.layer],
+    ['settings-cluster-layer','СЛОЙ ПРИБОРКИ',s.savedLayer==='slot105'?'0x105':s.savedLayer.toUpperCase(),a.layer],
+    ['settings-kombi-position','Положение баннера',null,goto('position')],
     ['settings-hud-position','Настроить HUD',null,a.hud],
     ['settings-large-widget','Большой виджет',s.get('large_widget')==='radar'?'РАДАР':'КАРТА',a.toggleWidget],
     ['settings-widget-fit','Размер графики',fit.label,a.resizeWidget]
    ];
    controls.forEach(([key,title,detail,run],i)=>{
-    const step=Math.floor((442-top-hudHeight)/4),y=top+hudHeight+i*step,cy=y+Math.round((step-6)/2);
+    const step=Math.floor((448-top-hudHeight)/controls.length),y=top+hudHeight+i*step,cy=y+Math.round((step-6)/2);
     cv.rampRect(956,y,596,step-6,0,graphite);
     label(title,982,cy,detail?320:465,24);
     if(detail)right(detail,1526,cy,204,24,C.yellow);else arrow(1516,cy);

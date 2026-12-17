@@ -24,7 +24,7 @@ const api=vm.runInNewContext(fs.readFileSync(path.join(base,'cluster-output.js')
  Buffer,module:{exports:{}},require:n=>n==='./cluster_render_client'?{ClusterRender:Render}:n==='./cluster-text'?Object.assign({},text,{draw:function(){labels.push(arguments[4]);return text.draw.apply(text,arguments);}}):require(path.join(base,n)),
  setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>2,clearInterval:()=>{}
 });
-const out=new api.CameraClusterOutput({mode:'both'});
+const out=new api.CameraClusterOutput({kombiTarget:'map',mode:'both'});
 out.show({camera:{id:'stripe',limit:60},distanceM:300,type:'camera'});
 const topBytes=840*10*4,hudFrame=Buffer.from(out.cr.items[out.layers.hud].frame),mapFrame=Buffer.from(out.cr.items[out.layers.map].frame);
 assert(hudFrame.slice(0,topBytes).some(v=>v));
@@ -60,7 +60,7 @@ for(const status of ['lost','unreliable','degraded','reserve']){
 out.setGpsStatus('lost');
 out.cr.events.ready();assert(visible().every(Boolean),'Loss status survives renderer reconnect');
 out.show({camera:{id:'c',limit:60},distanceM:200,estimated:true,type:'camera'});out.setGpsStatus('reserve');
-assert(labels.includes('🛰 GPS: НЕТ СИГНАЛА / РАСЧЁТ'));assert.strictEqual(out.current.camera.id,'c');
+assert.strictEqual(labels.filter(t=>t==='🛰 GPS: НЕТ / РАСЧЁТ').length,2,'Compact estimated caption on both displays');assert.strictEqual(out.current.camera.id,'c');
 count=uploads;out.setGpsStatus('lost');assert.strictEqual(uploads,count,'Status must not cover active camera');
 out.clear();assert(visible().every(Boolean),'Reserve expiry replaces camera with persistent status');
 assert.strictEqual(out.current,null);out.updateDistance(100,false);assert.strictEqual(out.current,null);

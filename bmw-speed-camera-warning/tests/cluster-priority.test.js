@@ -32,7 +32,7 @@ vm.runInNewContext(fs.readFileSync(path.join(base,'cluster-output.js'),'utf8'),{
  Buffer,module:outputModule,require:n=>n==='./cluster_render_client'?clientModule.exports:require(path.join(base,n)),
  setTimeout:later,clearTimeout:cancel,setInterval:later,clearInterval:cancel
 });
-const output=new outputModule.exports.CameraClusterOutput({mode:'both',now:()=>0});
+const output=new outputModule.exports.CameraClusterOutput({kombiTarget:'map',mode:'both',now:()=>0});
 sockets[0].hello();
 function checkLayers(socket,visible,hudPosition){
  hudPosition=hudPosition||{x:190,y:182};
@@ -98,7 +98,7 @@ assert.strictEqual(sockets[2].messages.filter(m=>m.op==='layer').length,2);
 output.show({camera:{id:'next',limit:60},distanceM:200,speedKmh:81,type:'speeding'});
 output.close();assert.strictEqual(timers.size,0,'Close cancels alert, blink and reconnect timers');
 // Standalone KOMBI mode must use the same path, including after a mode change.
-const kombi=new outputModule.exports.CameraClusterOutput({mode:'kombi',now:()=>0});
+const kombi=new outputModule.exports.CameraClusterOutput({kombiTarget:'map',mode:'kombi',now:()=>0});
 sockets[3].hello();
 assert(sockets[3].messages.filter(m=>m.op==='layer').every(m=>m.target==='map'&&m.guide_hold===0&&m.exclusive===0));
 kombi.show({camera:{id:'kombi',limit:60},distanceM:200,speedKmh:81,type:'speeding'});
@@ -106,7 +106,7 @@ kombi.setMode('off');
 assert.strictEqual(timers.size,0);assert.strictEqual(kombi.cr,null);
 kombi.setMode('both');sockets[4].hello();checkLayers(sockets[4],false);
 kombi.close();assert.strictEqual(timers.size,0);
-console.log('PASS: KOMBI defaults to map; card/ring non-exclusive, guide_hold=0, alert z=1000, bounds, reconnect replay, both/kombi/hud/off modes and cleanup. No physical MGU assertion.');
+console.log('PASS: KOMBI explicit map; card/ring non-exclusive, guide_hold=0, alert z=1000, bounds, reconnect replay, both/kombi/hud/off modes and cleanup. No physical MGU assertion.');
 // Live MAP/PANEL switches keep the HUD client, refs, scale and blink phase.
 for(const banner of ['full','short']){
  let clock=0;
@@ -155,7 +155,7 @@ for(const banner of ['full','short']){
 }
 console.log('PASS PANEL: live switching, HUD first, full/short, pulse, reconnect, GPS, missing target and MAP recovery.');
 const {HudPositionEditor}=require(path.join(base,'hud-position'));
-const shared=new outputModule.exports.CameraClusterOutput({mode:'both',now:()=>clock});sockets[sockets.length-1].hello();
+const shared=new outputModule.exports.CameraClusterOutput({kombiTarget:'map',mode:'both',now:()=>clock});sockets[sockets.length-1].hello();
 let saved={x:200,y:187,stripe:true,banner:'full',scale:100},clock=0;
 const editor=new HudPositionEditor({store:{load:()=>saved,save:p=>(saved=p)},output:shared,now:()=>clock,moving:()=>false,change:()=>{},apply:p=>shared.setHudPosition(p)});
 editor.open();editor.test();assert(editor.busy);assert(!shared.current,'Wait for render service before sending the test');
@@ -188,7 +188,7 @@ shared.close();assert.equal(timers.size,0);console.log('PASS HUD editor: product
 // On reconnect, cached layers are sent before hello. Never replay a slot
 // 0x105 banner to a new renderer whose PANEL may be back on 0x203.
 {
- const c=new outputModule.exports.CameraClusterOutput({mode:'both',kombiTarget:'slot105',now:()=>0,controlIntro:false});
+ const c=new outputModule.exports.CameraClusterOutput({mode:'both',now:()=>0,controlIntro:false});
  let s=sockets[sockets.length-1];s.hello();
  const routed='target panel: slot 0x105 scene 0x10004f1 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle';
  const original=routed.replace('0x105','0x203');
@@ -200,6 +200,18 @@ shared.close();assert.equal(timers.size,0);console.log('PASS HUD editor: product
  c.cr.emit('status',routed.replace('10004f1','1000400'));assert(!c.layers.map);
  c.cr.emit('status',routed);
  assert(c.slotVerified&&c.layers.map&&c.backplate&&c.rings.map&&!c.panelUnavailable);
+ const pos=ref=>c.cr.layers.get(ref).opts;
+ const oldHud=JSON.stringify(pos(c.layers.hud)),clockId=c.blinkTimer;
+ c.setKombiPosition('slot105',{x:9000,y:-4});
+ assert.strictEqual(pos(c.backplate).x,1460);assert.strictEqual(pos(c.backplate).y,0);
+ assert.strictEqual(pos(c.layers.map).x,1480);assert.strictEqual(pos(c.layers.map).y,9);
+ assert.strictEqual(pos(c.rings.map).x+42,1480+303);assert.strictEqual(pos(c.rings.map).y+42,9+58);
+ c.setKombiPosition('slot105',{x:0,y:586});
+ assert.strictEqual(pos(c.backplate).y,586);assert.strictEqual(pos(c.layers.map).x,20);
+ assert.strictEqual(JSON.stringify(pos(c.layers.hud)),oldHud);assert.strictEqual(c.blinkTimer,clockId);
+ c.setKombiPosition('panel',{x:100,y:100});assert.strictEqual(pos(c.backplate).x,0);
+ c.setKombiPosition('slot105',undefined);assert.strictEqual(pos(c.backplate).x,727);
+ assert.strictEqual(pos(c.backplate).y,466);
  assert(c.cr.layers.get(c.layers.map).opts.visible&&c.cr.layers.get(c.layers.hud).opts.visible);
  assert.strictEqual(s.messages.filter(m=>m.op==='layer'&&m.target==='panel').length,3);
  assert(!s.messages.some(m=>m.target==='map'||m.contend===1||m.exclusive===1));

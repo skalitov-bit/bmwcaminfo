@@ -4,7 +4,12 @@
 // unchanged, inset by (20,9) in this 460x134 backing layer.
 const W=460,H=134,S=2,IW=W*S,IH=H*S,INSET_X=20,INSET_Y=9;
 const SCALE=.85*1.05,EDGE=460*.0065*1.2;
-const BACKGROUND_OPACITY=.60; // 40% transparency; top accent fades at both ends.
+const DEFAULT_TRANSPARENCY=40;
+function normalizeTransparency(value){
+ if(typeof value==='string'&&!/^\d+$/.test(value))return DEFAULT_TRANSPARENCY;
+ if(typeof value!=='string'&&typeof value!=='number'||!Number.isFinite(Number(value)))return DEFAULT_TRANSPARENCY;
+ return Math.min(100,Math.max(0,Math.round(Number(value)/5)*5));
+}
 function roundedPoints(){
  const out=[];
  const curve=(a,b,c,d)=>{for(let j=0;j<=48;j++){const t=j/48,u=1-t;out.push([0,1].map(k=>u*u*u*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t*t*t*d[k]));}};
@@ -19,7 +24,7 @@ function roundedPoints(){
  }
  return out;
 }
-function layout(targets,target){
+function layout(targets,target,position){
  const panel=target==='panel'||target==='slot105';
  const match=(panel?/(?:^|[^a-z])panel:(\d+)x(\d+)/i:/(?:^|[^a-z])map:(\d+)x(\d+)/i).exec(String(targets||''));
  const valid=match&&Number(match[1])>=W&&Number(match[2])>=H;
@@ -27,7 +32,9 @@ function layout(targets,target){
  // Cluster Layouts' factory map window is (416,120,1088,480) in PANEL.
  const bottom=panel?Math.max(H,Math.round(height*600/720)):height;
  // Align the complete banner 3 display pixels left of the canvas centre.
- const x=Math.round((width-W)/2)-3,y=bottom-H;
+ const axis=(v,fallback,max)=>Math.max(0,Math.min(max,Number.isFinite(v)?Math.round(v):fallback));
+ const x=axis(position&&position.x,Math.round((width-W)/2)-3,width-W);
+ const y=axis(position&&position.y,bottom-H,height-H);
  return {target:panel?'panel':'map',x,y,w:W,h:H,iw:IW,ih:IH,contentX:x+INSET_X,contentY:y+INSET_Y,width,height,reported:!!valid};
 }
 function gradient(t){
@@ -64,8 +71,10 @@ function prepareAccent(pixels,points,dx,dy){
  }
  return {rect,base,top};
 }
-function stripePatch(progress,buffer,color=RED){
- if(!accent)makePixels(0);
+function stripePatch(progress,buffer,color=RED,transparency){
+ const level=normalizeTransparency(transparency);
+ // The clean rows under the moving stripe must match the current background.
+ if(!accent||accent.level!==level)makePixels(0,color,level);
  const {rect,base,top}=accent,px=buffer||Buffer.alloc(base.length);
  base.copy(px);
  const radius=HALF*progress,fade=FADE*progress,center=rect.w/2;
@@ -83,7 +92,8 @@ function stripePatch(progress,buffer,color=RED){
  return {rect,px};
 }
 const RED=[211,44,54];
-function makePixels(progress=1,color=RED){
+function makePixels(progress=1,color=RED,transparency){
+ const level=normalizeTransparency(transparency),opacity=(100-level)/100;
  const pixels=Buffer.alloc(IW*IH*4),points=roundedPoints();
  const dx=W*(1-SCALE)/2,dy=H*(1-SCALE)/2;
  function fill(x,y,w,h,color){
@@ -107,19 +117,19 @@ function makePixels(progress=1,color=RED){
     // Nested shape coverage replaces its portion of the outer silhouette.
     // Source-over here would leave a red fringe at the shared open bottom.
     const i=(row*IW+col)*4,old=pixels[i+3]/255,remaining=Math.max(0,old-coverage);
-    const ink=coverage*(color?1:BACKGROUND_OPACITY),alpha=remaining+ink;
+    const ink=coverage*(color?1:opacity),alpha=remaining+ink;
     for(let k=0;k<3;k++)pixels[i+k]=Math.round((rgb[k]*ink+pixels[i+k]*remaining)/alpha);
     pixels[i+3]=Math.round(alpha*255);
    }
   }
  }
- fill(dx,dy,W*SCALE,H*SCALE,null);
- if(!accent)accent=prepareAccent(pixels,points,dx,dy);
+ if(opacity>0)fill(dx,dy,W*SCALE,H*SCALE,null);
+ if(!accent||accent.level!==level)accent=Object.assign(prepareAccent(pixels,points,dx,dy),{level});
  if(progress>0){
-  const {rect,px}=stripePatch(progress,null,color);
+  const {rect,px}=stripePatch(progress,null,color,level);
   for(let row=0;row<rect.h;row++)
    px.copy(pixels,((rect.y+row)*IW+rect.x)*4,row*rect.w*4,(row+1)*rect.w*4);
  }
  return pixels;
 }
-module.exports={W,H,S,IW,IH,INSET_X,INSET_Y,layout,makePixels,stripePatch};
+module.exports={W,H,S,IW,IH,INSET_X,INSET_Y,layout,makePixels,stripePatch,normalizeTransparency};

@@ -8,7 +8,7 @@ const stock='target panel: slot 0x203 scene 0x1000400 1920x720: idle\ntarget hud
 const mapped=stock.replace('0x203 scene 0x1000400','0x105 scene 0x10004f1');
 const lab='stock';
 const spec=require('../apps/aurelm_speed_camera_warning/app.json');
-assert.equal(spec.settings.find(x=>x.key==='kombi_target').default,'map');
+assert.equal(spec.settings.find(x=>x.key==='kombi_target').default,'slot105');
 assert(parked({valid:true,speedKmh:0},null));
 assert(!parked({valid:false,speedKmh:0},null));
 assert(!parked({valid:true,speedKmh:0},{speedKmh:5}));

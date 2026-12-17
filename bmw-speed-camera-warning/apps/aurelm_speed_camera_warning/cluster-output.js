@@ -188,6 +188,8 @@ class CameraClusterOutput{
   this.introEnabled=o.controlIntro!==false;this.intro=null;this.introTimer=null;this.introKey=null;
   this.now=o.now||monotonicMs;this.blinkStarted=0;this.blinkOpacity=-1;this.gpsStatus='';
   this.frameKey=null;this.footerKey=null;
+  this.kombiTransparency=kombiBackplate.normalizeTransparency(o.kombiTransparency);
+  this.kombiPositions=Object.assign({},o.kombiPositions);
   this.kombiTarget=slot.target(o.kombiTarget);this.panelUnavailable=false;
   this.hudPosition=normalizeHudPosition(o.hudPosition);this.clientName=o.clientName||'aurelm_speed_camera_warning';
   this.hudStripeWidth=Math.round(hudGeometry({distanceM:300}).stripeWidth);
@@ -236,6 +238,13 @@ class CameraClusterOutput{
   delete this.rings.map;delete this.layers.map;this.backplate=null;this.backplateLayout='';
   this.frameKey=null;this.footerKey=null;
  }
+ kombiLayout(){
+  return kombiBackplate.layout(this.cr&&this.cr.targets,this.kombiTarget,this.kombiPositions[this.kombiTarget]);
+ }
+ setKombiPosition(target,position){
+  this.kombiPositions[target]=position;
+  if(target===this.kombiTarget&&this.cr&&this.cr.ready)this._makeLayers();
+ }
  setKombiTarget(value){
   const next=slot.target(value);
   if(next===this.kombiTarget)return;
@@ -250,7 +259,7 @@ class CameraClusterOutput{
    // target changes. The HUD keeps its original references and pulse clock.
    if(target==='map'&&this.kombiTarget==='slot105'&&!this.slotVerified)return;
    const wire=target==='map'?(this.kombiTarget==='map'?'map':'panel'):'hud';
-   const backing=target==='map'?kombiBackplate.layout(this.cr.targets,wire):null;
+   const backing=target==='map'?this.kombiLayout():null;
    if(wire==='panel'&&!backing.reported){
     if(!this.panelUnavailable)this.log('KOMBI_PANEL_UNAVAILABLE targets='+this.cr.targets);
     this.panelUnavailable=true;if(this.layers.map||this.backplate||this.rings.map)this._dropKombi();
@@ -266,7 +275,7 @@ class CameraClusterOutput{
     if(this.backplate){
      this.kombiProgress=this.current?stripe.fraction(this.current):0;
      this.kombiColor=stripe.color(this.current);
-     this.cr.pixels(this.backplate,null,kombiBackplate.makePixels(this.kombiProgress,this.kombiColor));
+     this.cr.pixels(this.backplate,null,kombiBackplate.makePixels(this.kombiProgress,this.kombiColor,this.kombiTransparency));
     }
    }
    if(!this.layers[target]){
@@ -279,7 +288,7 @@ class CameraClusterOutput{
     if(ref){this.rings[target]=ref;this.cr.pixels(ref,null,makeRing());}
    }
    if(backing){
-    const key=backing.width+'x'+backing.height;
+    const key=[backing.width,backing.height,backing.x,backing.y].join('/');
     if(key!==this.backplateLayout){
      this.backplateLayout=key;
      if(this.backplate)this.cr.set(this.backplate,{x:backing.x,y:backing.y});
@@ -406,11 +415,19 @@ class CameraClusterOutput{
   if(changed){this._draw(this.current);return;}
   this._uploadDistance(distance);
  }
+ setKombiTransparency(value){
+  const level=kombiBackplate.normalizeTransparency(value);
+  if(level===this.kombiTransparency)return;
+  this.kombiTransparency=level;
+  if(this.cr&&this.backplate){
+   this.cr.pixels(this.backplate,null,kombiBackplate.makePixels(this.kombiProgress,this.kombiColor,level));
+  }
+ }
  _updateKombiStripe(progress){
   if(!this.backplate||!this.layers.map)return;
   const color=stripe.color(this.current);
   if(this.kombiProgress===progress&&this.kombiColor===color)return;
-  const patch=kombiBackplate.stripePatch(progress,this.kombiStripeBuffer,color);
+  const patch=kombiBackplate.stripePatch(progress,this.kombiStripeBuffer,color,this.kombiTransparency);
   this.kombiStripeBuffer=patch.px;
   this.cr.pixels(this.backplate,[patch.rect],patch.px);
   this.kombiProgress=progress;this.kombiColor=color;

@@ -35,7 +35,7 @@ assert.strictEqual(pulseOpacity(960),0);
 assert.strictEqual(pulseOpacity(1000),0);
 assert.strictEqual(pulseOpacity(1080),1);
 for(let t=81;t<=800;t++)assert(pulseOpacity(t)<=pulseOpacity(t-1),'Fade must never brighten');
-const output=new api.CameraClusterOutput({mode:'both',now:()=>clock});
+const output=new api.CameraClusterOutput({kombiTarget:'map',mode:'both',now:()=>clock});
 output.show(event(80));assert.strictEqual(intervals.size,0);
 const sync=speed=>output.sync({[camera.id]:{distanceM:500,phase:'point',speeding:true,speedKmh:speed}});
 sync(80.01);assert.strictEqual(intervals.size,1,'Speed-only threshold crossing starts flashing');

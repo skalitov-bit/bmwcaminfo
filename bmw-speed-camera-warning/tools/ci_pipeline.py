@@ -193,6 +193,7 @@ def build(lock, out, cache, node, node8, result):
     run([node8, 'tests/cluster-priority.test.js'], result, 'cluster-priority-node8')
     run([node8, 'tests/speedcam-cluster.test.js'], result, 'cluster-service-node8')
     run([node8, 'tests/slot105.test.js', js], result, 'slot105-node8')
+    run([node8, 'tests/kombi-position.test.js', js], result, 'kombi-position-node8')
     for row in catalog['components']:
         artifact = row['artifact']
         verify((out / artifact['name']).read_bytes(), {'bytes': artifact['size'], 'sha256': artifact['sha256']})

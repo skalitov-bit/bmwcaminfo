@@ -77,6 +77,49 @@ async function release(output,active,service=new Service()){
   }
  }finally{service.close();}
 }
+// Bind the preferred route without playing an alert on startup. Only take an
+// idle, stock PANEL when the driver is stationary. A lost session auto-reverts.
+async function ensureDefault(output,active,service=new Service(),sleep=ms=>new Promise(r=>setTimeout(r,ms))){
+ let pending=false;
+ const check=()=>{if(!active()||output.kombiTarget!=='slot105'||output.closed)throw Error(STOP);};
+ try{
+  check();
+  const mode=await service.send('status');
+  const read=async()=>{
+   const cr=output.cr;
+   if(!cr||!cr.ready||!require('./kombi-backplate').layout(cr.targets,'slot105').reported)throw Error(FAILED);
+   const report=await displayReport(cr,{}, {timeout:1400});
+   check();
+   if(report.error||cr!==output.cr)throw Error(FAILED);
+   return binding(report.status);
+  };
+  const initial=await read(),reason=available(initial,mode);
+  if(!reason)return;
+  if(reason!==UNBOUND)throw Error(reason);
+  check();
+  if(await service.send('try')!=='trial')throw Error(BUSY);
+  pending=true;
+  for(let i=0;i<100;i++){
+   await sleep(100);check();
+   if(!output.cr||!output.cr.ready)continue;
+   if(!output.slotVerified){
+    if(i%10===0)output.cr.status();
+    continue;
+   }
+   const a=await read();
+   if(!a.verified||!output.layers.map)throw Error(FAILED);
+   await sleep(300);check();
+   const b=await read();
+   if(!b.verified||!output.slotVerified||!output.layers.map)throw Error(FAILED);
+   if(await service.send('keep')!=='kept')throw Error(FAILED);
+   pending=false;return;
+  }
+  throw Error(FAILED);
+ }finally{
+  try{if(pending&&await service.send('revert')!=='stock')throw Error(RETRY);}
+  finally{service.close();}
+ }
+}
 class Slot105Trial{
  constructor(active,save=false,service=new Service()){this.active=active;this.save=save;this.service=service;}
  async prepare(output,report,wait){
@@ -121,4 +164,4 @@ class Slot105Trial{
   }finally{this.service.close();}
  }
 }
-module.exports={Slot105Trial,Service,installed,release,parked,available,UNBOUND,STOP,FAILED,RETRY,INSTALL};
+module.exports={ensureDefault,Slot105Trial,Service,installed,release,parked,available,UNBOUND,STOP,FAILED,RETRY,INSTALL};

@@ -157,7 +157,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  function resumeMonitoring(){
   // Stale positions/section progress must never survive a sleep interval.
   // Keep the disk catalog, 10/5 region cache, settings and audio backend intact.
-  widgetProbe.stop('sleep');exclusionPanel.reset();hudEditor.stop();audioWizard.stop('Восстановление после паузы');audioDiagnostics.stop();
+  positionEditor.stop();widgetProbe.stop('sleep');exclusionPanel.reset();hudEditor.stop();audioWizard.stop('Восстановление после паузы');audioDiagnostics.stop();
   if(audioPage()||view==='HUD_POSITION')view='ENGINEERING';
   fix=null;gpsQuality.reset();resetForecast();radarCamera=null;gpsTrack=[];captureFixes=[];if(!cameraDraft||!cameraDraft.manual)cameraDraft=null;
   clearLiveAlerts();notificationSession.clear();mapcamWarnings.reset();roadGuidance.reset();
@@ -170,18 +170,39 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  let gpsSuspended=false,presentation=null,lastMotionPaintKey=null;
  vehicleSpeed.on('change',()=>motion.vehicleChanged());
  vehicleSpeed.start();
+ function savedTarget(){return require('./kombi-slot').target(settings.get('kombi_target'));}
  const hudPositionStore=new HudPositionStore(dataDir);
- const clusterOutput=new CameraClusterOutput({mode:cameraDisplayMode,onControlFrame:paintControls,kombiTarget:settings.get('kombi_target'),hudPosition:hudPositionStore.load(),log:(m)=>log.info(m)});
+ const clusterOutput=new CameraClusterOutput({mode:cameraDisplayMode,onControlFrame:paintControls,kombiTarget:savedTarget(),kombiPositions:settings.get('kombi_positions'),kombiTransparency:settings.get('kombi_transparency'),hudPosition:hudPositionStore.load(),log:(m)=>log.info(m)});
  const slotLab=require('./slot105-trial');
  let layerMessage='',layerRequest=0,layerParent='eng',layerRestoring=false;
  const displayProbe=new (require('./display-output-probe').DisplayOutputProbe)(clusterOutput,{appVersion:APP_VERSION,moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3||vehicleSpeed.snapshot().valid&&vehicleSpeed.snapshot().speedKmh>3)});
+ const positionEditor=new (require('./kombi-position').PositionEditor)(clusterOutput,settings,stationary,renderSafe);
+ let autoAttempted=false,autoReadySince=0;
+ function routeIdle(){
+  return !clusterOutput.closed&&clusterOutput.kombiTarget==='slot105'&&savedTarget()==='slot105'&&
+   (cameraDisplayMode==='kombi'||cameraDisplayMode==='both')&&!clusterOutput.current&&!activeAlert&&
+   !displayProbe.busy&&!hudEditor.busy&&!positionEditor.busy&&!audioPage()&&!activeDialog()&&stationary();
+ }
+ async function autoBind(){
+  if(autoAttempted||layerRestoring||clusterOutput.slotVerified||clusterOutput.kombiTarget!=='slot105')return;
+  if(!clusterOutput.cr||!clusterOutput.cr.ready||view==='ENGINEERING'||(view==='SETTINGS'&&menu.page==='position')||!routeIdle()){autoReadySince=0;return;}
+  if(!autoReadySince){autoReadySince=Date.now();return;}
+  if(Date.now()-autoReadySince<2000)return;
+  if(!slotLab.installed()){autoReadySince=Date.now();return;}
+  autoAttempted=true;layerRestoring=true;
+  try{
+   await slotLab.ensureDefault(clusterOutput,routeIdle);
+   layerMessage='';log.info('KOMBI_DEFAULT_105 verified');
+  }catch(e){layerMessage=e.message;log.warn('KOMBI_DEFAULT_105 '+layerMessage);}
+  finally{layerRestoring=false;if(layerActive()||view==='SETTINGS')renderSafe();}
+ }
  const gpsOutputStatus=new GpsOutputStatus();
  const widgetProbe=new (require('./widget-probe').WidgetProbe)(ctx.widget,{
   now:monotonicMs,moving:()=>audioDiagnostics.moving(),warning:()=>!!clusterOutput.current
  });
  const radarWidget=new (require('./radar-widget').RadarWidget)(ctx.widget,widgetProbe);
  function syncGpsOutput(){
-  if(displayProbe.busy||hudEditor.busy)return;
+  if(displayProbe.busy||hudEditor.busy||positionEditor.busy)return;
   clusterOutput.setGpsStatus(gpsOutputStatus.update(fix,Date.now(),presentation&&presentation.estimated,notificationPolicy.monitoring()&&!audioPage()&&view!=='HUD_POSITION'));
  }
  const hudEditor=new HudPositionEditor({store:hudPositionStore,output:clusterOutput,change:()=>renderSafe(),apply:p=>clusterOutput.setHudPosition(p),back:()=>{hudEditor.stop();view='SETTINGS';renderSafe();},moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3||vehicleSpeed.snapshot().valid&&vehicleSpeed.snapshot().speedKmh>3)});let refreshInFlight=null,refreshBusy=false,refreshStartedAt=0,refreshError=false,refreshDetails=[],refreshStatus='База готова';
@@ -213,8 +234,8 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   testDisplays:()=>displayProbe.run(),stopDisplays:()=>displayProbe.stop(),closeDisplayReport:()=>{view='ENGINEERING';renderSafe();},back:()=>{view='ENGINEERING';renderSafe();},
   getVolume:()=>Number(settings.get('notification_volume')),getForceAudio:forceAudioEnabled,setForceAudio:enabled=>settings.set('audio_force_notifications',enabled?'on':'off'),
   displayReport:()=>require('./diagnostic-report-view').displayReport(clusterOutput.cr,{appVersion:APP_VERSION,outputMode:cameraDisplayMode,
-   lastCombinedTest:displayProbe.last,clusterService:{saved:settings.get('kombi_target')||'map',verified:!!clusterOutput.slotVerified,message:layerMessage},kombiTarget:clusterOutput.kombiTarget,slot105Route:clusterOutput.slotRoute||null,
-   banner:require('./kombi-backplate').layout(clusterOutput.cr&&clusterOutput.cr.targets,clusterOutput.kombiTarget),
+   lastCombinedTest:displayProbe.last,clusterService:{saved:savedTarget(),verified:!!clusterOutput.slotVerified,message:layerMessage},kombiTarget:clusterOutput.kombiTarget,slot105Route:clusterOutput.slotRoute||null,
+   kombiTransparency:clusterOutput.kombiTransparency,banner:clusterOutput.kombiLayout(),
    note:'Только чтение. Таблица слотов не содержит экранных координат. Свободный нижний слой не подтверждён.'})});
  const audioWizard=new (require('./audio-wizard').AudioWizard)(audioDiagnostics,()=>renderSafe(),{dataDir,appVersion:APP_VERSION,serviceVersion:()=>audioHealth.state&&audioHealth.state.version||null,moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3)});
  const audioPage=()=>view==='AUDIO_CHANNELS'||view==='AUDIO_WIZARD';
@@ -241,7 +262,13 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   {key:'mapcam_repeat200',label:'Повтор за 200 м',values:['on','off'],labels:['Включён','Выключен']}
  ];
  function warningValue(r){const value=String(settings.get(r.key)||r.default||r.values[0]);return Math.max(0,r.values.indexOf(value));}
- function openSettingsPage(page){settingsTaps=lastSettingsTap=0;menu.page=page;view='SETTINGS';renderSafe();}
+ function openSettingsPage(page){
+  if(menu.page==='position')positionEditor.stop();
+  if(page==='position'){
+   if(displayProbe.busy)return;
+   positionEditor.open();
+  }
+  settingsTaps=lastSettingsTap=0;menu.page=page;view='SETTINGS';renderSafe();}
  function setPreference(key,index){
   const r=warningRows.find(r=>r.key===key);
   if(!r||r.values[index]===undefined)return;
@@ -253,7 +280,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   renderSafe();
  }
  function changeVolume(delta){const r=warningRows.find(r=>r.key==='notification_volume');const next=Math.max(0,Math.min(r.values.length-1,warningValue(r)+delta));settings.set(r.key,r.values[next]);renderSafe();}
- function clearLiveAlerts(keepSession,keepMotion){if(!keepMotion){motion.reset();presentation=null;}const hadAlert=!!activeAlert;beeper.stop();activeAlert=null;alertUntil=0;backgroundNotification.clear();if(!displayProbe.busy&&!hudEditor.busy)clusterOutput.clear();if(!keepSession)notificationSession.suspend();if(hadAlert&&mainScreenVisible)renderSafe();}
+ function clearLiveAlerts(keepSession,keepMotion){if(!keepMotion){motion.reset();presentation=null;}const hadAlert=!!activeAlert;beeper.stop();activeAlert=null;alertUntil=0;backgroundNotification.clear();if(!displayProbe.busy&&!hudEditor.busy&&!positionEditor.busy)clusterOutput.clear();if(!keepSession)notificationSession.suspend();if(hadAlert&&mainScreenVisible)renderSafe();}
  const cameras=(livePosition=false)=>{
   if(mapPreview&&!livePosition)return []; // Road preview cannot steal the live 10/5 camera cache.
   if(city!=='russia'&&!cameraIndex.nearMap)return database.recordsFor(city).concat(localCameras);
@@ -527,7 +554,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   clusterOutput.setMode(mode);lastAlert='РЕЖИМ ВЫВОДА: '+displayModeLabel(mode);alertUntil=Date.now()+5000;
   log.info('CAMERA_DISPLAY_MODE '+mode);renderSafe();
  }
- function openHudPosition(){if(displayProbe.busy)return;hudEditor.open();view='HUD_POSITION';renderSafe();}
+ function openHudPosition(){if(displayProbe.busy||layerRestoring)return;hudEditor.open();view='HUD_POSITION';renderSafe();}
  function drawHudPosition(){const cv=ctx.canvas(W,H).clear(C.bg);hudEditor.draw(cv,style,pageTarget);drawTabs(cv,'SETTINGS');return ui.image('MAIN_GFX',cv);}
  function drawSettings(panel=menu){
   const cv=ctx.canvas(W,H).clear(C.bg);
@@ -535,13 +562,21 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    hud:clusterOutput.hudPosition||hudPositionStore.load(),force:forceAudioEnabled(),error:closeError,
    health:audioHealth.lines(voice.lastError,beeper.lastError),version:'SpeedCAM '+APP_VERSION+' / '+currentRenderMode(),
    widgetTest:panel.page==='widgets'?widgetProbe.status():null,
-   savedLayer:settings.get('kombi_target')||'map',layerBusy:displayProbe.trial,
-   layerMessage:layerMessage||(settings.get('kombi_target')==='slot105'?(clusterOutput.slotVerified?'Выбран слот 0x105. Назначение PANEL подтверждено.':'Слот 0x105 сохранён. Ожидается подтверждение PANEL.') : ''),
-   status:Date.now()<alertUntil?lastAlert:'',layer:clusterOutput.kombiTarget==='slot105'?(clusterOutput.slotVerified?'SLOT 0x105':'0x105 НЕ ПОДТВЕРЖДЁН'):clusterOutput.panelUnavailable&&clusterOutput.kombiTarget==='panel'?'PANEL НЕДОСТУПЕН':clusterOutput.kombiTarget.toUpperCase()};
+   kombiTransparency:clusterOutput.kombiTransparency,
+   position:positionEditor,savedLayer:savedTarget(),layerBusy:displayProbe.trial,
+   layerMessage:layerMessage||(savedTarget()==='slot105'?(clusterOutput.slotVerified?'Выбран слот 0x105. Назначение PANEL подтверждено.':'Слот 0x105 сохранён. Ожидается подтверждение PANEL.') : ''),
+   status:Date.now()<alertUntil?lastAlert:savedTarget()==='slot105'&&!clusterOutput.slotVerified&&
+    (cameraDisplayMode==='both'||cameraDisplayMode==='kombi')?'0x105 НЕ ПОДТВЕРЖДЁН':'',layer:clusterOutput.kombiTarget==='slot105'?(clusterOutput.slotVerified?'SLOT 0x105':'0x105 НЕ ПОДТВЕРЖДЁН'):clusterOutput.panelUnavailable&&clusterOutput.kombiTarget==='panel'?'PANEL НЕДОСТУПЕН':clusterOutput.kombiTarget.toUpperCase()};
   drawTabs(cv,'SETTINGS');
   panel.draw(cv,style,pageTarget,state,{active:page=>panel.page===page&&view===(panel===menu?'SETTINGS':'ENGINEERING'),open:openSettingsPage,set:setPreference,volume:changeVolume,
    types:openTypes,tone:openBeeperSounds,mixer:openMixerSettings,display:setDisplayMode,hud:openHudPosition,
    maps:openCityMaps,language:openLanguage,support:openSupport,close:closeProgram,
+   changeTransparency:delta=>{
+    const level=require('./kombi-backplate').normalizeTransparency(clusterOutput.kombiTransparency+delta);
+    if(level===clusterOutput.kombiTransparency)return;
+    settings.set('kombi_transparency',String(level));
+    if(clusterOutput.kombiTransparency!==level){clusterOutput.setKombiTransparency(level);renderSafe();}
+   },
    resizeWidget:()=>{settings.set('widget_fit',require('./widget-layout').layout(settings.get('widget_fit')).next);renderSafe();},
    toggleWidget:()=>{settings.set('large_widget',settings.get('large_widget')==='radar'?'map':'radar');renderSafe();},
    gps:openMotionDiagnostics,system:()=>{view='SYSTEM';renderSafe();},layer:()=>{layerParent=panel===menu?'screens':'eng';view='ENGINEERING';engineering.page='layers';layerMessage='';renderSafe();},
@@ -615,7 +650,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  async function chooseLayer(target){
   if(displayProbe.busy||layerRestoring)return;
   if(target==='slot105')return trySlot(true);
-  const old=settings.get('kombi_target')||'map';
+  const old=savedTarget();
   layerMessage='';
   try{
    if(old==='slot105'||slotLab.installed()){
@@ -635,7 +670,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    }
    storeLayer(target);
   }catch(e){
-   if(settings.get('kombi_target')!==old)clusterOutput.setKombiTarget(old);
+   if(savedTarget()!==old)clusterOutput.setKombiTarget(old);
    layerMessage=e.message;log.warn('KOMBI_LAYER '+layerMessage);
   }
   finally{layerRestoring=false;renderSafe();}
@@ -643,7 +678,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  async function trySlot(save=false){
   if(layerRestoring)return;
   if(displayProbe.busy){if(displayProbe.trial){displayProbe.stop();layerMessage='Возвращаем прежний режим...';renderSafe();}return;}
-  const id=++layerRequest,old=settings.get('kombi_target')||'map';
+  const id=++layerRequest,old=savedTarget();
   if(!stationary()){layerMessage=slotLab.STOP;renderSafe();return;}
   clearLiveAlerts();
   layerMessage='Проверяем 0x105 и HUD...';
@@ -695,7 +730,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  }
  function backToEngineering(){view='ENGINEERING';renderSafe();}
  function testCameraOutputs(silent){
-  if(displayProbe.busy)return;
+  if(displayProbe.busy||layerRestoring||positionEditor.busy)return;
   lastAlert='ТЕСТ КАМЕРЫ · '+displayModeLabel(cameraDisplayMode);alertUntil=Date.now()+10000;
   if(cameraDisplayMode!=='off'){
    clusterOutput.show({type:'camera',stage:1,distanceM:500,camera:{id:'camera-output-test',controlMask:13,name:'ТЕСТОВАЯ КАМЕРА',type:'Стационарная камера скорости',mapcamTypeCode:1,limit:60},speedKmh:0});
@@ -789,7 +824,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(['MAP','RADAR','ADD','ENGINEERING','MOTION_DIAGNOSTICS'].includes(view)||animatedScreen()||hadAlert!==!!activeAlert||previousHealth!==gpsHealth(fix,Date.now()))renderSafe();}
  function updateWarnings(ready){
   const request=++warningRequest;
-  if(hudEditor.busy||displayProbe.busy)return;
+  if(hudEditor.busy||displayProbe.busy||positionEditor.busy)return;
   if(audioPage()){if(view==='AUDIO_CHANNELS'&&audioDiagnostics.moving()&&audioDiagnostics.busy)audioDiagnostics.stop();if(view==='AUDIO_WIZARD'&&audioWizard.moving()&&(audioWizard.busy||audioWizard.report&&audioWizard.report.status==='running'))audioWizard.stop('Движение: тест остановлен');clearLiveAlerts();return;}
   if(!notificationPolicy.monitoring()){mapLine=null;radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();return;}
   const now=Date.now();
@@ -846,7 +881,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(addScreenActive&&(cameraDraft||captureFixes.length)){
    cameraDraft=null;captureFixes=[];captureStatus=gpsMessage('waiting');addError='';if(view==='ADD')renderSafe();
   }
-  if(hudEditor.busy||displayProbe.busy)return;
+  if(hudEditor.busy||displayProbe.busy||positionEditor.busy)return;
   const repaintLostMap=!gpsSuspended&&mainScreenVisible&&view==='MAP';
   if(!gpsSuspended){
    resetForecast();
@@ -865,7 +900,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(repaintLostMap)renderSafe();
  }
  function motionTick(){
-  if(hudEditor.busy||displayProbe.busy)return;
+  if(hudEditor.busy||displayProbe.busy||positionEditor.busy)return;
   if(!mapcamFreshFix(fix,Date.now()))handleGpsLoss();
   else presentation=motion.value();
   const p=presentation,c=clusterOutput.current;
@@ -923,6 +958,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   });
  }
  function openView(target){
+  positionEditor.stop();
   if(engineering.page==='widgets'){widgetProbe.stop();engineering.page='eng';}
   if(engineering.page==='layers')leaveLayers();
   mapHintUntil=0;
@@ -951,7 +987,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(tab)require('./controller-navigation').focusTab(ctx.display,tab);
   if(tab==='SETTINGS'){
    const now=Date.now();settingsTaps=now-lastSettingsTap<=3000?settingsTaps+1:1;lastSettingsTap=now;
-   if(settingsTaps===10){if(view==='HUD_POSITION')hudEditor.stop();if(view==='AUDIO_WIZARD')audioWizard.stop();if(view==='AUDIO_CHANNELS')audioDiagnostics.stop();settingsTaps=0;lastSettingsTap=0;addScreenActive=false;view='ENGINEERING';renderSafe();return;}
+   if(settingsTaps===10){positionEditor.stop();if(view==='HUD_POSITION')hudEditor.stop();if(view==='AUDIO_WIZARD')audioWizard.stop();if(view==='AUDIO_CHANNELS')audioDiagnostics.stop();settingsTaps=0;lastSettingsTap=0;addScreenActive=false;view='ENGINEERING';renderSafe();return;}
    openView(tab);return;
   }
   settingsTaps=0;lastSettingsTap=0;
@@ -1092,21 +1128,27 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  bindAction('BTN_ZOOM',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){openSettingsPage('alerts');return;}if(view==='ADD'){cameraType=(cameraType+1)%CAMERA_TYPES.length;renderSafe();}else if(view==='MY'){if(localCameras.length){deletePending=true;renderSafe();}}else{changeZoom(1,true);}});
  bindAction('BTN_REFRESH',()=>{if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){openSettingsPage('screens');return;}if(view==='ADD'){if(cameraDraft&&cameraDraft.manual){openCoordinates(2);return;}cameraDirection=cameraDirection==='forward'?'both':'forward';renderSafe();}else if(view==='MY'){removeSelectedCamera();}else refresh();});
  bindAction('BTN_VOICE_TEST',()=>{if(view==='MAP'||view==='SETTINGS')return;if(view==='ADD'){saveLocalCamera();return;}if(view==='MY'){deletePending=false;beginAddCamera();view='ADD';renderSafe();return;}testCameraOutputs();});
- settings.onChange(k=>{if(k==='kombi_target'){clusterOutput.setKombiTarget(settings.get(k));renderSafe();return;}if(k==='ui_language'){i18n.setLanguage(settings.get(k));applyNativeLanguage();renderSafe();return;}if(k.indexOf('notification_banner_type_')===0||k.indexOf('notification_voice_type_')===0){notificationSession.clear();clearLiveAlerts();updateWarnings();renderSafe();return;}if(k==='audio_force_notifications'){notificationSession.clear();beeper.stop();updateWarnings();renderSafe();return;}if(k==='notification_volume'||k==='notification_beeper'){syncBeeper();renderSafe();return;}if(k==='auto_monitor'){if(k==='auto_monitor'&&!notificationPolicy.monitoring()){radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();}syncBackgroundNotification();renderSafe();return;}if(k.indexOf('mapcam_')===0){mapcamWarnings.configure(mapcamOptions());roadGuidance.configure(mapcamOptions());clearLiveAlerts();renderSafe();return;}if(k==='city'){city=String(settings.get('city')||'russia');resetForecast();roadGuidance.reset();renderSafe();}else if(k==='camera_display'){cameraDisplayMode=String(settings.get('camera_display')||'kombi');clusterOutput.setMode(cameraDisplayMode);renderSafe();}});
- gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v&&engineering.page==='layers')leaveLayers();if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v){exclusionPanel.reset();mapMotion.reset();titleBar.hide();}notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
+ settings.onChange(k=>{
+  if(k==='kombi_transparency'){
+   clusterOutput.setKombiTransparency(settings.get(k));renderSafe();return;
+  }
+  if(k==='kombi_target'){positionEditor.stop();clusterOutput.setKombiTarget(savedTarget());renderSafe();return;}if(k==='ui_language'){i18n.setLanguage(settings.get(k));applyNativeLanguage();renderSafe();return;}if(k.indexOf('notification_banner_type_')===0||k.indexOf('notification_voice_type_')===0){notificationSession.clear();clearLiveAlerts();updateWarnings();renderSafe();return;}if(k==='audio_force_notifications'){notificationSession.clear();beeper.stop();updateWarnings();renderSafe();return;}if(k==='notification_volume'||k==='notification_beeper'){syncBeeper();renderSafe();return;}if(k==='auto_monitor'){if(k==='auto_monitor'&&!notificationPolicy.monitoring()){radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();}syncBackgroundNotification();renderSafe();return;}if(k.indexOf('mapcam_')===0){mapcamWarnings.configure(mapcamOptions());roadGuidance.configure(mapcamOptions());clearLiveAlerts();renderSafe();return;}if(k==='city'){city=String(settings.get('city')||'russia');resetForecast();roadGuidance.reset();renderSafe();}else if(k==='camera_display'){cameraDisplayMode=String(settings.get('camera_display')||'kombi');clusterOutput.setMode(cameraDisplayMode);renderSafe();}});
+ gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v)positionEditor.stop();if(!v&&engineering.page==='layers')leaveLayers();if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v){exclusionPanel.reset();mapMotion.reset();titleBar.hide();}notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
  // This timer is independent of ctx.loop(), which stops when MAIN is hidden.
  const motionTimer=setInterval(motionTick,100);
- const backgroundTimer=setInterval(()=>{widgetProbe.tick();hudEditor.tick();if(!mapcamFreshFix(fix,Date.now()))handleGpsLoss();syncBackgroundNotification();},250);
+ const backgroundTimer=setInterval(()=>{
+  positionEditor.tick(mainScreenVisible&&view==='SETTINGS'&&menu.page==='position'&&!activeDialog());
+  autoBind();widgetProbe.tick();hudEditor.tick();if(!mapcamFreshFix(fix,Date.now()))handleGpsLoss();syncBackgroundNotification();},250);
  recovery.start();
  if(ctx.app&&typeof ctx.app.on==='function'){
   ctx.app.on('appStatusProxyReady',()=>recovery.recover('СВЯЗЬ MGU'));
-  ctx.app.on('shutdown',()=>{widgetProbe.stop('sleep');if(displayProbe.trial)displayProbe.stop();recovery.stop();hudEditor.stop();audioWizard.stop('Выключение приложения');audioDiagnostics.stop();clearInterval(motionTimer);vehicleSpeed.close();clearInterval(backgroundTimer);clearInterval(audioHealthTimer);clearInterval(refreshTimer);audioHealth.close();gps.stop();clearLiveAlerts();store.close();resetForecast();cityMaps.close();clusterOutput.close();});
+  ctx.app.on('shutdown',()=>{positionEditor.stop();widgetProbe.stop('sleep');if(displayProbe.trial)displayProbe.stop();recovery.stop();hudEditor.stop();audioWizard.stop('Выключение приложения');audioDiagnostics.stop();clearInterval(motionTimer);vehicleSpeed.close();clearInterval(backgroundTimer);clearInterval(audioHealthTimer);clearInterval(refreshTimer);audioHealth.close();gps.stop();clearLiveAlerts();store.close();resetForecast();cityMaps.close();clusterOutput.close();});
  }
  if(typeof ctx.onLayout==='function')ctx.onLayout(()=>renderSafe());
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
   if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.120 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+ log.info('SpeedCAM 0.9.121 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

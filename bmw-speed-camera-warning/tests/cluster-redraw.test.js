@@ -28,7 +28,7 @@ class Render{
 const api=load(source,Render),oracle=load(oracleSource,Render);
 const e={camera:{id:'a',limit:60,camera_model:'СТРЕЛКА',mapcamTypeCode:1},type:'camera',distanceM:1000,speedKmh:60};
 // Compare settled frames here. control-intro.test.js checks moving patches.
-const out=new api.CameraClusterOutput({mode:'both',controlIntro:false});out.show(e);
+const out=new api.CameraClusterOutput({kombiTarget:'map',mode:'both',controlIntro:false});out.show(e);
 const cr=out.cr,back=out.backplate;
 const backing=require(path.join(base,'kombi-backplate')),stripe=require(path.join(base,'hud-stripe'));
 const reference=Buffer.from(cr.items[back].px);

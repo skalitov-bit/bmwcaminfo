@@ -1,7 +1,7 @@
 'use strict';
 // A target name in "hello" only describes a canvas. Check the binding on
 // every connection before creating any layers for a slot-specific choice.
-function target(value){return value==='panel'||value==='slot105'?value:'map';}
+function target(value){return value==='panel'||value==='map'?value:'slot105';}
 function binding(text){
  const routes={};
  String(text||'').split(/\r?\n/).forEach(line=>{

@@ -23,7 +23,7 @@ const api=vm.runInNewContext(fs.readFileSync(path.join(base,'cluster-output.js')
  Buffer,module:{exports:{}},require:n=>n==='./cluster_render_client'?{ClusterRender:Render}:require(path.join(base,n)),
  setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>2,clearInterval:()=>{}
 });
-const o=new api.CameraClusterOutput({mode:'both'}),e={camera:{id:'test',limit:60,camera_model:'СТРЕЛКА'},type:'camera',distanceM:1000,speedKmh:90};
+const o=new api.CameraClusterOutput({kombiTarget:'map',mode:'both'}),e={camera:{id:'test',limit:60,camera_model:'СТРЕЛКА'},type:'camera',distanceM:1000,speedKmh:90};
 o.show(e);const before=full;
 for(const distance of [999,997,900,500,99,9,0]){
  o.updateDistance(distance,false);

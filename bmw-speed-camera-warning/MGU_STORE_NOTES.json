@@ -1,6 +1,6 @@
 {
-  "version": "0.9.120",
-  "ru": "SpeedCAM Cluster Service устанавливается автоматически. Режим 0x105 для приборки сохраняется и работает совместно с HUD. По умолчанию выбран MAP. Исправлена смена языка голосовых предупреждений. Добавлены пять проверок M4A и WAV через Overlay и три проверки малого виджета.",
-  "en": "SpeedCAM Cluster Service installs automatically. Save cluster slot 0x105 for use alongside the HUD. MAP remains the default. Fixed voice language switching. Added five M4A and WAV tests with Overlay and three small widget tests.",
-  "de": "SpeedCAM Cluster Service wird automatisch installiert. Slot 0x105 lässt sich für den Betrieb mit dem HUD speichern. MAP bleibt voreingestellt. Sprachwechsel für Warnansagen korrigiert. Neu sind fünf M4A- und WAV-Tests mit Overlay und drei Tests für das kleine Widget."
+  "version": "0.9.121",
+  "ru": "В разделе «Дисплеи» можно перемещать баннер приборки и регулировать прозрачность подложки. Положение сохраняется отдельно для каждого режима. На стоянке доступен тихий тест на 30 секунд. Для новых установок по умолчанию выбран слой 0x105. Сохранённые MAP и PANEL остаются без изменений.",
+  "en": "Under Displays, move the instrument cluster banner and adjust its background transparency. Each mode saves its own position. A silent 30-second preview is available while parked. New installations default to slot 0x105. Saved MAP and PANEL preferences are preserved.",
+  "de": "Unter „Displays“ können Sie das Banner im Kombiinstrument verschieben und die Transparenz des Hintergrunds einstellen. Die Position wird je Modus gespeichert. Im Stand ist ein 30-Sekunden-Test ohne Ton möglich. Bei Neuinstallationen ist 0x105 voreingestellt. Gespeicherte Einstellungen für MAP und PANEL bleiben erhalten."
 }

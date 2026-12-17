@@ -47,7 +47,7 @@ const api=vm.runInNewContext(fs.readFileSync(path.join(base,'cluster-output.js')
  Buffer,module:{exports:{}},require:n=>n==='./cluster_render_client'?{ClusterRender:Render}:require(path.join(base,n)),
  setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>2,clearInterval:()=>{}
 });
-const o=new api.CameraClusterOutput({mode:'both'});
+const o=new api.CameraClusterOutput({kombiTarget:'map',mode:'both'});
 const e={camera:{id:'camera',limit:60,camera_model:'СТРЕЛКА'},distanceM:1000,type:'speeding',speedKmh:90};
 o.show(e);
 const bg=o.backplate,snapshot=Buffer.from(o.cr.items[bg].px);
@@ -91,6 +91,32 @@ assert(o.cr.items[bg].px.equals(p),'At the camera retain the original curved acc
 assert(o.cr.items[o.layers.hud].px.equals(api.makeFrame(Object.assign({},e,{distanceM:0}))),'HUD frame is unchanged');
 const expected=api.makeFrame(Object.assign({},e,{distanceM:0}),true);
 assert(o.cr.items[o.layers.map].px.equals(expected),'Centred KOMBI partial updates equal complete rendering');
+// Live changes replace the background alone. Alternate levels to exercise the cached stripe rows.
+for(const v of [undefined,null,'','abc',NaN,Infinity,true])assert.strictEqual(backing.normalizeTransparency(v),40);
+assert.strictEqual(backing.normalizeTransparency(-5),0);
+assert.strictEqual(backing.normalizeTransparency(105),100);
+assert.strictEqual(backing.normalizeTransparency('78'),80);
+for(let level=0;level<=100;level+=5){
+ const count=o.cr.uploads.length;
+ o.setKombiTransparency(level);
+ assert.strictEqual(o.cr.uploads.length,count+1);
+ assert.strictEqual(o.cr.uploads[count].ref,bg);
+ const px=o.cr.items[bg].px;
+ assert.strictEqual(px[(120*backing.IW+460)*4+3],Math.round(255*((100-level)/100)));
+ const k=(16*backing.IW+460)*4;
+ assert.deepStrictEqual(Array.from(px.slice(k,k+4)),[211,44,54,255]);
+ o.setKombiTransparency(String(level));assert.strictEqual(o.cr.uploads.length,count+1);
+}
+for(const level of [100,0,85,40]){
+ o.setKombiTransparency(level);
+ for(const distance of [500,250,0]){
+  backing.makePixels(0,undefined,level===40?0:40);
+  o.updateDistance(distance,false);
+  const fraction=require(path.join(base,'hud-stripe')).fraction(o.current);
+  assert(o.cr.items[bg].px.equals(backing.makePixels(fraction,undefined,level)),'Partial stripe matches full render');
+ }
+}
+assert(o.cr.items[bg].px.equals(p),'Restoring 40% restores the original banner');
 // Colour can change at identical metres, even while the bar is fully extended.
 const gold=[255,205,74,255],red=[211,44,54,255];
 function checkColor(color){

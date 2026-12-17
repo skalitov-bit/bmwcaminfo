@@ -66,7 +66,7 @@ class Voice {cancel(){}camera(stage,relevant,camera){assert(camera&&camera.id,'V
 let lastClusterCamera=null,lastCentralCamera=null;
 let lastGpsOutput;
 let clusterFixture;
-class Cluster {constructor(o){clusterFixture=this;this.kombiTarget=o.kombiTarget||'map';this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiTarget(t){this.kombiTarget=t;this.slotVerified=t==='slot105';}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
+class Cluster {constructor(o){clusterFixture=this;this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(o.kombiTransparency);this.kombiTarget=o.kombiTarget;this.kombiPositions=o.kombiPositions||{};this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiPosition(t,p){this.kombiPositions[t]=p;}kombiLayout(){return appRequire('./kombi-backplate').layout(this.cr.targets,this.kombiTarget,this.kombiPositions[this.kombiTarget]);}setKombiTransparency(level){this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(level);}setKombiTarget(t){this.kombiTarget=t;this.slotVerified=t==='slot105';}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
 let audioDiagnostic,audioWizard;const audioRequests=[];
 class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnostics {constructor(change,options){super(change,options);audioDiagnostic=this;}async request(r){audioRequests.push(r);
  if(r.action==='audio-file-history')return {ok:true,fileProbeProtocol:1,probes:{history:[]}};
@@ -237,9 +237,25 @@ async function run(){
       const targets=()=>wire?wire.d.pageTargets:pageTargets;
       const button=async key=>{const b=targets().find(t=>t.key===key);assert(b,key);await tap(b.x+b.w/2,b.y+b.h/2);};
       await button('settings-displays');check('DISPLAYS');
+      assert.strictEqual(clusterFixture.kombiTransparency,40);
+      await button('kombi-transparency-minus');assert.strictEqual(settings.kombi_transparency,'35');
+      assert.strictEqual(clusterFixture.kombiTransparency,35);
+      settings.kombi_transparency='100';changeHandler('kombi_transparency');
+      await button('kombi-transparency-plus');assert.strictEqual(clusterFixture.kombiTransparency,100);
+      settings.kombi_transparency='0';changeHandler('kombi_transparency');
+      await button('kombi-transparency-minus');assert.strictEqual(clusterFixture.kombiTransparency,0);
+      settings.kombi_transparency='35';changeHandler('kombi_transparency');
+      await button('kombi-transparency-plus');assert.strictEqual(settings.kombi_transparency,'40');
       for(const size of ['large','small','medium']){
        await button('settings-widget-fit');assert.equal(settings.widget_fit,size);
       }
+      assert.strictEqual(clusterFixture.kombiTarget,'slot105');
+      await button('settings-kombi-position');
+      await button('position-up');await button('position-left');await button('position-save');
+      assert.deepStrictEqual(settings.kombi_positions.slot105,{x:707,y:446});
+      await button('position-back');await button('settings-kombi-position');
+      await button('position-right');await button('position-back');
+      assert.strictEqual(clusterFixture.kombiPositions.slot105.x,707);
       await button('settings-hud-position');check('HUD_POSITION');
       await button('hud-back');check('DISPLAYS');await button('settings-back');check('SETTINGS');
       await button('settings-close');check('CLOSE_APP');await button('settings-cancel');assert.equal(manualCloses,0);
@@ -491,7 +507,7 @@ async function run(){
       texts.length=0;tapHandler(100,y);await settle();assert(texts.some(t=>t.includes(title)),'Sidebar opens '+title);save(fileName);
     }
     const staticImages=images;loopHandler();await settle();assert.strictEqual(images,staticImages,'An unchanged settings screen must not redraw on every loop tick');
-    tapHandler(525,244);await settle();tapHandler(500,295);await settle();assert.strictEqual(settings.camera_display,'both','Display tile selects KOMBI + HUD');
+    tapHandler(525,244);await settle();tapHandler(500,245);await settle();assert.strictEqual(settings.camera_display,'both','Display tile selects KOMBI + HUD');
     buttons.BTN_ZOOM();await settle();save('05-warning-settings');
     const forceBeforeNotice=settings.audio_force_notifications;
     texts.length=0;settings.audio_force_notifications='on';changeHandler('audio_force_notifications');await settle();
@@ -542,7 +558,7 @@ async function run(){
     await new Promise(resolve=>setTimeout(resolve,30));
     buttons.BTN_ZOOM();await new Promise(resolve=>setTimeout(resolve,30));
     assert(texts.some(t=>t.includes('УВЕДОМЛЕНИЯ')));
-    texts.length=0;buttons.BTN_REFRESH();await settle();assert(texts.includes('ВЫБЕРИТЕ ДИСПЛЕЙ'),'Button 4 opens displays');assert.strictEqual(settings.mapcam_voice,'always','Opening displays preserves voice settings');buttons.BTN_ZOOM();await settle();tapHandler(1400,480);await settle();tapHandler(400,175);await settle();tapHandler(400,250);await settle();assert.strictEqual(settings.mapcam_voice,'speeding');
+    texts.length=0;buttons.BTN_REFRESH();await settle();assert(texts.includes('0x105 НЕ ПОДТВЕРЖДЁН')&&pageTargets.some(t=>t.key==='settings-kombi-position'),'Button 4 opens displays with unverified default slot');assert.strictEqual(settings.mapcam_voice,'always','Opening displays preserves voice settings');buttons.BTN_ZOOM();await settle();tapHandler(1400,480);await settle();tapHandler(400,175);await settle();tapHandler(400,250);await settle();assert.strictEqual(settings.mapcam_voice,'speeding');
     buttons.BTN_ZOOM();await settle();tapHandler(400,325);await settle();tapHandler(400,211);await settle();assert.strictEqual(settings.mapcam_excess,'10');
     assert(texts.includes('Авто: база + скорость'),'Automatic distance is visible in settings');
     tapHandler(400,255);await settle();tapHandler(400,170);await settle();assert.strictEqual(settings.mapcam_distance,'base');
@@ -686,7 +702,18 @@ async function run(){
       await press('motion-diagnostics');assert(texts.includes('GPS / СКОРОСТЬ'),'Joystick opens the motion diagnostics page');
       await press('motion-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick returns from motion diagnostics');
       await press('engineering-system');assert(texts.includes('СИСТЕМА И БАЗА'));await press('system-back');await press('engineering-back');await press('settings-displays');
-      save('displays-new');await press('settings-cluster-layer');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('displays-layer');
+      save('displays-new');
+      await press('settings-kombi-position');save('kombi-position');
+      await press('position-step');await press('position-down');await press('position-right');
+      await press('position-save');assert.deepStrictEqual(settings.kombi_positions.slot105,{x:777,y:516});
+      save('kombi-position-moved');await press('position-reset');await press('position-save');
+      assert(!settings.kombi_positions.slot105);await press('position-back');
+      focus('display-off');input(0,7);assert.equal(controller.focusKey,'tgt:kombi-transparency-minus');input();
+      input(0,7);assert.equal(controller.focusKey,'tgt:kombi-transparency-plus');input();
+      await press('kombi-transparency-plus');assert.strictEqual(settings.kombi_transparency,'45');
+      assert.strictEqual(clusterFixture.kombiTransparency,45);
+      await press('kombi-transparency-minus');assert.strictEqual(settings.kombi_transparency,'40');
+      await press('settings-cluster-layer');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('displays-layer');
       await press('kombi-back');assert(pageTargets.some(t=>t.key==='settings-cluster-layer'));
       await press('settings-widget-fit');assert.equal(settings.widget_fit,'large');
       await press('settings-widget-fit');assert.equal(settings.widget_fit,'small');
@@ -785,8 +812,10 @@ async function run(){
       assert(widgetReport.widgetTests.cycle.sent.IconDR>0);
       ctx.widget.ready=false;vehicleFixture.snapshot=parked;
       await press('widget-back');
-      assert.equal(clusterFixture.kombiTarget,'map');
+      assert.equal(clusterFixture.kombiTarget,'slot105');
       await press('engineering-kombi-target');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('engineering-layers');
+      assert.equal(clusterFixture.kombiTarget,'slot105');
+      await press('kombi-map');assert.equal(clusterFixture.kombiTarget,'map');
       await press('kombi-slot105');assert.equal(clusterFixture.kombiTarget,'map','Unverified slot must not be used');
       clusterFixture.cr.targets+=',panel:1920x720';
       const helper=appRequire('./slot105-trial').Service.prototype,originalSend=helper.send;
