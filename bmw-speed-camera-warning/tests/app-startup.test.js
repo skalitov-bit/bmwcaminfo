@@ -20,7 +20,7 @@ const ctx={dataDir:tmp,canvas:()=>native?new native.Recorder(1600,520):previewDi
     settings:{get:k=>settings[k],set:(k,v)=>{settings[k]=v;},onChange:fn=>{changeHandler=fn;}},
     ui:{visible:(id,on)=>{nativeButtonState[id]=on;},enabled:()=>{},image:(id,image)=>{images++;pageTargets=image.targets||[];lastCanvas=native?native.play(image.words(),new Canvas(1600,520)):image;},onClick:(k,fn)=>{buttons[k]=fn;},isVisible:()=>true,onVisible:fn=>{visibleHandler=fn;}}};
 const widgetWrites=[];
-ctx.widget={ready:false,instances:()=>[{spawnId:33,big:false,visible:true}],set:()=>{},
+ctx.widget={ready:false,image:()=>{},instances:()=>[{spawnId:33,big:false,visible:true}],set:()=>{},
  comp:{setValue:(...args)=>{widgetWrites.push(args);return Promise.resolve();}}};
 const titleWrites=[];
 if(process.env.BMW_TITLE_TEST)ctx.ui.comp=name=>name==='MAIN_TITLE'?{setValue(row,cell,id,type){
@@ -800,7 +800,7 @@ async function run(){
       vehicleFixture.snapshot=()=>({valid:true,speedKmh:0});gpsHandler({state:'lost',fix:null});
       await press('widget-cycle');
       visibleHandler('MAIN',false);await settle();visibleHandler('MAIN',true);await settle();
-      assert.deepStrictEqual(widgetWrites[0],[33,'IconDR','sc-40.png','ResourceId']);
+      assert.deepStrictEqual(widgetWrites[0],[33,'GraphicReplacement','sc-40.png','ResourceId']);
       assert(pageTargets.some(t=>t.key==='widget-stop'));
       save('widget-running');await press('widget-yes');
       assert(!pageTargets.some(t=>t.key==='widget-stop'));
@@ -808,8 +808,8 @@ async function run(){
       const widgetReport=await audioDiagnostic.o.storageReport();
       assert.equal(widgetReport.schema,1);
       assert.strictEqual(widgetReport.widgetTests.cycle.visible,true);
-      assert(widgetReport.widgetTests.cycle.sent.BackgroundImage1>0);
-      assert(widgetReport.widgetTests.cycle.sent.IconDR>0);
+      assert(widgetReport.widgetTests.cycle.sent.Map>0);
+      assert(widgetReport.widgetTests.cycle.sent.GraphicReplacement>0);
       ctx.widget.ready=false;vehicleFixture.snapshot=parked;
       await press('widget-back');
       assert.equal(clusterFixture.kombiTarget,'slot105');

@@ -84,7 +84,7 @@ class SettingsPanel{
    label('Добавьте малый виджет SpeedCAM на главный экран BMW.',270,top+22,1300,25);
    label('На стоянке выберите пробу и нажмите HOME. Через 30 секунд вернутся обычные показания.',270,top+61,1300,22,C.muted);
    const y=top+100;
-   [['icon','ЗНАЧОК КАМЕРЫ','IconDR'],['banner','БАННЕР','BackgroundImage1'],['cycle','СМЕНА ЗНАКОВ','40 / 60 / 90']].forEach(([mode,title,detail],i)=>{
+   [['icon','ЗНАЧОК КАМЕРЫ','GraphicReplacement'],['banner','БАННЕР','Map'],['cycle','СМЕНА ЗНАКОВ','40 / 60 / 90']].forEach(([mode,title,detail],i)=>{
     const x=266+i*442;
     cv.rampRect(x,y,430,122,0,t.mode===mode?['#861a28','#281014']:graphite);
     center(title,x+215,y+43,390,28);center(detail,x+215,y+86,394,22,C.muted);

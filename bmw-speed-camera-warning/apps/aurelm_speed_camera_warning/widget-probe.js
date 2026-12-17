@@ -3,9 +3,9 @@
 // that BMW's small template actually renders that cell.
 const empty='sc-empty.png';
 const frames={
- icon:{IconDR:['sc-camera.png']},
- banner:{BackgroundImage1:['sc-banner.png']},
- cycle:{IconDR:['sc-40.png','sc-60.png','sc-90.png'],BackgroundImage1:['sc-40.png','sc-60.png','sc-90.png']}
+ icon:{GraphicReplacement:['sc-camera.png']},
+ banner:{Map:['sc-banner.png']},
+ cycle:{GraphicReplacement:['sc-40.png','sc-60.png','sc-90.png'],Map:['sc-40.png','sc-60.png','sc-90.png']}
 };
 const messages={
  absent:'Малый виджет не найден',unavailable:'Виджет недоступен',waiting:'Ожидание малого виджета',loading:'Подготовка изображений',
@@ -72,8 +72,10 @@ class WidgetProbe{
   }
  }
  clear(s,id,slot,big){
-  // On resize the large widget already owns BackgroundImage1 (an Asset).
-  for(const cell of slot.cells)if(!big||cell==='IconDR')this.send(s,id,cell,empty);
+  if(this.widget._forget)this.widget._forget(id);
+  if(this.widget.set)this.widget.set(id,'GraphicReplacementVisible',false,'Bool');
+  // On resize the large widget already owns Map (an Asset).
+  for(const cell of slot.cells)if(!big||cell==='GraphicReplacement')this.send(s,id,cell,empty);
   s.slots.delete(id);
  }
  tick(){
@@ -102,6 +104,7 @@ class WidgetProbe{
    const index=s.r.mode==='cycle'?Math.floor((now-slot.start)/2000)%3:0;
    if(index!==slot.index||slot.shown!==i.visible||now>=s.refresh){
     if(s.r.state==='waiting')s.r.state='loading';
+    if(this.widget.set)this.widget.set(id,'GraphicReplacementVisible',s.r.mode!=='banner','Bool');
     slot.index=index;slot.shown=i.visible;
     for(const cell of slot.cells)this.send(s,id,cell,cells[cell][index]);
    }

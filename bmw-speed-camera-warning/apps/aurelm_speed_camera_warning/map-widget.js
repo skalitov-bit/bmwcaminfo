@@ -12,8 +12,8 @@ const controls=require('./control-intro'),icons=require('./control-canvas');
 
 const {scale:K,width,height}=require('./widget-layout');
 // Keep a common projection in logical pixels for road selection and the
-// camera overlay. Move the anchor up to keep the arrow above the bottom fade.
-const area={x:0,y:-20,w:width,h:height};
+// camera overlay. Move the anchor up to keep the arrow clear of the attribution.
+const area={x:0,y:-30,w:width,h:height};
 const clip=(a,b)=>clipSegment(a,b,1,1,width-2,height-2);
 function roadCanvas(cv){
  return {
@@ -64,13 +64,13 @@ class MapWidget{
   const stroke=(a,b,w,c)=>pen.line(a[0],a[1],b[0],b[1],Math.max(1,w*.65),c);
   const roadText=(_,s,x,y,size,color,options)=>text(cv,s,x*K,y*K,size*K,color,{align:options.align,maxWidth:options.maxWidth*K});
   if(reader)this.roads.draw(pen,reader,position,scale,heading,area,xy,clip,roadText,
-   this.hasSigns?fit.signsTop+fit.diameter+4:0);
+   this.hasSigns?fit.signsTop+fit.diameter+4:0,line?line.points.map(project):[project(position)]);
   else this.roads.window=null;
   drawTrail(state.track,position,project,clip,stroke);
   if(line)drawLine(line,project,clip,stroke,null);
   function pin(c,selected){
    const [x,y]=project(c);
-   if(x<4||x>380||y<5||y>251)return;
+   if(x<4||x>width-4||y<5||y>height-5)return;
    pen.circle(x,y,selected?8:4,'#100e13');pen.circle(x,y,selected?6:3,selected?line.color:'#e15666');
    if(selected)pen.circle(x,y,2,'#ffffff');
   }
@@ -81,8 +81,8 @@ class MapWidget{
   pen.quad([tip,left,notch,ridge],state.live?'#ffffff':'#9a9fa5');
   pen.quad([tip,ridge,notch,right],state.live?'#c9d6e0':'#767c83');
   if(reader){
-   pen.fillRect(fit.side,198,fit.width,14,'#10171ee8');
-   text(cv,'OpenStreetMap contributors / ODbL 1.0',cv.w/2,209*K,12*K,'#cfdae4',{align:'center',maxWidth:(fit.width-8)*K});
+   pen.fillRect(fit.side,height-26,fit.width,14,'#10171ee8');
+   text(cv,'OpenStreetMap contributors / ODbL 1.0',cv.w/2,(height-15)*K,12*K,'#cfdae4',{align:'center',maxWidth:(fit.width-8)*K});
   }
   return cv;
  }
@@ -133,10 +133,6 @@ class MapWidget{
   const cv=new Canvas(width*K,height*K);cv.d.set(this.base.d);
   if(title)drawBanner(cv,title,event,metres,limit,bits,fit);
   for(const i of pending){
-   if(!this.frames.has(i.spawnId)){
-    for(const name of ['TextRecordings','TextCam'])widget.set(i.spawnId,name,'','Text');
-    widget.set(i.spawnId,'ProgressbarVisible',false,'Bool');
-   }
    widget.image(i.spawnId,cv);this.frames.set(i.spawnId,{key,at:now});
   }
  }

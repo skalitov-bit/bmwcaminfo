@@ -28,18 +28,27 @@ class CityMapRenderer{
   }
   const groups=Array.from({length:7},()=>[]),maxKind=this.maxKind(scale);
   const left=area.x-90,right=area.x+area.w+90,top=area.y-90,bottom=area.y+area.h+90;
+  // A dense tile can exhaust the drawing budget in the first road cell.
+  // Cache distance bands with the viewport, never reorder the shared reader.
+  const bands=this.widget?groups.map(()=>[[],[],[],[]]):null;
   for(const road of reader.rows){
    if(road[0]>maxKind)continue;
    const pts=road[6];
-   let a=project(pts[1]/1e6,pts[0]/1e6);
+   let a=project(pts[1]/1e6,pts[0]/1e6),band=4;
    for(let i=2;i<pts.length;i+=2){
     const b=project(pts[i+1]/1e6,pts[i]/1e6);
     if(!(a[0]<left&&b[0]<left||a[0]>right&&b[0]>right||a[1]<top&&b[1]<top||a[1]>bottom&&b[1]>bottom)){
-     groups[road[0]].push(road);break;
+     if(!bands){groups[road[0]].push(road);break;}
+     const dx=Math.max(0,Math.min(a[0],b[0])-origin[0],origin[0]-Math.max(a[0],b[0]));
+     const dy=Math.max(0,Math.min(a[1],b[1])-origin[1],origin[1]-80-Math.max(a[1],b[1]));
+     band=Math.min(band,3,Math.floor(Math.max(dx,dy)/48));
+     if(!band)break;
     }
     a=b;
    }
+   if(bands&&band<4)bands[road[0]][band].push(road);
   }
+  if(bands)for(let k=0;k<bands.length;k++)groups[k]=[].concat(...bands[k]);
   this.window={reader,version:reader.version,scale,heading,center,w:area.w,h:area.h,x:origin[0],y:origin[1],groups};
   return groups;
  }
@@ -62,11 +71,11 @@ class CityMapRenderer{
   }
   const t=process.hrtime(start);this.stats={segments:this.lines.length,labels:this.labels.length,prepareMs:t[0]*1000+t[1]/1e6,limited};
  }
- draw(cv,reader,center,scale,heading,area,project,clip,text,labelsTop=0){this.prepare(reader,center,scale,heading,area,project,clip);
+ draw(cv,reader,center,scale,heading,area,project,clip,text,labelsTop=0,route=null){this.prepare(reader,center,scale,heading,area,project,clip);
   // Draw outlines once, then interiors: intersections do not have capped seams.
   for(const inner of [false,true])for(const l of this.lines){
    const major=l[4]<=3,w=major?8:4;
-   // BackgroundImage1 is dimmed by iDrive. Preserve the main display palette.
+   // Keep roads legible at widget scale. Preserve the main display palette.
    const color=this.widget?
     (l[5]?'#43515f':inner?(major?'#55687c':'#405368'):(major?'#94aec6':'#72879c')):
     (l[5]?'#263039':inner?(major?'#303b47':'#232c35'):(major?'#56616c':'#39444f'));
@@ -74,6 +83,14 @@ class CityMapRenderer{
   }
   this.labels.forEach(l=>{
    if(l[2]-16<labelsTop||this.widget&&l[2]+7>area.h-66)return;
+   if(this.widget&&route){
+    // Leave the forecast and arrow unobstructed, including on bends.
+    for(let i=0;i<route.length;i++){
+     const a=route[i],b=route[i+1]||a;
+     if(Math.min(a[0],b[0])<=l[1]+105&&Math.max(a[0],b[0])>=l[1]-105&&
+        Math.min(a[1],b[1])<=l[2]+22&&Math.max(a[1],b[1])>=l[2]-22)return;
+    }
+   }
    cv.fillRect(l[1]-98,l[2]-16,196,23,'#070a0dc0');text(cv,l[0],l[1],l[2]+2,15,'#b9c2cc',{align:'center',maxWidth:190});
   });
  }

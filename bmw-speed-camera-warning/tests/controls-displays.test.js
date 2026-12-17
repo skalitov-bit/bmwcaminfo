@@ -42,7 +42,7 @@ function checkMapSigns(cv,count,hasLimit){
  };
  const columns=[];
  for(let x=0;x<cv.w;x++){
-  for(let y=256;y<cv.h;y++)if(red(x,y)){
+  for(let y=144;y<cv.h;y++)if(red(x,y)){
    const last=columns[columns.length-1];
    if(!last||last.right<x-1)columns.push({left:x,right:x,top:y,bottom:y});
    else{last.right=x;last.top=Math.min(last.top,y);last.bottom=Math.max(last.bottom,y);}
@@ -52,10 +52,10 @@ function checkMapSigns(cv,count,hasLimit){
  columns.forEach(({left,right,top,bottom},i)=>{
   assert(Math.abs(right-left+1-72)<=1&&Math.abs(bottom-top+1-72)<=1,'72 px map sign');
   assert(Math.abs((left+right+1)/2-(384+(i-(count-1)/2)*86))<=.5,'Centred row');
-  assert(Math.abs((top+bottom+1)/2-296)<=.5,'Aligned below banner');
+  assert(Math.abs((top+bottom+1)/2-184)<=.5,'Aligned below banner');
  });
- assert.equal(red(567,208),hasLimit,'Limit remains in the header');
- for(let y=164;y<252;y++)for(let x=120;x<210;x++)assert(!red(x,y),'No animated badges on the camera');
+ assert.equal(red(567,96),hasLimit,'Limit remains in the header');
+ for(let y=52;y<140;y++)for(let x=120;x<210;x++)assert(!red(x,y),'No animated badges on the camera');
 }
 function checkWidgetSizes(){
  const camera3=Object.assign({},camera,{limit:120});
@@ -69,17 +69,17 @@ function checkWidgetSizes(){
   radar.radar.update(output,true,145,null,fit);
   for(const w of [map,radar]){
    const cv=latest(w);
-   assert.equal(cv.w,768);assert.equal(cv.h,512);
+   assert.equal(cv.w,768);assert.equal(cv.h,532);
    let count=0;
    for(let y=0;y<cv.h;y++)for(let x=0;x<cv.w;x++){
     const i=4*(y*cv.w+x);
     if(w===map?cv.d[i]<100:!cv.d[i+3])continue;
-    assert(x>=side*2&&x<768-side*2&&y>=144&&y<424,'Content clipped at '+fit);
+    assert(x>=side*2&&x<768-side*2&&(w===map?y>=44&&y<230:y>=144&&y<424),'Content clipped at '+fit);
     count++;
    }
    assert(count>7000,'Empty '+fit);
   }
-  assert.equal(latest(map).d[(184*768+side*2)*4],11);
+  assert.equal(latest(map).d[(72*768+side*2)*4],11);
   const on=latest(radar);
   output.blinkOpacity=0;radar.radar.update(output,true,145,null,fit);
   const off=latest(radar);
@@ -99,22 +99,22 @@ function checkHiddenWidget(){
  const slots=[{visible:false,spawnId:1,big:true},{visible:false,spawnId:2,big:false}];
  const frames=[],cells={},timing={png:0};
  const w=new RadarWidget({ready:true,instances:()=>slots,timing,
-  image:(id,cv)=>{frames.push(cv);timing.png+=75;},
-  set:(id,k,v)=>{cells[k]=v;}});
+  image:(id,cv)=>{if(id===1){frames.push(cv);timing.png+=75;}},
+  set:(id,k,v)=>{if(id===2)cells[k]=v;}});
  const saved=Date.now;
  let now=10000;
  Date.now=()=>now;
  try{
   const output={current:{camera,distanceM:500,stripeStartM:500}};
   const update=()=>w.update(output,true,60,null);
-  update();assert.equal(frames.length,1);assert.equal(cells.Progress,.2);
+  update();assert.equal(frames.length,1);assert.equal(cells.TextTitle,'500 m');
   now+=200;output.current.distanceM=250;update();assert.equal(frames.length,1);
-  now+=2800;update();assert.equal(frames.length,2);assert.equal(cells.Progress,.6);
+  now+=2800;update();assert.equal(frames.length,2);assert.equal(cells.TextTitle,'250 m');
   slots.forEach(i=>{i.visible=true;});
   now+=100;output.current.distanceM=0;update();assert.equal(frames.length,2);
-  assert.equal(cells.Progress,1,'Native progress independent of PNG budget');
+  assert.equal(cells.TextTitle,'0 m','Native text independent of PNG budget');
   output.current=null;update();assert.equal(frames.length,3,'Clear immediately');
-  assert.equal(cells.ProgressbarVisible,false);
+  assert.equal(cells.TextTitle,'60 km/h');
  }finally{Date.now=saved;}
 }
 function checkHomeWidgets(){
@@ -133,36 +133,39 @@ function checkHomeWidgets(){
  Date.now=()=>now;
  try{
   radar.update(output,true,0,state);
-  assert.equal(cells['1TextRecordings'],'0 km/h');
-  assert.equal(cells['1TextCam'],'Radar');
+  assert.equal(cells['1TextTitle'],'0 km/h');
+  assert.equal(cells['1TextInfo'],'Radar');
   const idle=frames[2];
   output.current=current;
   radar.update(output,true,60,state);
-  assert.equal(cells['1TextRecordings'],'300 m');
-  assert.equal(cells['1TextCam'],'60 km/h');
-  assert.equal(cells['2TextCam'],'');
-  assert(!frames[1]);
-  // Reject any alert pixels in the shaded header, side crop or GPS arrow.
+  assert.equal(cells['1TextTitle'],'300 m');
+  assert.equal(cells['1TextInfo'],'60 km/h');
+  assert.equal(cells['2TextInfo'],'');
+  assert.equal(frames[1].w,210);assert.equal(frames[1].h,210);
+  assert(cells['1GraphicReplacementVisible']);assert(cells['2Map_Visible']);
+  assert.strictEqual(cells['2MapReplacement_Visible'],false);
+  assert(!('1Map_Visible' in cells));
+  // Keep map alerts inside the upper zone and clear of the vehicle arrow.
   const alert=frames[2];
-  for(let y=0;y<512;y++)for(let x=0;x<768;x++){
-   if(x>=120&&x<648&&y>=164&&y<346)continue;
+  for(let y=0;y<532;y++)for(let x=0;x<768;x++){
+   if(x>=120&&x<648&&y>=52&&y<234)continue;
    const i=(y*768+x)*4;
    for(let c=0;c<4;c++)assert.equal(alert.d[i+c],idle.d[i+c]);
   }
-  cells['1TextCam']='';sent.length=0;
+  cells['1TextInfo']='';sent.length=0;
   now+=200;current.distanceM=250;
   radar.update(output,true,60,state);
-  assert.deepEqual(sent,[1,1]);assert.equal(cells['1Progress'],.80);
+  assert.deepEqual(sent,[1]);assert.equal(cells['1TextTitle'],'250 m');
   now+=4800;
   radar.update(output,true,60,state);
-  assert.equal(cells['1TextCam'],'60 km/h','Retry lost text even while metres change');
+  assert.equal(cells['1TextInfo'],'60 km/h','Retry lost text even while metres change');
   slots[0].big=true;slots[1].big=false;change('resized');
   radar.update(output,true,60,state);
-  assert.equal(cells['2TextRecordings'],'250 m');
-  assert.equal(cells['1TextRecordings'],'');
+  assert.equal(cells['2TextTitle'],'250 m');
+  assert.equal(cells['1TextTitle'],'');
   assert(frames[1]);
   radar.update(output,true,60,null);
-  for(let y=0;y<512;y++)for(let x=0;x<768;x++){
+  for(let y=0;y<532;y++)for(let x=0;x<768;x++){
    if(frames[1].d[(y*768+x)*4+3])assert(x>=120&&x<648&&y>=144&&y<424,'Full radar stays visible');
   }
  }finally{Date.now=saved;}
@@ -193,6 +196,15 @@ async function checkWidgetRoads(){
   w.radar.update(out,true,0,state);
   assert.equal(w.radar.map.lastMap.segments,0);
   assert(!Buffer.from(w.frames[1].d).equals(Buffer.from(w.frames[2].d)),'Removing roads changes the bitmap');
+  // The closest street is last in the input, after 1200 peripheral segments.
+  const distant=[5,'',0,0,0,0,[37590000,55751000,37590000,55754000]];
+  const nearby=[5,'',0,0,0,0,[37620000,55751000,37620000,55754000]];
+  store.reader.rows=Array(1200).fill(distant).concat([nearby]);store.reader.version++;
+  now+=400;w.radar.update(out,true,0,state);
+  assert(w.radar.map.lastMap.limited);
+  assert.equal(w.radar.map.lastMap.segments,1200);
+  assert(w.radar.map.roads.lines.some(l=>Math.abs(l[0]-192)<1),'Render the nearest street before the periphery');
+  assert.strictEqual(store.reader.rows[0],distant);
   w.radar.map.reset();
   assert.equal(w.radar.map.lastMap.region,'region','Keep diagnostics after leaving the home screen');
   const Renderer=load('city-map-renderer').CityMapRenderer;
@@ -221,7 +233,7 @@ if(require.main===module){
  assert.equal(output.current.controlStartedAt,clock);
  update(0);
  const m0=latest(map),r0=latest(radar);
- assert(m0&&r0);assert.equal(small.labels.TextRecordings,'300 m');assert.equal(small.frames.length,0);
+ assert(m0&&r0);assert.equal(small.labels.TextTitle,'300 m');assert.equal(small.frames.length,1);
  const hold=mainImage(output.current,clock);
  assert(hold.d.some(v=>v));
  const count=atlasList.length;
@@ -301,5 +313,5 @@ if(require.main===module){
  }
  output.close();
  checkWidgetRoads().catch(e=>{console.error(e);process.exitCode=1;});
- console.log('PASS central GPU/PNG, centred static map signs, radar animation, off mode, live metres, text widget, clear, cache and restart');
+ console.log('PASS central GPU/PNG, centred static map signs, radar animation, off mode, live metres, navigation icon and text, clear, cache and restart');
 }

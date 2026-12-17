@@ -1,11 +1,10 @@
 'use strict';
-// Logical BMW widget coordinates. The HMI zooms and shades BackgroundImage1.
-// Fit the content inside the central area, leaving the full map behind it.
-const scale=2,width=384,height=256;
+// LT_Table_MapWidget_Big has a 837 x 579 map surface.
+const scale=2,width=384,height=266;
 const fits={
- small:{side:78,top:86,height:38,diameter:32},
- medium:{side:60,top:82,height:44,diameter:36},
- large:{side:38,top:78,height:48,diameter:40}
+ small:{side:78,top:30,height:38,diameter:32},
+ medium:{side:60,top:26,height:44,diameter:36},
+ large:{side:38,top:22,height:48,diameter:40}
 };
 const labels={small:'Малый',medium:'Средний',large:'Крупный'};
 function layout(value){

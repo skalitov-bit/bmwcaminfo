@@ -104,6 +104,8 @@ def build(out, cache):
     blobs['source/javascript/kit/mgu.js']=render_recovery.patch_mgu(blobs['source/javascript/kit/mgu.js'])
     import lifecycle_recovery
     blobs['source/javascript/kit/mgu.js']=lifecycle_recovery.patch_mgu(blobs['source/javascript/kit/mgu.js'])
+    import navigation_widget
+    blobs['source/javascript/kit/mgu.js']=navigation_widget.patch_mgu(blobs['source/javascript/kit/mgu.js'])
     blobs['source/javascript/speedcam-main.js']=blobs['source/javascript/app.js']
     blobs['source/javascript/app.js']=(ROOT/'tools/supervised-entry.js').read_bytes()
     import responsive_layout

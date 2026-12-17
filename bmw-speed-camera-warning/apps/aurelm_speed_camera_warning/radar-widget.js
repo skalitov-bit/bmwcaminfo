@@ -34,11 +34,11 @@ function drawHudRaster(cv,pixels,zoom,widgetTop){
 
 class RadarWidget {
  constructor(widget,probe){
-  this.probe=probe;
+  this.nav=new (require('./navigation-widget').NavigationWidget)(widget,probe);
   this.widget=widget;
   this.sent=new Map();this.nextHidden=0;this.nextImage=0;this.pngTotal=0;this.lastDraw=0;
   this.map=new (require('./map-widget').MapWidget)();
-  if(widget&&widget.onChange)widget.onChange(()=>{this.sent.clear();this.map.reset();this.nextHidden=0;this.nextImage=0;});
+  if(widget&&widget.onChange)widget.onChange(()=>{this.nav.reset();this.sent.clear();this.map.reset();this.nextHidden=0;this.nextImage=0;});
  }
  update(output,monitoring,speed,mapState,widgetFit){
   const widget=this.widget;
@@ -48,7 +48,7 @@ class RadarWidget {
   const status=monitoring?output.gpsStatus:'off';
   const now=Date.now();
   // A missed BMW 'shown' event must not leave the tile frozen. Limit work
-  // on hidden pages and never throttle the small native text/progress cells.
+  // on hidden pages and never throttle the small native text cells.
   const retry=now>=this.nextHidden;
   if(retry)this.nextHidden=now+3000;
   const scene=JSON.stringify([!!mapState,fit.key,i18n.language(),status,event&&event.camera.id,event&&event.type]);
@@ -58,18 +58,18 @@ class RadarWidget {
   this.pngTotal=total||0;
   const imageDue=scene!==this.scene||now>=this.nextImage;
   this.scene=scene;
-  let visible=slots.filter(i=>(i.visible||retry)&&(!i.big||imageDue));
-  const maps=mapState?visible.filter(i=>i.big):[];
+  const active=slots.filter(i=>i.visible||retry);
+  this.nav.update(active,event,status,speed,now);
+  const visible=active.filter(i=>i.big&&imageDue);
   if(this.map.base&&(!mapState||!slots.some(i=>i.big)))this.map.reset();
   if(!visible.length)return;
-  if(maps.length){
+  if(mapState){
    this.lastDraw=now;
-   this.map.update(widget,maps,mapState,event,status,now,fit);
-   for(const i of maps)this.sent.delete(i.spawnId);
-   visible=visible.filter(i=>!i.big);
+   this.map.update(widget,visible,mapState,event,status,now,fit);
+   for(const i of visible)this.sent.delete(i.spawnId);
+   return;
   }
-  if(!visible.length)return;
-  const intro=event&&visible.some(i=>i.big)?controls.sample(event,output.now?output.now():monotonicMs()):null;
+  const intro=event?controls.sample(event,output.now?output.now():monotonicMs()):null;
   const value=event&&footer(event);
   const base=event?JSON.stringify([event.camera.id,staticFrameKey(event),value,!!intro]):'';
   const metres=event?Math.max(0,Math.round(event.distanceM||0)):null;
@@ -77,34 +77,15 @@ class RadarWidget {
   const key=event?JSON.stringify([base,metres,stripe.fraction(event)]):
    JSON.stringify([i18n.language(),status,status?'':velocity]);
   // Retry a stationary frame after transport/reconnection errors as well.
-  const blinking=event&&fullHud.shouldBlink(event)&&visible.some(i=>i.big);
+  const blinking=event&&fullHud.shouldBlink(event);
   const pulse=blinking?Math.round(255*(output.blinkTimer!=null?output.blinkOpacity:pulseOpacity(now%1000))):0;
-  const trial=this.probe&&this.probe.active;
-  const mode=!event&&trial&&trial.ready&&Object.keys(trial.r.sent).length?trial.r.mode:'';
-  const frameKey=i=>i.big?fit.key+key+'|'+pulse+'|'+(intro?intro.key:''):key+mode;
-  const pending=visible.filter(i=>{const last=this.sent.get(i.spawnId);return !last||last.key!==frameKey(i)||now>=last.refreshAt;});
-  if(!pending.length)return;
-  const big=pending.filter(i=>i.big);
-  for(const instance of pending){
-   const previous=this.sent.get(instance.spawnId);
-   const refresh=!previous||now>=previous.refreshAt;
-   // Keep the native small text outside the temporary ResourceId test.
-   // Its dynamic text fields accept ASCII in the pinned kit.
-   const upper=event?metres+' m':status?(status==='off'?'OFF':'GPS: '+status.toUpperCase()):
-    (velocity===null?'':velocity+' km/h');
-   const limit=event&&event.camera.limit;
-   const lower=event?(limit>0?limit+' km/h':'')+(event.type==='speeding'?'  !':''):
-    status?'':'Radar';
-   const cells=instance.big||mode==='banner'?['','']:mode?['TEST','']:[upper,lower];
-   ['TextRecordings','TextCam'].forEach((name,index)=>{
-    if(refresh||previous.cells[index]!==cells[index])widget.set(instance.spawnId,name,cells[index],'Text');
-   });
-   const showProgress=!instance.big&&!!event;
-   const progress=showProgress?Math.round(100*stripe.fraction(event))/100:0;
-   if(showProgress&&(refresh||previous.progress!==progress))widget.set(instance.spawnId,'Progress',progress,'Float');
-   if(refresh||previous.showProgress!==showProgress)widget.set(instance.spawnId,'ProgressbarVisible',showProgress,'Bool');
-   this.sent.set(instance.spawnId,{key:frameKey(instance),refreshAt:refresh?now+5000:previous.refreshAt,cells,progress,showProgress});
-  }
+  const frameKey=fit.key+key+'|'+pulse+'|'+(intro?intro.key:'');
+  const big=visible.filter(i=>{
+   const last=this.sent.get(i.spawnId);
+   if(last&&last.key===frameKey&&now<last.refreshAt)return false;
+   this.sent.set(i.spawnId,{key:frameKey,refreshAt:now+5000});
+   return true;
+  });
   if(!big.length)return;
   const cv=new Canvas(width*K,height*K);
   const zoom=K*fit.width/280,widgetTop=Math.round(144*K-fullHud.H*zoom/2);

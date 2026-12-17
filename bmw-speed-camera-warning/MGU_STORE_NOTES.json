@@ -1,6 +1,6 @@
 {
-  "version": "0.9.122",
-  "ru": "Добавлен слот 0x103. На стоянке SpeedCAM проверяет основной слот 0x105. Если он недоступен, приложение проверяет 0x103 и сохраняет его после успешного подключения. Новые настройки по умолчанию — Pulse Clean + Overlay, бипер № 4 без приглушения при речи, повтор за 200 м выключен. Для 0x105, 0x103 и PANEL баннер расположен в X 740, Y 536.",
-  "en": "Added slot 0x103. While parked, SpeedCAM checks the default slot 0x105. If unavailable, it checks 0x103 and saves it after a successful connection. New defaults include Pulse Clean + Overlay, beeper 4 at full configured volume during speech, and no repeat at 200 m. The default banner position for 0x105, 0x103 and PANEL is X 740, Y 536.",
-  "de": "Neuer Slot 0x103. Im Stand prüft SpeedCAM zuerst den Standard-Slot 0x105. Ist er nicht verfügbar, prüft die App 0x103 und speichert ihn nach erfolgreicher Verbindung. Neue Standardwerte sind Pulse Clean + Overlay, Signalton 4 ohne Absenkung bei Sprachansagen und keine Wiederholung bei 200 m. Die Bannerposition für 0x105, 0x103 und PANEL ist standardmäßig X 740, Y 536."
+  "version": "0.9.123",
+  "ru": "Виджеты главного экрана используют шаблон навигации BMW. Малый радар показывает значок и две строки данных. Большая плитка сохраняет выбор карты или радара.",
+  "en": "Home widgets use the BMW navigation layout. The small radar shows an icon and two lines of information. The large tile retains map and radar modes.",
+  "de": "Die Startbildschirm-Widgets nutzen das BMW-Navigationslayout. Das kleine Radar zeigt ein Symbol und zwei Textzeilen. Die große Kachel bietet weiterhin Karte oder Radar."
 }

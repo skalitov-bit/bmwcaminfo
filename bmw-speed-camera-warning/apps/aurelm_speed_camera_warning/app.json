@@ -3,26 +3,38 @@
   "title": "SpeedCAM",
   "startWidget": {
     "name": "SpeedCAM",
-    "layout": "LT_Table_OnlineApps_DriveRecorderWidget",
-    "image": "BackgroundImage1",
+    "layout": "LT_Table_MapWidget",
+    "image": "Map",
     "size": [
       384,
-      256
+      266
     ],
     "cells": {
-      "ErrorInfo": [
+      "GraphicReplacementVisible": [
         false,
         "Bool"
       ],
-      "background": [
-        true,
-        "Bool"
-      ],
-      "ProgressbarVisible": [
+      "NorthIndicatorVisible": [
         false,
         "Bool"
       ],
-      "TextRecordings": [
+      "MapScaleVisible_ASIA": [
+        false,
+        "Bool"
+      ],
+      "MapScaleVisible_ECEUS": [
+        false,
+        "Bool"
+      ],
+      "ScaleVisible": [
+        false,
+        "Bool"
+      ],
+      "TextTitle": [
+        "",
+        "Text"
+      ],
+      "TextInfo": [
         "",
         "Text"
       ]
@@ -31,7 +43,7 @@
   "nativeHeader": true,
   "responsiveMain": true,
   "description": "База камер по России: компактная база, названия комплексов и предупреждения KOMBI/HUD.",
-  "version": "0.9.122",
+  "version": "0.9.123",
   "vendor": "Andrug05",
   "loggingId": "SCAM",
   "iconGlyph": "camera",
@@ -161,9 +173,18 @@
       "type": "choice",
       "default": "medium",
       "options": [
-        ["small", "Малый"],
-        ["medium", "Средний"],
-        ["large", "Крупный"]
+        [
+          "small",
+          "Малый"
+        ],
+        [
+          "medium",
+          "Средний"
+        ],
+        [
+          "large",
+          "Крупный"
+        ]
       ]
     },
     {
@@ -188,27 +209,90 @@
       "type": "choice",
       "default": "40",
       "options": [
-        ["0", "0%"],
-        ["5", "5%"],
-        ["10", "10%"],
-        ["15", "15%"],
-        ["20", "20%"],
-        ["25", "25%"],
-        ["30", "30%"],
-        ["35", "35%"],
-        ["40", "40%"],
-        ["45", "45%"],
-        ["50", "50%"],
-        ["55", "55%"],
-        ["60", "60%"],
-        ["65", "65%"],
-        ["70", "70%"],
-        ["75", "75%"],
-        ["80", "80%"],
-        ["85", "85%"],
-        ["90", "90%"],
-        ["95", "95%"],
-        ["100", "100%"]
+        [
+          "0",
+          "0%"
+        ],
+        [
+          "5",
+          "5%"
+        ],
+        [
+          "10",
+          "10%"
+        ],
+        [
+          "15",
+          "15%"
+        ],
+        [
+          "20",
+          "20%"
+        ],
+        [
+          "25",
+          "25%"
+        ],
+        [
+          "30",
+          "30%"
+        ],
+        [
+          "35",
+          "35%"
+        ],
+        [
+          "40",
+          "40%"
+        ],
+        [
+          "45",
+          "45%"
+        ],
+        [
+          "50",
+          "50%"
+        ],
+        [
+          "55",
+          "55%"
+        ],
+        [
+          "60",
+          "60%"
+        ],
+        [
+          "65",
+          "65%"
+        ],
+        [
+          "70",
+          "70%"
+        ],
+        [
+          "75",
+          "75%"
+        ],
+        [
+          "80",
+          "80%"
+        ],
+        [
+          "85",
+          "85%"
+        ],
+        [
+          "90",
+          "90%"
+        ],
+        [
+          "95",
+          "95%"
+        ],
+        [
+          "100",
+          "100%"
+        ]
       ]
     },
     {
