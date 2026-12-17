@@ -2,7 +2,7 @@
 const backing=require('./kombi-backplate');
 const STEPS=[20,50,100,1,5];
 const TEST_ID='kombi-position-test';
-const name=target=>target==='slot105'?'0x105':target.toUpperCase();
+const {label:name,custom}=require('./kombi-slot');
 class PositionEditor{
  constructor(output,settings,parked,change){
   this.output=output;this.settings=settings;this.parked=parked;this.change=change;
@@ -48,7 +48,7 @@ class PositionEditor{
   const out=this.output;
   if(!this.parked())this.message=require('./slot105-trial').STOP;
   else if(out.mode!=='both'&&out.mode!=='kombi')this.message='ВКЛЮЧИТЕ ПРИБОРКУ В ДИСПЛЕЯХ';
-  else if(this.target==='slot105'&&!out.slotVerified)this.message='0x105 НЕ ПОДТВЕРЖДЁН';
+  else if(custom(this.target)&&!out.slotVerified)this.message=name(this.target)+' НЕ ПОДТВЕРЖДЁН';
   else if(!out.cr||!out.cr.ready||!out.layers.map||out.current||out.kombiTarget!==this.target)this.message='ПРИБОРКА ЗАНЯТА ИЛИ НЕДОСТУПНА';
   else{
    this.saved=out.kombiPositions[this.target];this.busy=true;this.until=Date.now()+30000;

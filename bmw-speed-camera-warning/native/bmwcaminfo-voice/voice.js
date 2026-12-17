@@ -8,7 +8,7 @@ const ROOT = '/var/opt/bmwcaminfo-voice/current';
 const SRC_ID = 1046;
 const SINK_ID = 1024;
 const LANG = 7695972;
-const SERVICE_VERSION='0.1.58';
+const SERVICE_VERSION='0.1.59';
 const ASSETS = require('./audio-manifest.json');
 const ALLOWED = Object.create(null);
 Object.keys(ASSETS).forEach(function (file) {
@@ -314,9 +314,9 @@ VoiceService.prototype.restorePreviousAudio = async function () {
 };
 
 var voice = new VoiceService();
-// New installations use PulseAudio with Overlay. ChannelDiagnostics
+// New installations use single-stream Pulse Clean with Overlay. ChannelDiagnostics
 // applies an explicit saved route afterwards, including working M4A + Overlay.
-voice.audioBackend='pulse';voice.audioOverlay=true;voice.fileFallback=false;voice.fileFallbackReason=null;
+voice.audioBackend='pulse-clean';voice.audioOverlay=true;voice.fileFallback=false;voice.fileFallbackReason=null;
 var beeper = voice.mixer = new (require('./audio-output').AudioOutput)(voice);
 var diagnostics=new (require('./channel-diagnostics').ChannelDiagnostics)(voice,{serviceVersion:SERVICE_VERSION});
 voice.musicDucker=new (require('./music-ducker').MusicDucker)(voice);

@@ -120,9 +120,9 @@ def build(artifacts, out, repo='skalitov-bit/bmwcaminfo'):
                'description': 'Sprachwarnungen auf Deutsch, Englisch und Russisch sowie Signaltöne. Wird automatisch zusammen mit SpeedCAM installiert.'},
     }
     rows[2]['texts'] = {
-        'ru': {'description': 'Управляет слотом 0x105 приборки без вытеснения штатного содержимого BMW.'},
+        'ru': {'description': 'Управляет слотами 0x105 и 0x103 приборки без вытеснения штатного содержимого BMW.'},
         'en': {'description': cluster['description']},
-        'de': {'description': 'Steuert Slot 0x105 im Kombiinstrument, ohne BMW-Inhalte zu verdrängen.'},
+        'de': {'description': 'Steuert die Slots 0x105 und 0x103 im Kombiinstrument, ohne BMW-Inhalte zu verdrängen.'},
     }
     icon = ROOT / 'apps' / APP_ID / 'icon.png'
     if not icon.is_file() or icon.stat().st_size > 128 * 1024 or icon.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':

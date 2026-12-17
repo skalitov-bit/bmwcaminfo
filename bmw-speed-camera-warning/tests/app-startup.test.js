@@ -66,7 +66,7 @@ class Voice {cancel(){}camera(stage,relevant,camera){assert(camera&&camera.id,'V
 let lastClusterCamera=null,lastCentralCamera=null;
 let lastGpsOutput;
 let clusterFixture;
-class Cluster {constructor(o){clusterFixture=this;this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(o.kombiTransparency);this.kombiTarget=o.kombiTarget;this.kombiPositions=o.kombiPositions||{};this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiPosition(t,p){this.kombiPositions[t]=p;}kombiLayout(){return appRequire('./kombi-backplate').layout(this.cr.targets,this.kombiTarget,this.kombiPositions[this.kombiTarget]);}setKombiTransparency(level){this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(level);}setKombiTarget(t){this.kombiTarget=t;this.slotVerified=t==='slot105';}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
+class Cluster {constructor(o){clusterFixture=this;this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(o.kombiTransparency);this.kombiTarget=o.kombiTarget;this.kombiPositions=o.kombiPositions||{};this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiPosition(t,p){this.kombiPositions[t]=p;}kombiLayout(){return appRequire('./kombi-backplate').layout(this.cr.targets,this.kombiTarget,this.kombiPositions[this.kombiTarget]);}setKombiTransparency(level){this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(level);}setKombiTarget(t){if(this.kombiTarget===t)return;this.kombiTarget=t;this.slotVerified=false;if(this.cr.status)this.cr.status();}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
 let audioDiagnostic,audioWizard;const audioRequests=[];
 class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnostics {constructor(change,options){super(change,options);audioDiagnostic=this;}async request(r){audioRequests.push(r);
  if(r.action==='audio-file-history')return {ok:true,fileProbeProtocol:1,probes:{history:[]}};
@@ -74,7 +74,7 @@ class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnosti
   if(r.test)this.fileTest=r.test;
   return {ok:true,fileProbeProtocol:1,record:{id:'demo',test:this.fileTest,playerAccepted:true,completed:true,hearing:r.hearing||'unknown'}};
  }
- if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'1'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:25,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
+ if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'4'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:100,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse-clean',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
 const replacements={
  './runtime-recovery':{RuntimeRecovery:class extends appRequire('./runtime-recovery').RuntimeRecovery{constructor(o){super(Object.assign({},o,{now:()=>recoveryClock,setInterval:()=>0,clearInterval:()=>{}}));recoveryFixture=this;}}},
  './vehicle-speed':{VehicleSpeed:class extends appRequire('./vehicle-speed').VehicleSpeed{constructor(ctx){super(ctx,{now:()=>motionClock===null?Date.now():motionClock});vehicleFixture=this;}}},
@@ -252,10 +252,10 @@ async function run(){
       assert.strictEqual(clusterFixture.kombiTarget,'slot105');
       await button('settings-kombi-position');
       await button('position-up');await button('position-left');await button('position-save');
-      assert.deepStrictEqual(settings.kombi_positions.slot105,{x:707,y:446});
+      assert.deepStrictEqual(settings.kombi_positions.slot105,{x:720,y:516});
       await button('position-back');await button('settings-kombi-position');
       await button('position-right');await button('position-back');
-      assert.strictEqual(clusterFixture.kombiPositions.slot105.x,707);
+      assert.strictEqual(clusterFixture.kombiPositions.slot105.x,720);
       await button('settings-hud-position');check('HUD_POSITION');
       await button('hud-back');check('DISPLAYS');await button('settings-back');check('SETTINGS');
       await button('settings-close');check('CLOSE_APP');await button('settings-cancel');assert.equal(manualCloses,0);
@@ -565,9 +565,9 @@ async function run(){
     tapHandler(400,255);await settle();tapHandler(400,215);await settle();assert.strictEqual(settings.mapcam_distance,'500');
     tapHandler(400,480);await settle();tapHandler(1050,480);await settle();assert.strictEqual(settings.auto_monitor,'off');
     tapHandler(1050,480);await settle();buttons.BTN_ZOOM();await settle();assert.strictEqual(settings.auto_monitor,'on');
-    tapHandler(400,405);await settle();assert.strictEqual(settings.mapcam_repeat200,'off');tapHandler(400,405);await settle();assert.strictEqual(settings.mapcam_repeat200,'on');
+    tapHandler(400,405);await settle();assert.strictEqual(settings.mapcam_repeat200,'on');tapHandler(400,405);await settle();assert.strictEqual(settings.mapcam_repeat200,'off');
     if(native)assert(!pageTargets.some(t=>/warning-setting-(central_notifications|radar_no_duplicate)/.test(t.key)),'Removed preferences have no joystick targets');
-    tapHandler(1400,480);await settle();tapHandler(400,325);await settle();assert.equal(audioDiagnostic.screen,'beeper-sounds');save('beeper-sounds-list');
+    tapHandler(1400,480);await settle();tapHandler(400,325);await settle();assert.equal(audioDiagnostic.screen,'beeper-sounds');assert.equal(audioDiagnostic.beeperPanel.id,'4');save('beeper-sounds-list');
     tapHandler(1100,270);await settle();assert.equal(audioDiagnostic.beeperPanel.id,'7');assert(!audioDiagnostic.savedSound);
     tapHandler(900,454);await settle();assert.equal(audioDiagnostic.savedSound,'7');save('beeper-sounds-saved');
     tapHandler(1350,454);await settle();assert(texts.includes('ЗВУК'));save('beeper-notification-settings');
@@ -703,9 +703,9 @@ async function run(){
       await press('motion-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'),'Joystick returns from motion diagnostics');
       await press('engineering-system');assert(texts.includes('СИСТЕМА И БАЗА'));await press('system-back');await press('engineering-back');await press('settings-displays');
       save('displays-new');
-      await press('settings-kombi-position');save('kombi-position');
+      await press('settings-kombi-position');assert(texts.some(t=>t.includes('740')&&t.includes('536')));save('kombi-position');
       await press('position-step');await press('position-down');await press('position-right');
-      await press('position-save');assert.deepStrictEqual(settings.kombi_positions.slot105,{x:777,y:516});
+      await press('position-save');assert.deepStrictEqual(settings.kombi_positions.slot105,{x:790,y:586});
       save('kombi-position-moved');await press('position-reset');await press('position-save');
       assert(!settings.kombi_positions.slot105);await press('position-back');
       focus('display-off');input(0,7);assert.equal(controller.focusKey,'tgt:kombi-transparency-minus');input();
@@ -713,7 +713,7 @@ async function run(){
       await press('kombi-transparency-plus');assert.strictEqual(settings.kombi_transparency,'45');
       assert.strictEqual(clusterFixture.kombiTransparency,45);
       await press('kombi-transparency-minus');assert.strictEqual(settings.kombi_transparency,'40');
-      await press('settings-cluster-layer');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('displays-layer');
+      await press('settings-cluster-layer');assert(pageTargets.some(t=>t.key==='kombi-slot105'));assert(pageTargets.some(t=>t.key==='kombi-slot103'));save('displays-layer');
       await press('kombi-back');assert(pageTargets.some(t=>t.key==='settings-cluster-layer'));
       await press('settings-widget-fit');assert.equal(settings.widget_fit,'large');
       await press('settings-widget-fit');assert.equal(settings.widget_fit,'small');
@@ -821,21 +821,29 @@ async function run(){
       const helper=appRequire('./slot105-trial').Service.prototype,originalSend=helper.send;
       const snapshot=vehicleFixture.snapshot;
       vehicleFixture.snapshot=()=>({valid:true,speedKmh:0});gpsHandler({state:'lost',fix:null});
-      let routeMode='stock';
+      let routeMode='stock',testSlot='slot105';
       clusterFixture.cr.status=()=>{
        const bound=routeMode!=='stock';
-       clusterFixture.slotVerified=bound&&clusterFixture.kombiTarget==='slot105';
+       const text='target panel: slot '+(bound?'0x'+testSlot.slice(4)+' scene 0x10004f1':'0x203 scene 0x1000400')+' 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle\nslot 0x105 status 1: none\nslot 0x103 status 1: none';
+       const slot=appRequire('./kombi-slot');
+       clusterFixture.slotVerified=slot.custom(clusterFixture.kombiTarget)&&slot.binding(text,clusterFixture.kombiTarget).verified;
        clusterFixture.layers.map=clusterFixture.slotVerified?'panel':null;
-       clusterFixture.cr.emit('status','target panel: slot '+(bound?'0x105 scene 0x10004f1':'0x203 scene 0x1000400')+' 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle\nslot 0x105 status 1: none');
+       clusterFixture.cr.emit('status',text);
       };
       helper.send=async cmd=>{
-       if(cmd!=='status'){routeMode=cmd==='try'?'trial':cmd==='keep'?'kept':'stock';clusterFixture.cr.status();}
+       if(cmd==='swap103')testSlot='slot103';
+       if(cmd!=='status'){routeMode=cmd==='try'||cmd==='swap103'?'trial':cmd==='keep'?(testSlot==='slot103'?'kept103':'kept'):'stock';clusterFixture.cr.status();}
        return routeMode;
       };
       await press('kombi-slot105');
       for(let i=0;i<60&&settings.kombi_target!=='slot105';i++)await new Promise(r=>setTimeout(r,100));
-      assert.equal(settings.kombi_target,'slot105',texts.slice(-12).join('|'));assert.equal(routeMode,'kept');
+      assert.equal(settings.kombi_target,'slot105',texts.slice(-12).join('|'));assert.equal(settings.kombi_manual_target,'slot105');assert.equal(routeMode,'kept');
       assert.equal(clusterFixture.kombiTarget,'slot105');save('engineering-slot105');
+      focus('kombi-trial103');
+      await press('kombi-slot103');
+      for(let i=0;i<60&&settings.kombi_target!=='slot103';i++)await new Promise(r=>setTimeout(r,100));
+      assert.equal(settings.kombi_target,'slot103',texts.slice(-12).join('|'));assert.equal(settings.kombi_manual_target,'slot103');assert.equal(routeMode,'kept103');
+      assert.equal(clusterFixture.kombiTarget,'slot103');assert(clusterFixture.slotVerified);save('engineering-slot103');
       await press('kombi-panel');assert.equal(settings.kombi_target,'panel');assert.equal(routeMode,'stock');
       assert.equal(clusterFixture.kombiTarget,'panel');save('engineering-panel');
       helper.send=originalSend;vehicleFixture.snapshot=snapshot;

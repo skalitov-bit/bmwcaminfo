@@ -14,7 +14,7 @@ class DisplayOutputProbe {
   if(this.busy)throw Error('Проверка дисплеев уже выполняется.');
   if(this.o.moving&&this.o.moving())throw Error('Для проверки остановите автомобиль.');
   const output=this.output,originalMode=output.mode,originalGps=output.gpsStatus,originalTarget=output.kombiTarget;
-  const report=this.last={summary:'Тест запускается',createdAt:new Date().toISOString(),test:'HUD + KOMBI / Стрелка 500 м',originalMode,kombiTarget:trial?'slot105':output.kombiTarget||'map',temporaryMode:'both',phase:'starting',snapshots:[],events:[],visualConfirmation:false,
+  const report=this.last={summary:'Тест запускается',createdAt:new Date().toISOString(),test:'HUD + KOMBI / Стрелка 500 м',originalMode,kombiTarget:trial?trial.target:output.kombiTarget||'map',temporaryMode:'both',phase:'starting',snapshots:[],events:[],visualConfirmation:false,
    note:'Снимки сделаны до скрытия тестовых слоёв. Shown и успешная запись не подтверждают видимость на физических дисплеях.'};
   this.busy=true;this.trial=!!trial;this.cancelled=false;let client=null,listeners=[],restored=false;
   const live=()=>!this.cancelled&&(!trial||trial.active())&&!(this.o.moving&&this.o.moving());
@@ -25,13 +25,13 @@ class DisplayOutputProbe {
    if(client)listeners.forEach(pair=>client.removeListener(pair[0],pair[1]));
    if(output.closed)return;
    output.setGpsStatus('');output.clear();
-   if(trial)output.setKombiTarget(originalTarget);
+   if(trial)output.setKombiTarget(report[trial.target]&&report[trial.target].saved&&trial.persist?trial.target:originalTarget);
    output.setMode(originalMode);
    output.setGpsStatus(originalGps||'');report.restoredMode=output.mode;
   };
   try{
    output.setGpsStatus('');output.clear();
-   if(trial)output.setKombiTarget('slot105');
+   if(trial)output.setKombiTarget(trial.target);
    output.setMode('both');client=output.cr;
    if(!client)throw Error('Нет клиента cluster-render.');
    ['ready','layer','target','refused','budget','disconnected'].forEach(name=>{
@@ -58,6 +58,7 @@ class DisplayOutputProbe {
     output.clear();
     try{await trial.finish(output,report,this.sleep);}catch(e){report.cleanupError=e.message;report.phase='failed';}
    }
+   if(trial)for(const key of ['error','cleanupError'])if(report[key])report[key]=require('./slot105-trial').message(report[key],trial.target);
    try{this.restore();}catch(e){report.cleanupError=e.message;}
    this.restore=null;this.busy=false;this.trial=false;report.finishedAt=new Date().toISOString();
    report.summary=['ТЕСТ: HUD + ПРИБОРКА / СТРЕЛКА 500 М · '+report.kombiTarget.toUpperCase(),

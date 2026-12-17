@@ -1339,5 +1339,16 @@
   "Временная проба завершится автоматически. Возможен перерыв в работе других приложений.": "The temporary test ends automatically. Other apps may pause briefly.",
   "Проверьте SpeedCAM Cluster Service в MGU Store и перезагрузите MGU.": "Check SpeedCAM Cluster Service in MGU Store and restart MGU.",
   "PANEL занят. Завершите другую пробу или верните штатный режим в Slot Lab.": "PANEL is busy. End the other test or select Stock in Slot Lab.",
-  "Не удалось сохранить слой приборки.": "Could not save the cluster layer."
+  "Не удалось сохранить слой приборки.": "Could not save the cluster layer.",
+  "Выбран слот 0x103. Назначение PANEL подтверждено.": "Slot 0x103 selected. PANEL binding confirmed.",
+  "Слот 0x103 сохранён. Ожидается подтверждение PANEL.": "Slot 0x103 saved. Waiting for PANEL confirmation.",
+  "Для сохранения 0x103 назначьте этот слот слою PANEL в cluster-render.": "To save 0x103, assign PANEL to this slot in cluster-render.",
+  "ПРОБА 0x103 + HUD": "Test 0x103 + HUD",
+  "Слот 0x103 занят, отключён или отсутствует в отчёте.": "Slot 0x103 is occupied, disabled or not reported.",
+  "PANEL не назначен на 0x103. Доступна временная проба.": "PANEL is not bound to 0x103. A temporary test is available.",
+  "Не удалось подтвердить подключение 0x103.": "Could not verify the connection to 0x103.",
+  "0x103 НЕ ПОДТВЕРЖДЁН": "0x103 unconfirmed",
+  "Проверяем 0x103 и HUD...": "Checking 0x103 and HUD...",
+  "Выбор 0x103 запустит проверку на стоянке и сохранит режим при успехе.": "Select 0x103 while parked to test it and save it on success.",
+  "Выбор 0x105 или 0x103 запустит проверку на стоянке и сохранит режим при успехе.": "Select 0x105 or 0x103 while parked to test it and save it on success."
 }

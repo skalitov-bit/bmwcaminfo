@@ -124,7 +124,7 @@ for(const banner of ['full','short']){
   }
   const backing=require(path.join(base,'kombi-backplate')),stripe=require(path.join(base,'hud-stripe'));
   assert(test.cr.layers.get(test.backplate).image.equals(backing.makePixels(stripe.fraction(test.current))),'PANEL preserves approach progress');
-  assert.equal(layer(test.backplate).x,727);assert.equal(layer(test.backplate).y,466);
+  assert.equal(layer(test.backplate).x,740);assert.equal(layer(test.backplate).y,536);
   assert.equal(layer(test.rings.map).x+42,layer(test.layers.map).x+303);
   assert.equal(layer(test.rings.map).y+42,layer(test.layers.map).y+58);
   assert.equal(test.layers.hud,hud);assert.equal(test.rings.hud,ring);
@@ -210,8 +210,8 @@ shared.close();assert.equal(timers.size,0);console.log('PASS HUD editor: product
  assert.strictEqual(pos(c.backplate).y,586);assert.strictEqual(pos(c.layers.map).x,20);
  assert.strictEqual(JSON.stringify(pos(c.layers.hud)),oldHud);assert.strictEqual(c.blinkTimer,clockId);
  c.setKombiPosition('panel',{x:100,y:100});assert.strictEqual(pos(c.backplate).x,0);
- c.setKombiPosition('slot105',undefined);assert.strictEqual(pos(c.backplate).x,727);
- assert.strictEqual(pos(c.backplate).y,466);
+ c.setKombiPosition('slot105',undefined);assert.strictEqual(pos(c.backplate).x,740);
+ assert.strictEqual(pos(c.backplate).y,536);
  assert(c.cr.layers.get(c.layers.map).opts.visible&&c.cr.layers.get(c.layers.hud).opts.visible);
  assert.strictEqual(s.messages.filter(m=>m.op==='layer'&&m.target==='panel').length,3);
  assert(!s.messages.some(m=>m.target==='map'||m.contend===1||m.exclusive===1));

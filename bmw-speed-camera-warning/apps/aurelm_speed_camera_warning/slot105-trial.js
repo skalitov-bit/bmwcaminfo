@@ -1,5 +1,5 @@
 'use strict';
-const {binding}=require('./kombi-slot');
+const {binding,custom}=require('./kombi-slot');
 const {displayReport}=require('./diagnostic-report-view');
 const SOCKET='/dev/shm/speedcam-cluster/control.sock';
 const INSTALL='Проверьте SpeedCAM Cluster Service в MGU Store и перезагрузите MGU.';
@@ -10,6 +10,13 @@ const UNBOUND='PANEL не назначен на 0x105. Доступна врем
 const CONFLICT='У PANEL и HUD одна сцена. Совместный вывод недоступен.';
 const FAILED='Не удалось подтвердить подключение 0x105.';
 const RETRY='Возврат не подтверждён. Проверьте слой через 30 секунд.';
+function message(text,target){return target==='slot103'?text.replace(/0x105/g,'0x103'):text;}
+function kept(target){return target==='slot103'?'kept103':'kept';}
+function previousSlot(mode){return mode==='kept103'?0x103:mode==='kept'?0x105:0x203;}
+function attempt(mode,target){
+ if(mode==='stock')return target==='slot103'?'try103':'try';
+ return target==='slot103'?'swap103':'swap105';
+}
 function installed(){return require('fs').existsSync(SOCKET);}
 function parked(car,gps){
  const speeds=[car&&car.valid?car.speedKmh:null,gps?gps.speedKmh:null].filter(Number.isFinite);
@@ -34,8 +41,8 @@ class Service {
    const timer=setTimeout(()=>{this.close();reject(Error(FAILED));},12000);
    this.pending=value=>{
     clearTimeout(timer);this.pending=null;
-    if(['stock','kept','trial'].includes(value))resolve(value);
-    else reject(Error(value==='offline'?INSTALL:value==='busy'||value==='modified'?BUSY:FAILED));
+    if(['stock','kept','kept103','trial'].includes(value))resolve(value);
+    else reject(Error(value==='offline'?INSTALL:value==='busy'||value==='modified'?BUSY:cmd==='try103'||cmd==='swap103'?INSTALL:FAILED));
    };
    this.socket.write(cmd+'\n');
   });
@@ -43,24 +50,27 @@ class Service {
  close(){if(this.socket)this.socket.destroy();}
 }
 function available(route,mode){
+ const target=route.id===0x103?'slot103':'slot105';
  if(mode==='trial')return BUSY;
- if(route.verified)return mode==='kept'?'':BUSY;
- if(route.panel&&route.panel.slot===0x105)return route.conflict?CONFLICT:NO_SLOT;
+ if(route.verified)return mode===kept(target)?'':BUSY;
+ if(route.panel&&route.panel.slot===route.id)return route.conflict?CONFLICT:NO_SLOT;
  if(!mode)return INSTALL;
- if(mode!=='stock')return BUSY;
- if(!route.panel||route.panel.slot!==0x203||!/^idle\b/i.test(route.panel.state))return 'Обычный PANEL занят или недоступен.';
+ if(!route.panel||route.panel.slot!==previousSlot(mode))return BUSY;
+ if(mode==='stock'){
+  if(!/^idle\b/i.test(route.panel.state))return 'Обычный PANEL занят или недоступен.';
+ }else if(mode===kept(target)||route.panel.scene!==0x010004f1)return BUSY;
  if(!route.free)return NO_SLOT;
- if(!route.hud||route.hud.scene===0x010004f1)return CONFLICT;
+ if(route.conflict&&mode!=='stock'||!route.hud||route.hud.scene===0x010004f1)return CONFLICT;
  return UNBOUND;
 }
-async function confirmStock(output,sleep){
+async function confirmStock(output,sleep,mode='stock'){
  for(let i=0;i<50;i++){
   const cr=output.cr;
   if(!cr)return true; // Display output disabled.
   if(cr.ready&&i%5===0){
    const snap=await displayReport(cr,{}, {timeout:300});
    const route=binding(snap.status);
-   if(route.panel&&route.panel.slot===0x203)return true;
+   if(route.panel&&route.panel.slot===previousSlot(mode)&&(mode==='stock'||route.panel.scene===0x010004f1))return true;
   }
   await sleep(100);
  }
@@ -70,70 +80,114 @@ async function release(output,active,service=new Service()){
  try{
   const mode=await service.send('status');
   if(mode==='trial')throw Error(BUSY);
-  if(mode==='kept'){
+  if(mode==='kept'||mode==='kept103'){
    if(!active())throw Error(STOP);
    if(await service.send('stock')!=='stock')throw Error(RETRY);
    if(!await confirmStock(output,ms=>new Promise(r=>setTimeout(r,ms))))throw Error(RETRY);
   }
  }finally{service.close();}
 }
-// Bind the preferred route without playing an alert on startup. Only take an
-// idle, stock PANEL when the driver is stationary. A lost session auto-reverts.
-async function ensureDefault(output,active,service=new Service(),sleep=ms=>new Promise(r=>setTimeout(r,ms))){
- let pending=false;
- const check=()=>{if(!active()||output.kombiTarget!=='slot105'||output.closed)throw Error(STOP);};
+// Only a confirmed unavailable default may fall back. The stock PANEL and HUD
+// can share a scene before binding; the new PANEL must have its own scene.
+function fallbackAllowed(status,mode){
+ const primary=binding(status),alt=binding(status,'slot103');
+ if(!primary.unavailable||primary.verified||!alt.hud||!alt.panel||!/^idle\b/i.test(alt.panel.state))return false;
+ if(mode==='kept103')return alt.verified;
+ return alt.free&&available(alt,mode)===UNBOUND;
+}
+// No test banner at startup. Keep both settings and the service reversible
+// until the chosen route has been verified twice while stationary.
+async function ensureDefault(output,active,service=new Service(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),persistFallback){
+ const preferred=output.kombiTarget;
+ let target=preferred,pending=false,mode,committed=false,undo;
+ const check=()=>{if(!active()||!custom(target)||output.kombiTarget!==target||output.closed)throw Error(STOP);};
+ const read=async()=>{
+  check();
+  const cr=output.cr;
+  if(!cr||!cr.ready||!require('./kombi-backplate').layout(cr.targets,target).reported)throw Error(FAILED);
+  const report=await displayReport(cr,{}, {timeout:1400});
+  check();
+  if(report.error||cr!==output.cr||!cr.ready)throw Error(FAILED);
+  return report.status;
+ };
+ const revert=async()=>{
+  if(await service.send('revert')!==mode)throw Error(RETRY);
+  pending=false;
+  if(!await confirmStock(output,sleep,mode))throw Error(RETRY);
+ };
+ const select=async status=>{
+  if(!persistFallback||target!=='slot105'||!fallbackAllowed(status,mode))return status;
+  await sleep(400);
+  const again=await read();
+  if(!fallbackAllowed(again,mode))return again;
+  target='slot103';
+  output.setKombiTarget(target);
+  return again;
+ };
  try{
   check();
-  const mode=await service.send('status');
-  const read=async()=>{
-   const cr=output.cr;
-   if(!cr||!cr.ready||!require('./kombi-backplate').layout(cr.targets,'slot105').reported)throw Error(FAILED);
-   const report=await displayReport(cr,{}, {timeout:1400});
+  mode=await service.send('status');
+  let status=await select(await read());
+  for(;;){
+   const reason=available(binding(status,target),mode);
+   if(!reason&&target===preferred)return;
+   if(reason&&reason!==UNBOUND)throw Error(reason);
    check();
-   if(report.error||cr!==output.cr)throw Error(FAILED);
-   return binding(report.status);
-  };
-  const initial=await read(),reason=available(initial,mode);
-  if(!reason)return;
-  if(reason!==UNBOUND)throw Error(reason);
-  check();
-  if(await service.send('try')!=='trial')throw Error(BUSY);
-  pending=true;
-  for(let i=0;i<100;i++){
-   await sleep(100);check();
-   if(!output.cr||!output.cr.ready)continue;
-   if(!output.slotVerified){
-    if(i%10===0)output.cr.status();
-    continue;
+   if(reason){
+    if(await service.send(attempt(mode,target))!=='trial')throw Error(BUSY);
+    pending=true;
    }
-   const a=await read();
-   if(!a.verified||!output.layers.map)throw Error(FAILED);
-   await sleep(300);check();
-   const b=await read();
-   if(!b.verified||!output.slotVerified||!output.layers.map)throw Error(FAILED);
-   if(await service.send('keep')!=='kept')throw Error(FAILED);
-   pending=false;return;
+   for(let i=0;i<100;i++){
+    await sleep(100);check();
+    if(!output.cr||!output.cr.ready)continue;
+    if(!output.slotVerified){
+     if(i%10===0)output.cr.status();
+     continue;
+    }
+    const verified=text=>binding(text,target).verified&&output.slotVerified&&output.layers.map&&
+     (target===preferred||output.mode!=='both'||output.layers.hud);
+    if(!verified(await read()))throw Error(FAILED);
+    await sleep(300);
+    if(!verified(await read()))throw Error(FAILED);
+    if(target!==preferred)undo=persistFallback(target);
+    if(await service.send(pending?'keep':'status')!==kept(target))throw Error(FAILED);
+    pending=false;committed=true;return;
+   }
+   // A timeout alone is insufficient. Restore the previous route and require
+   // fresh reports proving 105 is unavailable before the single retry on 103.
+   if(!pending||target!=='slot105'||!persistFallback)throw Error(FAILED);
+   await revert();
+   status=await select(await read());
+   if(target!=='slot103')throw Error(FAILED);
   }
-  throw Error(FAILED);
  }finally{
-  try{if(pending&&await service.send('revert')!=='stock')throw Error(RETRY);}
-  finally{service.close();}
+  try{if(pending)await revert();}
+  finally{
+   service.close();
+   if(!committed&&target!==preferred){
+    if(undo)undo();
+    if(output.kombiTarget===target)output.setKombiTarget(preferred);
+   }
+  }
  }
 }
-class Slot105Trial{
- constructor(active,save=false,service=new Service()){this.active=active;this.save=save;this.service=service;}
+class SlotTrial{
+ constructor(active,save=false,service=new Service(),target='slot105',persist=null){
+  if(!custom(target))throw Error('Invalid slot');
+  this.active=active;this.save=save;this.service=service;this.target=target;this.persist=persist;
+ }
  async prepare(output,report,wait){
   const cr=output.cr;
-  const info=report.slot105={temporary:false,saveRequested:this.save};
+  const target=this.target,info=report[target]={temporary:false,saveRequested:this.save};
   const snap=info.before=await displayReport(cr,{}, {timeout:1400});
   await wait(0);
-  if(snap.error||!require('./kombi-backplate').layout(cr.targets,'slot105').reported)throw Error(FAILED);
+  if(snap.error||!require('./kombi-backplate').layout(cr.targets,target).reported)throw Error(FAILED);
   const mode=info.service=await this.service.send('status');
-  const reason=available(binding(snap.status),mode);
+  const reason=available(binding(snap.status,target),mode);
   if(reason&&reason!==UNBOUND)throw Error(reason);
   if(reason){
    if(!this.active())throw Error(STOP);
-   if(await this.service.send('try')!=='trial')throw Error(BUSY);
+   if(await this.service.send(attempt(mode,target))!=='trial')throw Error(BUSY);
    info.temporary=true;
    for(let i=0;i<100;i++){
     await wait(100);
@@ -145,23 +199,34 @@ class Slot105Trial{
   info.route=output.slotRoute;
  }
  async finish(output,report,sleep){
-  const info=report.slot105;
+  const target=this.target,info=report[target];
   try{
    if(!info)return;
    if(this.save&&report.phase==='completed'&&this.active()&&output.slotVerified&&output.cr.ready&&
-      !report.events.some(e=>e.event==='refused')&&report.snapshots.length===2&&
-      report.snapshots.every(s=>binding(s.status).verified)){
-    if(await this.service.send(info.temporary?'keep':'status')!=='kept')throw Error(FAILED);
-    info.saved=true;info.temporary=false;info.service='kept';
-    return;
-   }
-   if(info.temporary){
-    const mode=await this.service.send('revert');
-    info.restored=mode==='stock'&&await confirmStock(output,sleep);
-    if(!info.restored)throw Error(RETRY);
+      output.kombiTarget===target&&!report.events.some(e=>e.event==='refused')&&report.snapshots.length===2&&
+      report.snapshots.every(s=>binding(s.status,target).verified)){
+    // Write and verify the preference while the service can still roll back the trial.
+    let undo;
+    try{
+     if(this.persist)undo=this.persist(target);
+     if(await this.service.send(info.temporary?'keep':'status')!==kept(target))throw Error(FAILED);
+     info.saved=true;info.temporary=false;info.service=kept(target);
+     return;
+    }catch(e){
+     if(undo)undo();
+     throw e;
+    }
    }
    if(this.save&&report.phase==='completed')throw Error(FAILED);
-  }finally{this.service.close();}
+  }finally{
+   try{
+    if(info&&info.temporary){
+     const mode=await this.service.send('revert');
+     info.restored=mode===info.service&&await confirmStock(output,sleep,mode);
+     if(!info.restored)throw Error(RETRY);
+    }
+   }finally{this.service.close();}
+  }
  }
 }
-module.exports={ensureDefault,Slot105Trial,Service,installed,release,parked,available,UNBOUND,STOP,FAILED,RETRY,INSTALL};
+module.exports={message,ensureDefault,SlotTrial,Slot105Trial:SlotTrial,Service,installed,release,parked,available,UNBOUND,STOP,FAILED,RETRY,INSTALL};

@@ -8,7 +8,7 @@ const {AudioOutput}=require('../native/bmwcaminfo-voice/audio-output');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function pcm(ms,value){const b=Buffer.alloc(48*ms);for(let i=0;i<b.length;i+=2)b.writeInt16LE(value,i);return b;}
 function fixture(fail){
- const s={fileFallback:false,audioBackend:'pulse',audioOverlay:true},pairs=[],events=[];
+ const s={fileFallback:false,audioBackend:'pulse',audioOverlay:true,audioMix:{voice:100,beeper:100,duck:25}},pairs=[],events=[];
  const route={profile:{sourceID:1048,sinkID:1024},waitAvailable:async()=>{},connectAudio:async b=>events.push('connect:'+b),release:async()=>events.push('release')};
  const runtime={stats:{simulated:true},check:async()=>{if(fail==='check')throw Error('missing ELF dependency');},start:async()=>events.push('server'),writePair:async(v,b)=>{pairs.push([Buffer.from(v),Buffer.from(b)]);if(fail==='write')throw Error('backend disconnected');},drain:async()=>{if(fail==='drain')throw Error('drain failed');events.push('drain');},close:async()=>events.push('close')};
  const o={read:n=>pcm(n==='beeper-sonar.pcm'?150:180,16000),pulseRoute:route,makePulseRuntime:()=>runtime};

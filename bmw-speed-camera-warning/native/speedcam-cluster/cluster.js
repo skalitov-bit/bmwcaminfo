@@ -1,11 +1,16 @@
 #!/usr/bin/node
 'use strict';
-// Dedicated, fixed SpeedCAM route. Never accept filenames, scene IDs or shell commands.
+// Only two fixed SpeedCAM routes. Never accept filenames, scene IDs or shell commands.
 // The local configuration is persistent. Changing trial to kept only changes a comment.
 const fs=require('fs'),net=require('net'),path=require('path'),exec=require('child_process').execFileSync;
 const MARK='# speedcam-cluster ',END=MARK+'end\n';
-const ROUTE='panel_slot = 0x105\npanel_scene_id = 0x010004f1\npanel_content_class = 0\npanel_take_over_stock = 0\n';
-function block(mode,created){return '\n'+MARK+mode+(created?' new':'')+'\n'+ROUTE+END;}
+const SLOTS=['105','103'];
+function block(mode,created,slot,previous){
+ if(!SLOTS.includes(slot))throw Error('invalid');
+ return '\n'+MARK+mode+(created?' new':'')+(previous?' from'+previous:'')+'\n'+
+  'panel_slot = 0x'+slot+'\npanel_scene_id = 0x010004f1\npanel_content_class = 0\npanel_take_over_stock = 0\n'+END;
+}
+function status(cfg){return cfg.mode==='kept'&&cfg.slot==='103'?'kept103':cfg.mode;}
 function read(file){
  try{
   const st=fs.lstatSync(file);
@@ -17,11 +22,14 @@ function read(file){
 }
 function parse(text){
  if(!text.includes(MARK))return {mode:'stock',rest:text};
- for(const mode of ['trial','kept'])for(const created of [false,true]){
-  const part=block(mode,created);
-  if(!text.includes(part))continue;
-  const rest=text.replace(part,'');
-  if(!rest.includes(MARK))return {mode,rest,created};
+ for(const slot of SLOTS)for(const mode of ['trial','kept'])for(const created of [false,true]){
+  const prior=mode==='trial'?[null,slot==='103'?'105':'103']:[null];
+  for(const previous of prior){
+   const part=block(mode,created,slot,previous);
+   if(!text.includes(part))continue;
+   const rest=text.replace(part,'');
+   if(!rest.includes(MARK))return {mode,rest,created,slot,previous};
+  }
  }
  // An incomplete or externally edited block must never truncate the file.
  throw Error('modified');
@@ -53,10 +61,12 @@ function create(root,restart){
   }finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
  }
  function stopTrial(){clearTimeout(timer);owner=null;}
- function restore(){
+ function restore(rollback=false){
   const src=read(file),cfg=parse(src);
   if(cfg.mode!=='stock'){
-   if(cfg.created&&!cfg.rest){
+   // The trial header survives a service restart. Restore the exact previous binding.
+   if(rollback&&cfg.previous)write(src,cfg.rest+block('kept',cfg.created,cfg.previous));
+   else if(cfg.created&&!cfg.rest){
     if(read(file)!==src)throw Error('modified');
     fs.unlinkSync(file);
    }else write(src,cfg.rest);
@@ -67,31 +77,32 @@ function create(root,restart){
  }
  function disconnect(client){
   if(owner===client&&client){
-   if(parse(read(file)).mode==='trial')restore();else stopTrial();
+   if(parse(read(file)).mode==='trial')restore(true);else stopTrial();
   }
  }
  function command(client,line){
   const src=read(file),cfg=parse(src);
-  if(line==='status')return cfg.mode;
+  if(line==='status')return status(cfg);
   if(owner&&owner!==client)throw Error('busy');
-  if(line==='revert'){disconnect(client);return parse(read(file)).mode;}
+  if(line==='revert'){disconnect(client);return status(parse(read(file)));}
   if(line==='stock')return restore();
-  if(line!=='try'&&line!=='keep')throw Error('invalid');
+  if(!['try','try103','swap103','swap105','keep'].includes(line))throw Error('invalid');
   if(conflict(cfg.rest))throw Error('busy');
   if(line==='keep'){
    if(!client||client!==owner||cfg.mode!=='trial')throw Error('expired');
-   write(src,cfg.rest+block('kept',cfg.created));stopTrial();return 'kept';
+   write(src,cfg.rest+block('kept',cfg.created,cfg.slot));stopTrial();return status(parse(read(file)));
   }
-  if(cfg.mode==='kept')return 'kept';
-  if(cfg.mode!=='stock'||!client)throw Error('busy');
+  const slot=line.endsWith('103')?'103':'105',swap=line.startsWith('swap');
+  if(!swap&&cfg.mode==='kept'&&cfg.slot===slot)return status(cfg);
+  if(!client||cfg.mode!==(swap?'kept':'stock')||cfg.slot===slot)throw Error('busy');
   if(!fs.existsSync(path.join(renderer,'current')))throw Error('missing');
-  write(src,src+block('trial',!fs.existsSync(file)));owner=client;
-  try{restart();}catch(e){restore();throw e;}
+  write(src,cfg.rest+block('trial',swap?cfg.created:!fs.existsSync(file),slot,swap?cfg.slot:null));owner=client;
+  try{restart();}catch(e){restore(true);throw e;}
   timer=setTimeout(()=>disconnect(client),30000);
   return 'trial';
  }
  function recover(){
-  if(parse(read(file)).mode==='trial')restore();
+  if(parse(read(file)).mode==='trial')restore(true);
  }
  return {command,restore,recover,disconnect};
 }

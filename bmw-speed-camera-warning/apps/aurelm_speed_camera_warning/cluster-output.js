@@ -207,8 +207,8 @@ class CameraClusterOutput{
     if(this.current)this._draw(this.current);else this._drawGpsStatus();
    });
    cr.on('status',text=>{
-    if(cr!==this.cr||!cr.ready||this.kombiTarget!=='slot105')return;
-    const route=slot.binding(text);
+    if(cr!==this.cr||!cr.ready||!slot.custom(this.kombiTarget))return;
+    const route=slot.binding(text,this.kombiTarget);
     this.slotRoute=route;
     if(this.slotVerified===route.verified)return;
     this.slotVerified=route.verified;
@@ -223,14 +223,14 @@ class CameraClusterOutput{
     if(cr!==this.cr)return;
     this.log('CLUSTER_RENDER_DISCONNECTED');
     // The client replays cached layers BEFORE the next ready event.
-    if(this.kombiTarget==='slot105'){this._dropKombi();this._checkRoute();}
+    if(slot.custom(this.kombiTarget)){this._dropKombi();this._checkRoute();}
    });
    cr.connect();
   }catch(e){this.log('CLUSTER_RENDER_INIT_FAILED '+String(e&&e.message||e));this.cr=null;}
  }
  _checkRoute(){
   this.slotRoute=null;this.slotVerified=false;
-  this.panelUnavailable=this.kombiTarget==='slot105';
+  this.panelUnavailable=slot.custom(this.kombiTarget);
   if(this.panelUnavailable&&this.cr&&this.cr.ready)this.cr.status();
  }
  _dropKombi(){
@@ -257,7 +257,7 @@ class CameraClusterOutput{
   targets.forEach(target=>{
    // 'map' remains the logical KOMBI key for dirty updates. Only the wire
    // target changes. The HUD keeps its original references and pulse clock.
-   if(target==='map'&&this.kombiTarget==='slot105'&&!this.slotVerified)return;
+   if(target==='map'&&slot.custom(this.kombiTarget)&&!this.slotVerified)return;
    const wire=target==='map'?(this.kombiTarget==='map'?'map':'panel'):'hud';
    const backing=target==='map'?this.kombiLayout():null;
    if(wire==='panel'&&!backing.reported){
@@ -487,7 +487,7 @@ class CameraClusterOutput{
  }
  show(event){
   if(!event||!event.camera||this.closed)return;
-  if(this.kombiTarget==='slot105'&&!this.slotVerified&&this.cr&&this.cr.ready)this.cr.status();
+  if(slot.custom(this.kombiTarget)&&!this.slotVerified&&this.cr&&this.cr.ready)this.cr.status();
   // Start the shared animation even when the HUD/KOMBI renderer is off or connecting.
   const controlStartedAt=this.introEnabled?controls.start(event,this.current,this.now()):null;
   this.current=Object.assign({},event,{controlStartedAt,stripeStartM:stripe.start(event,this.current)});

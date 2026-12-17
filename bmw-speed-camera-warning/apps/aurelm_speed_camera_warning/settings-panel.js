@@ -104,19 +104,23 @@ class SettingsPanel{
   if(page==='layers'){
    const y=top+54;
    label('Выберите режим вывода',270,top+22,900,23,C.muted);
-   ['map','panel','slot105'].forEach((value,i)=>{
-    const x=266+i*442,selected=s.savedLayer===value;
-    cv.rampRect(x,y,430,112,0,selected?['#861a28','#281014']:graphite);
+   ['map','panel','slot105','slot103'].forEach((value,i)=>{
+    const x=266+i*331,selected=s.savedLayer===value;
+    cv.rampRect(x,y,319,112,0,selected?['#861a28','#281014']:graphite);
     mark(x+38,y+56,selected);
-    center(['MAP','PANEL','SLOT 0x105'][i],x+229,y+56,310,30);
-    hit('kombi-'+value,x,y,430,112,()=>a.chooseLayer(value));
+    center(['MAP','PANEL','SLOT 0x105','SLOT 0x103'][i],x+175,y+56,246,28);
+    hit('kombi-'+value,x,y,319,112,()=>a.chooseLayer(value));
    });
-   label(s.layerMessage||'Выбор 0x105 запустит проверку на стоянке и сохранит режим при успехе.',270,y+153,1300,24,C.yellow);
+   label(s.layerMessage||'Выбор 0x105 или 0x103 запустит проверку на стоянке и сохранит режим при успехе.',270,y+153,1300,24,C.yellow);
    label('Кнопка «Проба» покажет Стрелку на приборке и HUD без сохранения.',270,y+205,1300,21);
    label('При смене слота SpeedCAM Cluster Service перезапустит графический сервис.',270,y+245,1300,21,C.muted);
    label('Временная проба завершится автоматически. Возможен перерыв в работе других приложений.',270,y+281,1300,21,C.muted);
    foot('kombi-back',266,230,'НАЗАД',a.backLayer);
-   foot('kombi-trial',1030,550,s.layerBusy?'ОСТАНОВИТЬ ПРОБУ':'ПРОБА 0x105 + HUD',()=>a.trySlot(false));
+   if(s.layerBusy)foot('kombi-trial',1030,550,'ОСТАНОВИТЬ ПРОБУ',()=>a.trySlot(false));
+   else{
+    foot('kombi-trial',604,480,'ПРОБА 0x105 + HUD',()=>a.trySlot(false,'slot105'));
+    foot('kombi-trial103',1100,480,'ПРОБА 0x103 + HUD',()=>a.trySlot(false,'slot103'));
+   }
    return;
   }
   if(page==='eng'){
@@ -169,7 +173,7 @@ class SettingsPanel{
    label(s.hud.stripe?'Полоса включена':'Полоса выключена',964,top+55,555,21,C.muted);
    const fit=require('./widget-layout').layout(s.get('widget_fit'));
    const controls=[
-    ['settings-cluster-layer','СЛОЙ ПРИБОРКИ',s.savedLayer==='slot105'?'0x105':s.savedLayer.toUpperCase(),a.layer],
+    ['settings-cluster-layer','СЛОЙ ПРИБОРКИ',require('./kombi-slot').label(s.savedLayer),a.layer],
     ['settings-kombi-position','Положение баннера',null,goto('position')],
     ['settings-hud-position','Настроить HUD',null,a.hud],
     ['settings-large-widget','Большой виджет',s.get('large_widget')==='radar'?'РАДАР':'КАРТА',a.toggleWidget],

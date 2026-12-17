@@ -1,5 +1,5 @@
 'use strict';
-const defaults={voice:100,beeper:100,duck:25,musicDuck:true};
+const defaults={voice:100,beeper:100,duck:100,musicDuck:true};
 const ducks=[100,75,50,25,10],duckLabels=['НЕТ','ЛЁГКОЕ','СРЕДНЕЕ','СИЛЬНОЕ','МАКСИМАЛЬНОЕ'];
 function musicStatus(r){
  const d=r.musicDucking||{},state=d.state;

@@ -1,7 +1,7 @@
 SpeedCAM Cluster Service
 Slot configuration reference: Dante1243/dante-idrive-apps, tools/dante-slotlab
 https://github.com/Dante1243/dante-idrive-apps/tree/main/tools/dante-slotlab
-The SpeedCAM helper is a separate Node.js implementation with a fixed, non-exclusive 0x105 mapping.
+The SpeedCAM helper is a separate Node.js implementation with fixed, non-exclusive 0x105 and 0x103 mappings.
 
 Upstream license follows.
 

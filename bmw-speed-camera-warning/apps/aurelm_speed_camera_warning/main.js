@@ -170,7 +170,8 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  let gpsSuspended=false,presentation=null,lastMotionPaintKey=null;
  vehicleSpeed.on('change',()=>motion.vehicleChanged());
  vehicleSpeed.start();
- function savedTarget(){return require('./kombi-slot').target(settings.get('kombi_target'));}
+ const kombiSlot=require('./kombi-slot');
+ function savedTarget(){return kombiSlot.target(settings.get('kombi_target'));}
  const hudPositionStore=new HudPositionStore(dataDir);
  const clusterOutput=new CameraClusterOutput({mode:cameraDisplayMode,onControlFrame:paintControls,kombiTarget:savedTarget(),kombiPositions:settings.get('kombi_positions'),kombiTransparency:settings.get('kombi_transparency'),hudPosition:hudPositionStore.load(),log:(m)=>log.info(m)});
  const slotLab=require('./slot105-trial');
@@ -178,22 +179,26 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const displayProbe=new (require('./display-output-probe').DisplayOutputProbe)(clusterOutput,{appVersion:APP_VERSION,moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3||vehicleSpeed.snapshot().valid&&vehicleSpeed.snapshot().speedKmh>3)});
  const positionEditor=new (require('./kombi-position').PositionEditor)(clusterOutput,settings,stationary,renderSafe);
  let autoAttempted=false,autoReadySince=0;
- function routeIdle(){
-  return !clusterOutput.closed&&clusterOutput.kombiTarget==='slot105'&&savedTarget()==='slot105'&&
+ function routeIdle(expected=clusterOutput.kombiTarget){
+  return !clusterOutput.closed&&kombiSlot.custom(expected)&&expected===savedTarget()&&
    (cameraDisplayMode==='kombi'||cameraDisplayMode==='both')&&!clusterOutput.current&&!activeAlert&&
    !displayProbe.busy&&!hudEditor.busy&&!positionEditor.busy&&!audioPage()&&!activeDialog()&&stationary();
  }
  async function autoBind(){
-  if(autoAttempted||layerRestoring||clusterOutput.slotVerified||clusterOutput.kombiTarget!=='slot105')return;
+  if(autoAttempted||layerRestoring||clusterOutput.slotVerified||!kombiSlot.custom(clusterOutput.kombiTarget))return;
   if(!clusterOutput.cr||!clusterOutput.cr.ready||view==='ENGINEERING'||(view==='SETTINGS'&&menu.page==='position')||!routeIdle()){autoReadySince=0;return;}
   if(!autoReadySince){autoReadySince=Date.now();return;}
   if(Date.now()-autoReadySince<2000)return;
   if(!slotLab.installed()){autoReadySince=Date.now();return;}
   autoAttempted=true;layerRestoring=true;
   try{
-   await slotLab.ensureDefault(clusterOutput,routeIdle);
-   layerMessage='';log.info('KOMBI_DEFAULT_105 verified');
-  }catch(e){layerMessage=e.message;log.warn('KOMBI_DEFAULT_105 '+layerMessage);}
+   const preferred=savedTarget();
+   const fallback=preferred==='slot105'&&settings.get('kombi_manual_target')!==preferred;
+   await slotLab.ensureDefault(clusterOutput,()=>routeIdle(preferred),undefined,undefined,
+    fallback?value=>storeLayer(value,false):null);
+   if(preferred!==savedTarget())log.info('KOMBI_FALLBACK '+preferred+' -> '+savedTarget());
+   layerMessage='';log.info('KOMBI_DEFAULT '+savedTarget()+' verified');
+  }catch(e){layerMessage=slotLab.message(e.message,savedTarget());log.warn('KOMBI_DEFAULT '+savedTarget()+' '+layerMessage);}
   finally{layerRestoring=false;if(layerActive()||view==='SETTINGS')renderSafe();}
  }
  const gpsOutputStatus=new GpsOutputStatus();
@@ -210,7 +215,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const bannerEnabled=c=>notificationTypes.enabled(k=>settings.get(k),'banner',c);
  const voiceEnabled=c=>notificationTypes.enabled(k=>settings.get(k),'voice',c);
  const forceAudioEnabled=()=>settings.get('audio_force_notifications')==='on';
- const mapcamOptions=()=>({bannerEnabled,voiceEnabled,forceAudio:forceAudioEnabled(),voice:String(settings.get('mapcam_voice')||'speeding'),excessKmh:Number(settings.get('mapcam_excess')||0),distanceM:Number(settings.get('mapcam_distance'))||0,dynamicDistance:String(settings.get('mapcam_distance')||'0')==='0',repeat200:settings.get('mapcam_repeat200')!=='off'});
+ const mapcamOptions=()=>({bannerEnabled,voiceEnabled,forceAudio:forceAudioEnabled(),voice:String(settings.get('mapcam_voice')||'speeding'),excessKmh:Number(settings.get('mapcam_excess')||0),distanceM:Number(settings.get('mapcam_distance'))||0,dynamicDistance:String(settings.get('mapcam_distance')||'0')==='0',repeat200:settings.get('mapcam_repeat200')==='on'});
  const mapcamWarnings=new MapcamWarnings(mapcamOptions());
  const gpsQuality=new GpsQuality();
  roadGuidance.configure(mapcamOptions());
@@ -234,7 +239,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   testDisplays:()=>displayProbe.run(),stopDisplays:()=>displayProbe.stop(),closeDisplayReport:()=>{view='ENGINEERING';renderSafe();},back:()=>{view='ENGINEERING';renderSafe();},
   getVolume:()=>Number(settings.get('notification_volume')),getForceAudio:forceAudioEnabled,setForceAudio:enabled=>settings.set('audio_force_notifications',enabled?'on':'off'),
   displayReport:()=>require('./diagnostic-report-view').displayReport(clusterOutput.cr,{appVersion:APP_VERSION,outputMode:cameraDisplayMode,
-   lastCombinedTest:displayProbe.last,clusterService:{saved:savedTarget(),verified:!!clusterOutput.slotVerified,message:layerMessage},kombiTarget:clusterOutput.kombiTarget,slot105Route:clusterOutput.slotRoute||null,
+   lastCombinedTest:displayProbe.last,clusterService:{saved:savedTarget(),verified:!!clusterOutput.slotVerified,message:layerMessage},kombiTarget:clusterOutput.kombiTarget,slot105Route:clusterOutput.kombiTarget==='slot105'?clusterOutput.slotRoute||null:null,slot103Route:clusterOutput.kombiTarget==='slot103'?clusterOutput.slotRoute||null:null,
    kombiTransparency:clusterOutput.kombiTransparency,banner:clusterOutput.kombiLayout(),
    note:'Только чтение. Таблица слотов не содержит экранных координат. Свободный нижний слой не подтверждён.'})});
  const audioWizard=new (require('./audio-wizard').AudioWizard)(audioDiagnostics,()=>renderSafe(),{dataDir,appVersion:APP_VERSION,serviceVersion:()=>audioHealth.state&&audioHealth.state.version||null,moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3)});
@@ -259,13 +264,13 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   {key:'mapcam_excess',label:'Порог превышения',values:['0','10','18','20'],labels:['Лимит камеры','Лимит + 10 км/ч','Лимит + 18 км/ч','Лимит + 20 км/ч']},
   {key:'mapcam_distance',label:'Дистанция',values:['0','base','500','700','1000','2000'],labels:['Авто: база + скорость','Из базы: фиксированная','500 м','700 м','1000 м','2000 м']},
   {key:'auto_monitor',label:'Автозапуск контроля',values:['on','off'],labels:['Включён','После открытия SpeedCAM']},
-  {key:'mapcam_repeat200',label:'Повтор за 200 м',values:['on','off'],labels:['Включён','Выключен']}
+  {key:'mapcam_repeat200',default:'off',label:'Повтор за 200 м',values:['on','off'],labels:['Включён','Выключен']}
  ];
  function warningValue(r){const value=String(settings.get(r.key)||r.default||r.values[0]);return Math.max(0,r.values.indexOf(value));}
  function openSettingsPage(page){
   if(menu.page==='position')positionEditor.stop();
   if(page==='position'){
-   if(displayProbe.busy)return;
+   if(displayProbe.busy||layerRestoring)return;
    positionEditor.open();
   }
   settingsTaps=lastSettingsTap=0;menu.page=page;view='SETTINGS';renderSafe();}
@@ -564,9 +569,9 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    widgetTest:panel.page==='widgets'?widgetProbe.status():null,
    kombiTransparency:clusterOutput.kombiTransparency,
    position:positionEditor,savedLayer:savedTarget(),layerBusy:displayProbe.trial,
-   layerMessage:layerMessage||(savedTarget()==='slot105'?(clusterOutput.slotVerified?'Выбран слот 0x105. Назначение PANEL подтверждено.':'Слот 0x105 сохранён. Ожидается подтверждение PANEL.') : ''),
-   status:Date.now()<alertUntil?lastAlert:savedTarget()==='slot105'&&!clusterOutput.slotVerified&&
-    (cameraDisplayMode==='both'||cameraDisplayMode==='kombi')?'0x105 НЕ ПОДТВЕРЖДЁН':'',layer:clusterOutput.kombiTarget==='slot105'?(clusterOutput.slotVerified?'SLOT 0x105':'0x105 НЕ ПОДТВЕРЖДЁН'):clusterOutput.panelUnavailable&&clusterOutput.kombiTarget==='panel'?'PANEL НЕДОСТУПЕН':clusterOutput.kombiTarget.toUpperCase()};
+   layerMessage:layerMessage||(kombiSlot.custom(savedTarget())?slotLab.message(clusterOutput.slotVerified?'Выбран слот 0x105. Назначение PANEL подтверждено.':'Слот 0x105 сохранён. Ожидается подтверждение PANEL.',savedTarget()) : ''),
+   status:Date.now()<alertUntil?lastAlert:kombiSlot.custom(savedTarget())&&!clusterOutput.slotVerified&&
+    (cameraDisplayMode==='both'||cameraDisplayMode==='kombi')?slotLab.message('0x105 НЕ ПОДТВЕРЖДЁН',savedTarget()):'',layer:kombiSlot.custom(clusterOutput.kombiTarget)?slotLab.message(clusterOutput.slotVerified?'SLOT 0x105':'0x105 НЕ ПОДТВЕРЖДЁН',clusterOutput.kombiTarget):clusterOutput.panelUnavailable&&clusterOutput.kombiTarget==='panel'?'PANEL НЕДОСТУПЕН':clusterOutput.kombiTarget.toUpperCase()};
   drawTabs(cv,'SETTINGS');
   panel.draw(cv,style,pageTarget,state,{active:page=>panel.page===page&&view===(panel===menu?'SETTINGS':'ENGINEERING'),open:openSettingsPage,set:setPreference,volume:changeVolume,
    types:openTypes,tone:openBeeperSounds,mixer:openMixerSettings,display:setDisplayMode,hud:openHudPosition,
@@ -639,21 +644,31 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  }
  function layerActive(){return mainScreenVisible&&view==='ENGINEERING'&&engineering.page==='layers'&&!activeDialog();}
  function stationary(){return slotLab.parked(vehicleSpeed.snapshot(),mapcamFreshFix(fix,Date.now())?fix:null);}
- function storeLayer(target){
-  settings.set('kombi_target',target);
-  if(settings.file){
-   try{if(JSON.parse(require('fs').readFileSync(settings.file,'utf8')).kombi_target!==target)throw Error();}
-   catch(e){throw Error('Не удалось сохранить слой приборки.');}
-  }
-  clusterOutput.setKombiTarget(target);
+ function storeLayer(target,manual=true){
+  const old=savedTarget(),origin=settings.get('kombi_manual_target')||'';
+  const write=(value,marker)=>{
+   if((settings.get('kombi_manual_target')||'')!==marker)settings.set('kombi_manual_target',marker);
+   settings.set('kombi_target',value);
+   clusterOutput.setKombiTarget(value);
+  };
+  const undo=()=>write(old,origin);
+  const marker=manual?target:'';
+  try{
+   write(target,marker);
+   if(settings.file){
+    const saved=JSON.parse(require('fs').readFileSync(settings.file,'utf8'));
+    if(saved.kombi_target!==target||(saved.kombi_manual_target||'')!==marker)throw Error();
+   }
+  }catch(e){undo();throw Error('Не удалось сохранить слой приборки.');}
+  return undo;
  }
  async function chooseLayer(target){
   if(displayProbe.busy||layerRestoring)return;
-  if(target==='slot105')return trySlot(true);
+  if(kombiSlot.custom(target))return trySlot(true,target);
   const old=savedTarget();
   layerMessage='';
   try{
-   if(old==='slot105'||slotLab.installed()){
+   if(kombiSlot.custom(old)||slotLab.installed()){
     // Also release a kept assignment if the app's settings were reset separately.
     // The service only restarts the renderer for its own active route.
     layerRestoring=true;
@@ -675,28 +690,23 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   }
   finally{layerRestoring=false;renderSafe();}
  }
- async function trySlot(save=false){
+ async function trySlot(save=false,target='slot105'){
   if(layerRestoring)return;
   if(displayProbe.busy){if(displayProbe.trial){displayProbe.stop();layerMessage='Возвращаем прежний режим...';renderSafe();}return;}
-  const id=++layerRequest,old=savedTarget();
+  const id=++layerRequest;
   if(!stationary()){layerMessage=slotLab.STOP;renderSafe();return;}
   clearLiveAlerts();
-  layerMessage='Проверяем 0x105 и HUD...';
+  layerMessage=slotLab.message('Проверяем 0x105 и HUD...',target);
+  const persist=value=>storeLayer(value);
   try{
-   const probe=displayProbe.run(new slotLab.Slot105Trial(()=>id===layerRequest&&layerActive()&&stationary(),save===true));
+   const probe=displayProbe.run(new slotLab.SlotTrial(()=>id===layerRequest&&layerActive()&&stationary(),save===true,undefined,target,persist));
    renderSafe();
    const report=await probe;
-   if(report.slot105&&report.slot105.saved){
-    try{storeLayer('slot105');layerMessage='';}
-    catch(e){
-     settings.set('kombi_target',old);clusterOutput.setKombiTarget(old);
-     if(old!=='slot105')await slotLab.release(clusterOutput,stationary);
-     throw Error('Не удалось сохранить слой приборки.');
-    }
-   }else layerMessage=report.cleanupError||report.error||(report.events.some(e=>e.event==='refused')?
+   if(report[target]&&report[target].saved)layerMessage='';
+   else layerMessage=report.cleanupError||report.error||(report.events.some(e=>e.event==='refused')?
     'Графический сервис отклонил запрос. Проверьте отчёт.':'Проба завершена. Проверьте видимость обоих баннеров.');
-   log.info('SLOT105_TEST '+report.phase+' '+layerMessage);
-  }catch(e){layerMessage=e.message;log.warn('SLOT105_TEST '+layerMessage);}
+   log.info(target.toUpperCase()+'_TEST '+report.phase+' '+layerMessage);
+  }catch(e){layerMessage=e.message;log.warn(target.toUpperCase()+'_TEST '+layerMessage);}
   if(layerActive())renderSafe();
  }
  function drawSystem(){
@@ -1148,7 +1158,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
   if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.121 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+ log.info('SpeedCAM 0.9.122 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

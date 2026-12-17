@@ -53,6 +53,23 @@ fs.writeFileSync(file,stock);
 fs.unlinkSync(file);r.command(a,'try');r.command(a,'keep');next.recover();
 assert.equal(next.command(b,'status'),'kept');next.restore();assert(!fs.existsSync(file));
 fs.writeFileSync(file,stock);
+// The previous binding must survive cancellations and a process restart during a swap.
+assert.equal(r.command(a,'try103'),'trial');
+assert.equal(r.command(a,'keep'),'kept103');
+const kept103=read();
+assert(kept103.includes('panel_slot = 0x103\n'));
+assert.equal(next.command(a,'status'),'kept103');
+assert.throws(()=>r.command(a,'swap103'),/busy/);
+assert.throws(()=>r.command(a,'swap104'),/invalid/);
+assert.equal(r.command(a,'swap105'),'trial');
+r.disconnect(a);assert.equal(read(),kept103);
+r.command(a,'swap105');next.recover();assert.equal(read(),kept103);r.disconnect(a);
+fail=true;assert.throws(()=>r.command(a,'swap105'),/restart/);assert.equal(read(),kept103);
+r.command(a,'swap105');assert.equal(r.command(a,'keep'),'kept');
+const kept105=read();
+r.command(a,'swap103');assert.equal(r.command(a,'revert'),'kept');assert.equal(read(),kept105);
+r.command(a,'swap103');assert.equal(r.command(a,'keep'),'kept103');assert.equal(read(),kept103);
+r.restore();assert.equal(read(),stock);
 const socket=process.platform==='win32'?'\\\\.\\pipe\\speedcam-cluster-'+process.pid:path.join(root,'test.sock');
 async function wire(){
  const one=new Service(socket),two=new Service(socket);
@@ -62,6 +79,10 @@ async function wire(){
   assert.equal(await one.send('keep'),'kept');one.close();
   assert.equal(await two.send('status'),'kept');
   assert.equal(await two.send('stock'),'stock');assert.equal(read(),stock);
+  assert.equal(await two.send('try103'),'trial');
+  assert.equal(await two.send('keep'),'kept103');
+  assert.equal(await two.send('status'),'kept103');
+  assert.equal(await two.send('stock'),'stock');
   assert.equal(await two.send('try'),'trial');two.close();
   for(let i=0;i<50&&parse(read()).mode!=='stock';i++)await new Promise(ok=>setTimeout(ok,20));
   assert.equal(read(),stock);

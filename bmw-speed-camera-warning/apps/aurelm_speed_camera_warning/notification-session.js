@@ -84,7 +84,7 @@ class NotificationSession {
   const r=this.encounters.get(s.camera.id);if(!r)return;
   let stage=1;
   if(r.stages[1]&&r.stages[1].done){
-   if(o.repeat200===false||s.phase==='section'||s.distanceM>200||s.distanceM<80||
+   if(o.repeat200!==true||s.phase==='section'||s.distanceM>200||s.distanceM<80||
       r.announcedDistance<=250||this.now()-r.announcedAt<5000)return;
    stage=2;
   }
@@ -92,7 +92,7 @@ class NotificationSession {
   if(attempt.done||attempt.blocked||attempt.tries>=2||this.now()<attempt.nextAt)return;
   // If stage 1 was delayed until very close, use the generic distance-free phrase, not "200 metres".
   const relevant=()=>this.encounters.get(r.id)===r&&(this.getOptions().forceAudio===true)===forced&&(forced||this.audioCurrent&&this.audioCurrent.camera.id===r.id)&&
-    this.live[r.id]&&this.eligible(this.live[r.id])&&(stage!==2||this.getOptions().repeat200!==false&&this.live[r.id].phase!=='section'&&this.live[r.id].distanceM>=80&&this.live[r.id].distanceM<=210);
+    this.live[r.id]&&this.eligible(this.live[r.id])&&(stage!==2||this.getOptions().repeat200===true&&this.live[r.id].phase!=='section'&&this.live[r.id].distanceM>=80&&this.live[r.id].distanceM<=210);
   attempt.tries++;this.busy=true;this.speakingId=r.id;
   const assetStage=stage===2&&s.distanceM<150?1:stage;
   const dispatch=this.voice.cameraResult?this.voice.cameraResult(assetStage,relevant,s.camera,forced):this.voice.camera(assetStage,relevant,s.camera,forced).then(ok=>({ok,retryable:false}));

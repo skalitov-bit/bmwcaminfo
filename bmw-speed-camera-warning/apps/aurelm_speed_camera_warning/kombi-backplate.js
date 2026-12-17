@@ -25,16 +25,14 @@ function roundedPoints(){
  return out;
 }
 function layout(targets,target,position){
- const panel=target==='panel'||target==='slot105';
+ const panel=target==='panel'||require('./kombi-slot').custom(target);
  const match=(panel?/(?:^|[^a-z])panel:(\d+)x(\d+)/i:/(?:^|[^a-z])map:(\d+)x(\d+)/i).exec(String(targets||''));
  const valid=match&&Number(match[1])>=W&&Number(match[2])>=H;
  const width=valid?Number(match[1]):panel?1920:1088,height=valid?Number(match[2]):panel?720:480;
- // Cluster Layouts' factory map window is (416,120,1088,480) in PANEL.
- const bottom=panel?Math.max(H,Math.round(height*600/720)):height;
- // Align the complete banner 3 display pixels left of the canvas centre.
+ // PANEL and both navigation slots share the same canvas. MAP has its own smaller viewport.
  const axis=(v,fallback,max)=>Math.max(0,Math.min(max,Number.isFinite(v)?Math.round(v):fallback));
- const x=axis(position&&position.x,Math.round((width-W)/2)-3,width-W);
- const y=axis(position&&position.y,bottom-H,height-H);
+ const x=axis(position&&position.x,panel?740:Math.round((width-W)/2)-3,width-W);
+ const y=axis(position&&position.y,panel?536:height-H,height-H);
  return {target:panel?'panel':'map',x,y,w:W,h:H,iw:IW,ih:IH,contentX:x+INSET_X,contentY:y+INSET_Y,width,height,reported:!!valid};
 }
 function gradient(t){

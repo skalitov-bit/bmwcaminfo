@@ -8,7 +8,7 @@ async function run(){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'beeper-choice-')),file=path.join(dir,'sound.json');let busy=false;
  const d={s:{audioBackend:'converter',audioOverlay:true},mix:{busy:()=>{if(busy)throw Error('Audio busy');}}};
  try{
-  let b=new BeeperSounds(d,{beeperFile:file,root});assert.equal(b.id,'1');assert.equal(b.snapshot().choices.length,8);
+  let b=new BeeperSounds(d,{beeperFile:file,root});assert.equal(b.id,'4');assert(pulse({},read).equals(read('beeper-choice-4.pcm')));assert.equal(b.snapshot().choices.length,8);
   for(let id=1;id<=8;id++){b.save(String(id));assert.equal(new BeeperSounds(d,{beeperFile:file,root}).id,String(id));}
   assert.throws(()=>b.save('../8'));busy=true;assert.throws(()=>b.save('1'),/busy/);busy=false;
   const original=fs.readFileSync(file,'utf8');let selected;
@@ -25,7 +25,7 @@ async function run(){
   }assert.equal(hashes.size,8);
   // Reused output engines must pick up a newly saved choice, including Overlay adapters.
   const {AudioOutput}=require('../native/bmwcaminfo-voice/audio-output');
-  for(const backend of ['alsa','converter','converter-stable','converter-hold','converter-reset','converter-period','pulse'])for(const overlay of (backend==='alsa'||backend==='converter'?[false,true]:[true])){
+  for(const backend of ['alsa','converter','converter-stable','converter-hold','converter-reset','converter-period','pulse','pulse-clean'])for(const overlay of (backend==='alsa'||backend==='converter'?[false,true]:[true])){
    const service={audioBackend:backend,audioOverlay:overlay,beeperSound:'1'},output=new AudioOutput(service,{root,read}),out=output.current;out.kick=()=>{};service.beeperSound='3';
    out.set({cameraId:'choice-test',intervalMs:300,volume:100},{});
    if(out.pulse)assert(out.pulse.equals(read('beeper-choice-3.pcm')),backend);
@@ -37,7 +37,7 @@ async function run(){
   const panel=new BeeperSoundPanel(p);await panel.open();const targets=[];p.buttons=[];const cv={fillRect:()=>{}};panel.draw(cv,{colors:{},text:()=>{},drawSelection:()=>{}},(c,x,y,w,h,run,key)=>targets.push({run,key}));assert.equal(targets.length,11);
   targets.find(t=>t.key==='beeper-choice-3').run();assert.equal(panel.id,'3');assert.equal(b.id,'8');await panel.action('beeper-sounds-save');assert.equal(b.id,'3');
   let calls=0;p.request=async()=>{calls++;};p.moving=()=>true;await panel.action('beeper-sounds-listen');assert.equal(calls,0);
-  fs.writeFileSync(file,'bad');assert.equal(new BeeperSounds(d,{beeperFile:file,root}).id,'1');
+  fs.writeFileSync(file,'bad');assert.equal(new BeeperSounds(d,{beeperFile:file,root}).id,'4');
   console.log('PASS eight distinct audio assets, persistence/restart, input validation, busy/failure cleanup, draft preview, UI touch/joystick targets, overlap/no clipping/final tail. Hardware not tested.');
  }finally{for(const f of fs.readdirSync(dir))fs.unlinkSync(path.join(dir,f));fs.rmdirSync(dir);}
 }

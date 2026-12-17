@@ -8,7 +8,7 @@ const pcm=(n,value)=>{const b=Buffer.alloc(n*2);for(let i=0;i<n;i++)b.writeInt16
 const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
 async function run(){
  let now=10000;const owner={},req={cameraId:'c',intervalMs:300,volume:100};
- const m=new PcmMixer(pcm(RATE*2,4000),{now:()=>now});m.set(req,owner);
+ const m=new PcmMixer(pcm(RATE*2,4000),{now:()=>now,getMix:()=>({voice:100,beeper:100,duck:25})});m.set(req,owner);
  m.render(RATE/10);const before=m.gain;let starts=0;
  const voice=m.enqueue(pcm(RATE,1000),100,{live:()=>true,started:()=>starts++});
  const mixed=m.render(RATE/10);assert.equal(starts,1);assert.equal(m.gain,0.25);assert.equal(before,1);
@@ -20,14 +20,14 @@ async function run(){
  assert(m.render(480).every(v=>v===0),'Silence after all tails end');
  // Exact remainder of a single sample survives cancellation or lease expiry.
  for(const expire of [false,true]){
-  const clean=new PcmMixer(pcm(RATE*2,4000),{now:()=>now});clean.set({...req,intervalMs:3000},owner);
+  const clean=new PcmMixer(pcm(RATE*2,4000),{now:()=>now,getMix:()=>({voice:100,beeper:100,duck:25})});clean.set({...req,intervalMs:3000},owner);
   clean.render(RATE/10);if(expire)now+=1201;else clean.clear(owner);
   const remainder=clean.render(RATE*19/10);
   for(let j=0;j<remainder.length;j+=2)assert(Math.abs(remainder.readInt16LE(j)-4000)<=1,'No fade/truncation of tail');
   assert.equal(clean.lastBeat,0);assert(clean.render(480).every(v=>v===0));assert(!clean.pending());
  }
  // A final beep remains audible, but ducked, under speech after clear.
- const duckTail=new PcmMixer(pcm(RATE*2,4000),{now:()=>now});duckTail.set({...req,intervalMs:3000},owner);duckTail.render(480);duckTail.clear(owner);
+ const duckTail=new PcmMixer(pcm(RATE*2,4000),{now:()=>now,getMix:()=>({voice:100,beeper:100,duck:25})});duckTail.set({...req,intervalMs:3000},owner);duckTail.render(480);duckTail.clear(owner);
  duckTail.enqueue(pcm(RATE,1000),100,{live:()=>true});const duckedTail=duckTail.render(RATE/10);
  assert(Math.abs(duckedTail.readInt16LE(duckedTail.length-2)-2000)<=2);assert.equal(duckTail.lastBeat,0);
  duckTail.fail('stop');assert(duckTail.render(480).every(v=>v===0),'Hard failure still stops playback');

@@ -1,18 +1,34 @@
 'use strict';
-// A target name in "hello" only describes a canvas. Check the binding on
-// every connection before creating any layers for a slot-specific choice.
-function target(value){return value==='panel'||value==='map'?value:'slot105';}
-function binding(text){
- const routes={};
+function custom(value){return value==='slot103'||value==='slot105';}
+function target(value){return value==='panel'||value==='map'||custom(value)?value:'slot105';}
+function label(value){return custom(value)?'0x'+value.slice(4):value.toUpperCase();}
+function binding(text,value='slot105'){
+ const id=value==='slot103'?0x103:0x105,routes={},rows=[];
+ let duplicate=false,lists103=false;
  String(text||'').split(/\r?\n/).forEach(line=>{
-  const m=/^target (panel|hud): slot (0x[\da-f]+) scene (0x[\da-f]+) (\d+)x(\d+): (.*)$/i.exec(line.trim());
-  if(m)routes[m[1].toLowerCase()]={slot:Number(m[2]),scene:Number(m[3]),state:m[6]};
+  const s=line.trim(),m=/^target (panel|hud): slot (0x[\da-f]+) scene (0x[\da-f]+) (\d+)x(\d+): (.*)$/i.exec(s);
+  if(m){
+   const key=m[1].toLowerCase();
+   if(routes[key])duplicate=true;
+   routes[key]={slot:Number(m[2]),scene:Number(m[3]),state:m[6]};
+  }
+  const r=/^slot (0x[\da-f]+)\b/i.exec(s);
+  if(r&&Number(r[1])===0x103)lists103=true;
+  if(r&&Number(r[1])===id)rows.push(s);
  });
  const panel=routes.panel,hud=routes.hud;
- const slot=/^\s*slot 0x0*105 status (\d+):[ \t]*(.*)$/im.exec(String(text||''));
- const enabled=slot&&[1,2].indexOf(Number(slot[1]))>=0;
- const free=!!enabled&&!/\bmap\s+[1-9]/i.test(slot[2])&&(!slot[2]||/^(?:none|empty|-)$/i.test(slot[2])||/\bmap 0\b/.test(slot[2]));
- const conflict=!!(panel&&hud&&panel.scene===hud.scene);
- return {panel,hud,free,conflict,verified:!!(panel&&panel.slot===0x105&&panel.scene===0x010004f1&&hud&&!conflict&&(!slot||enabled))};
+ const slot=rows.length===1&&/^slot 0x[\da-f]+ status ([12]):\s*(.*)$/i.exec(rows[0]);
+ const entries=slot&&!/^(none|empty|-)?$/i.test(slot[2])?slot[2].split(',').map(s=>/^(0x[\da-f]+) class (\d+) map (\d+)$/i.exec(s.trim())):[];
+ const free=!!slot&&entries.every(e=>e&&Number(e[3])===0);
+ const ours=!!slot&&entries.every(e=>e&&(!Number(e[3])||(+e[1]===0x010004f1&&+e[2]===0)));
+ // A malformed or ambiguous status is not evidence that a different slot is needed.
+ const disabled=rows.length===1&&/^slot 0x[\da-f]+ status 0:\s*(none|empty|-)?$/i.test(rows[0]);
+ const unavailable=!duplicate&&(!rows.length||disabled||!!slot&&entries.every(Boolean)&&!free);
+ const conflict=duplicate||!!(panel&&hud&&panel.scene===hud.scene);
+ // Legacy renderers can report just the target. A 103-only list must not
+ // validate a stale PANEL assignment to an absent 105.
+ const verified=!!(panel&&panel.slot===id&&panel.scene===0x010004f1&&hud&&!conflict&&
+  (ours||(id===0x105&&!rows.length&&!lists103)));
+ return {id,reported:!!slot,unavailable,panel,hud,free,conflict,verified};
 }
-module.exports={target,binding};
+module.exports={target,binding,custom,label};

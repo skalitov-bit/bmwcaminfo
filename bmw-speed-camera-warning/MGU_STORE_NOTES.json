@@ -1,6 +1,6 @@
 {
-  "version": "0.9.121",
-  "ru": "В разделе «Дисплеи» можно перемещать баннер приборки и регулировать прозрачность подложки. Положение сохраняется отдельно для каждого режима. На стоянке доступен тихий тест на 30 секунд. Для новых установок по умолчанию выбран слой 0x105. Сохранённые MAP и PANEL остаются без изменений.",
-  "en": "Under Displays, move the instrument cluster banner and adjust its background transparency. Each mode saves its own position. A silent 30-second preview is available while parked. New installations default to slot 0x105. Saved MAP and PANEL preferences are preserved.",
-  "de": "Unter „Displays“ können Sie das Banner im Kombiinstrument verschieben und die Transparenz des Hintergrunds einstellen. Die Position wird je Modus gespeichert. Im Stand ist ein 30-Sekunden-Test ohne Ton möglich. Bei Neuinstallationen ist 0x105 voreingestellt. Gespeicherte Einstellungen für MAP und PANEL bleiben erhalten."
+  "version": "0.9.122",
+  "ru": "Добавлен слот 0x103. На стоянке SpeedCAM проверяет основной слот 0x105. Если он недоступен, приложение проверяет 0x103 и сохраняет его после успешного подключения. Новые настройки по умолчанию — Pulse Clean + Overlay, бипер № 4 без приглушения при речи, повтор за 200 м выключен. Для 0x105, 0x103 и PANEL баннер расположен в X 740, Y 536.",
+  "en": "Added slot 0x103. While parked, SpeedCAM checks the default slot 0x105. If unavailable, it checks 0x103 and saves it after a successful connection. New defaults include Pulse Clean + Overlay, beeper 4 at full configured volume during speech, and no repeat at 200 m. The default banner position for 0x105, 0x103 and PANEL is X 740, Y 536.",
+  "de": "Neuer Slot 0x103. Im Stand prüft SpeedCAM zuerst den Standard-Slot 0x105. Ist er nicht verfügbar, prüft die App 0x103 und speichert ihn nach erfolgreicher Verbindung. Neue Standardwerte sind Pulse Clean + Overlay, Signalton 4 ohne Absenkung bei Sprachansagen und keine Wiederholung bei 200 m. Die Bannerposition für 0x105, 0x103 und PANEL ist standardmäßig X 740, Y 536."
 }

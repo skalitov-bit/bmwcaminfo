@@ -1,6 +1,6 @@
 'use strict';
 class BeeperSoundPanel {
- constructor(parent){this.p=parent;this.id='1';this.saved=null;this.ready=false;this.message='';}
+ constructor(parent){this.p=parent;this.id='4';this.saved=null;this.ready=false;this.message='';}
  async open(){if(this.p.busy)return;this.p.screen='beeper-sounds';this.ready=false;await this.action('beeper-sounds-get');}
  async action(action){
   const p=this.p;if(p.busy||action!=='beeper-sounds-get'&&!this.ready)return;

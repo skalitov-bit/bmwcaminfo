@@ -9,14 +9,20 @@ const {NotificationSession}=require(app+'/notification-session');
 const {AudioOutput}=require(root+'/audio-output');
 const noop=async()=>{},tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function run(){
+async function run(clean){
  const requests=[],played=[],frames=[],owner={};
  let accept,clock=10000,connections=0,keepAlive=true,beep=false,signal=0;
  const options={root,now:()=>clock,
   sleep:async ms=>{clock+=ms;if(keepAlive)pulse.beep.set(beat,owner);await tick();},
   pulseRoute:{profile:{sourceID:1048,sinkID:1024},waitAvailable:noop,connectAudio:noop,release:noop},
   makePulseRuntime:()=>({stats:{},check:noop,start:async()=>{connections++;},drain:noop,close:noop,
-   writePair:async(v,b)=>{if(v.some(x=>x))signal++;if(b.some(x=>x))beep=true;
+   writeMix:async data=>{
+    assert(clean);
+    const stats=pulse.voice.signalStats();
+    if(stats.voicePeak>0&&data.some(x=>x))signal++;
+    if(stats.beeperPeak>0)beep=true;
+   },
+   writePair:async(v,b)=>{assert(!clean);if(v.some(x=>x))signal++;if(b.some(x=>x))beep=true;
     if(process.argv[4])frames.push(Buffer.from(v));}})};
  // Exercise the packaged request dispatcher and VoiceService.play. Do not start
  // recovery, access the car's IPC socket or connect to its audio devices.
@@ -30,6 +36,9 @@ async function run(){
   return require(n.startsWith('.')?path.resolve(root,n):n);
  },console,Buffer,process:{on(){}},setTimeout,clearTimeout};
  vm.runInNewContext(fs.readFileSync(root+'/voice.js','utf8'),ctx);
+ // Exercise both fresh installation and the original saved dual-stream route.
+ assert.equal(ctx.voice.audioBackend,'pulse-clean');
+ if(!clean)ctx.voice.audioBackend='pulse';
  const pulse=ctx.voice.mixer.current,enqueue=pulse.voice.enqueue.bind(pulse.voice);
  pulse.voice.enqueue=(pcm,v,p)=>{played.push(pcm);return enqueue(pcm,v,p);};
  function createConnection(){
@@ -81,10 +90,10 @@ async function run(){
    await update(camera,-150);
   }
   assert(beep);assert.equal(connections,1);assert(!ctx.voice.fileFallback);
-  if(process.argv[4])fs.writeFileSync(process.argv[4],Buffer.concat(frames));
-  console.log('PASS single PulseAudio + Overlay session, beeper active, simulated IPC and audio devices:',requests.map(r=>r.file).join(', '));
+  if(!clean&&process.argv[4])fs.writeFileSync(process.argv[4],Buffer.concat(frames));
+  console.log('PASS '+ctx.voice.audioBackend+' + Overlay session, beeper active, simulated IPC and audio devices:',requests.map(r=>r.file).join(', '));
  }finally{
   keepAlive=false;ctx.voice.mixer.clear(owner);await ctx.voice.mixer.close();
  }
 }
-run().catch(e=>{console.error(e);process.exitCode=1;});
+run(false).then(()=>run(true)).catch(e=>{console.error(e);process.exitCode=1;});

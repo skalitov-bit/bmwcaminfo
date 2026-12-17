@@ -1,9 +1,9 @@
 {
   "id": "speedcam-cluster",
   "kind": "tool",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "SpeedCAM Cluster Service",
-  "description": "Manages SpeedCAM PANEL slot 0x105 without taking over BMW content.",
+  "description": "Manages SpeedCAM PANEL slots 0x105 and 0x103 without taking over BMW content.",
   "requires": {
     "mgu-deploy": "0.7.0",
     "cluster-render": "0.5.7"

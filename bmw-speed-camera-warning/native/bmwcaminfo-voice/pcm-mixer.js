@@ -1,6 +1,6 @@
 'use strict';
 // 24 kHz mono signed PCM. Both sources share one clock and one BMW player.
-const RATE=24000, DUCK=0.25;
+const RATE=24000, DUCK=require('./mixer-settings').DEFAULTS.duck/100;
 class PcmMixer {
  constructor(pulse,options){
   options=options||{};this.clean=!!options.clean;this.pulse=pulse;this.getPulse=options.getPulse||(()=>this.pulse);this.now=options.now||Date.now;
