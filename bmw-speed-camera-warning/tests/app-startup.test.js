@@ -558,7 +558,7 @@ async function run(){
     await new Promise(resolve=>setTimeout(resolve,30));
     buttons.BTN_ZOOM();await new Promise(resolve=>setTimeout(resolve,30));
     assert(texts.some(t=>t.includes('УВЕДОМЛЕНИЯ')));
-    texts.length=0;buttons.BTN_REFRESH();await settle();assert(texts.includes('0x105 НЕ ПОДТВЕРЖДЁН')&&pageTargets.some(t=>t.key==='settings-kombi-position'),'Button 4 opens displays with unverified default slot');assert.strictEqual(settings.mapcam_voice,'always','Opening displays preserves voice settings');buttons.BTN_ZOOM();await settle();tapHandler(1400,480);await settle();tapHandler(400,175);await settle();tapHandler(400,250);await settle();assert.strictEqual(settings.mapcam_voice,'speeding');
+    texts.length=0;buttons.BTN_REFRESH();await settle();assert(texts.includes('0x105 НЕ ПОДТВЕРЖДЁН')&&(native?pageTargets.some(t=>t.key==='settings-kombi-position'):texts.some(t=>t.toUpperCase().includes('ПОЛОЖЕНИЕ БАННЕРА'))),'Button 4 opens displays with unverified default slot');assert.strictEqual(settings.mapcam_voice,'always','Opening displays preserves voice settings');buttons.BTN_ZOOM();await settle();tapHandler(1400,480);await settle();tapHandler(400,175);await settle();tapHandler(400,250);await settle();assert.strictEqual(settings.mapcam_voice,'speeding');
     buttons.BTN_ZOOM();await settle();tapHandler(400,325);await settle();tapHandler(400,211);await settle();assert.strictEqual(settings.mapcam_excess,'10');
     assert(texts.includes('Авто: база + скорость'),'Automatic distance is visible in settings');
     tapHandler(400,255);await settle();tapHandler(400,170);await settle();assert.strictEqual(settings.mapcam_distance,'base');
