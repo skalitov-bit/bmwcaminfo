@@ -173,7 +173,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const kombiSlot=require('./kombi-slot');
  function savedTarget(){return kombiSlot.target(settings.get('kombi_target'));}
  const hudPositionStore=new HudPositionStore(dataDir);
- const clusterOutput=new CameraClusterOutput({mode:cameraDisplayMode,onControlFrame:paintControls,kombiTarget:savedTarget(),kombiPositions:settings.get('kombi_positions'),kombiTransparency:settings.get('kombi_transparency'),hudPosition:hudPositionStore.load(),log:(m)=>log.info(m)});
+ const clusterOutput=new CameraClusterOutput({mode:cameraDisplayMode,onControlFrame:paintControls,kombiTarget:savedTarget(),kombiPositions:settings.get('kombi_positions'),kombiTransparency:settings.get('kombi_transparency'),kombiShape:settings.get('kombi_shape'),hudPosition:hudPositionStore.load(),log:(m)=>log.info(m)});
  const slotLab=require('./slot105-trial');
  let layerMessage='',layerRequest=0,layerParent='eng',layerRestoring=false;
  const displayProbe=new (require('./display-output-probe').DisplayOutputProbe)(clusterOutput,{appVersion:APP_VERSION,moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3||vehicleSpeed.snapshot().valid&&vehicleSpeed.snapshot().speedKmh>3)});
@@ -242,7 +242,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   getVolume:()=>Number(settings.get('notification_volume')),getForceAudio:forceAudioEnabled,setForceAudio:enabled=>settings.set('audio_force_notifications',enabled?'on':'off'),
   displayReport:()=>require('./diagnostic-report-view').displayReport(clusterOutput.cr,{appVersion:APP_VERSION,outputMode:cameraDisplayMode,
    lastCombinedTest:displayProbe.last,clusterService:{saved:savedTarget(),verified:!!clusterOutput.slotVerified,message:layerMessage},kombiTarget:clusterOutput.kombiTarget,slot105Route:clusterOutput.kombiTarget==='slot105'?clusterOutput.slotRoute||null:null,slot103Route:clusterOutput.kombiTarget==='slot103'?clusterOutput.slotRoute||null:null,
-   kombiTransparency:clusterOutput.kombiTransparency,banner:clusterOutput.kombiLayout(),
+   kombiTransparency:clusterOutput.kombiTransparency,kombiShape:clusterOutput.kombiShape,banner:clusterOutput.kombiLayout(),
    note:'Только чтение. Таблица слотов не содержит экранных координат. Свободный нижний слой не подтверждён.'})});
  const audioWizard=new (require('./audio-wizard').AudioWizard)(audioDiagnostics,()=>renderSafe(),{dataDir,appVersion:APP_VERSION,serviceVersion:()=>audioHealth.state&&audioHealth.state.version||null,moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3)});
  const audioPage=()=>view==='AUDIO_CHANNELS'||view==='AUDIO_WIZARD';
@@ -569,7 +569,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    hud:clusterOutput.hudPosition||hudPositionStore.load(),force:forceAudioEnabled(),error:closeError,
    health:audioHealth.lines(voice.lastError,beeper.lastError),version:'SpeedCAM '+APP_VERSION+' / '+currentRenderMode(),
    widgetTest:panel.page==='widgets'?widgetProbe.status():null,
-   kombiTransparency:clusterOutput.kombiTransparency,
+   kombiTransparency:clusterOutput.kombiTransparency,kombiShape:clusterOutput.kombiShape,
    position:positionEditor,savedLayer:savedTarget(),layerBusy:displayProbe.trial,
    layerMessage:layerMessage||(kombiSlot.custom(savedTarget())?slotLab.message(clusterOutput.slotVerified?'Выбран слот 0x105. Назначение PANEL подтверждено.':'Слот 0x105 сохранён. Ожидается подтверждение PANEL.',savedTarget()) : ''),
    status:Date.now()<alertUntil?lastAlert:kombiSlot.custom(savedTarget())&&!clusterOutput.slotVerified&&
@@ -578,6 +578,11 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   panel.draw(cv,style,pageTarget,state,{active:page=>panel.page===page&&view===(panel===menu?'SETTINGS':'ENGINEERING'),open:openSettingsPage,set:setPreference,volume:changeVolume,
    types:openTypes,tone:openBeeperSounds,mixer:openMixerSettings,display:setDisplayMode,hud:openHudPosition,
    maps:openCityMaps,language:openLanguage,support:openSupport,close:closeProgram,
+   toggleKombiShape:()=>{
+    const shape=clusterOutput.kombiShape==='rounded'?'classic':'rounded';
+    settings.set('kombi_shape',shape);
+    if(clusterOutput.kombiShape!==shape){clusterOutput.setKombiShape(shape);renderSafe();}
+   },
    changeTransparency:delta=>{
     const level=require('./kombi-backplate').normalizeTransparency(clusterOutput.kombiTransparency+delta);
     if(level===clusterOutput.kombiTransparency)return;
@@ -1141,6 +1146,9 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  bindAction('BTN_REFRESH',()=>{if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){openSettingsPage('screens');return;}if(view==='ADD'){if(cameraDraft&&cameraDraft.manual){openCoordinates(2);return;}cameraDirection=cameraDirection==='forward'?'both':'forward';renderSafe();}else if(view==='MY'){removeSelectedCamera();}else refresh();});
  bindAction('BTN_VOICE_TEST',()=>{if(view==='MAP'||view==='SETTINGS')return;if(view==='ADD'){saveLocalCamera();return;}if(view==='MY'){deletePending=false;beginAddCamera();view='ADD';renderSafe();return;}testCameraOutputs();});
  settings.onChange(k=>{
+  if(k==='kombi_shape'){
+   clusterOutput.setKombiShape(settings.get(k));renderSafe();return;
+  }
   if(k==='kombi_transparency'){
    clusterOutput.setKombiTransparency(settings.get(k));renderSafe();return;
   }
@@ -1160,7 +1168,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
   if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.125 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+ log.info('SpeedCAM 0.9.129 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

@@ -10,18 +10,34 @@ function normalizeTransparency(value){
  if(typeof value!=='string'&&typeof value!=='number'||!Number.isFinite(Number(value)))return DEFAULT_TRANSPARENCY;
  return Math.min(100,Math.max(0,Math.round(Number(value)/5)*5));
 }
+function normalizeShape(value){return value==='rounded'?'rounded':'classic';}
+// Coordinates are in display pixels inside the unchanged 460 x 134 layer.
+// The open camera badges reach x=93.5 and the lit limit ring reaches x=358.5.
+// Keep both sides close to their respective icons without moving the text.
+const TOP=H*(1-SCALE)/2,BOTTOM=H-TOP;
+const CLASSIC={left:76,right:374,topLeft:130,topRight:330,top:TOP,bottom:BOTTOM};
+const ROUNDED={left:89,right:363,radius:18,top:TOP,bottom:BOTTOM};
+function plateBounds(shape){return shape==='rounded'?ROUNDED:CLASSIC;}
+function rectanglePoints(){
+ const points=[],{left,right,radius:r}=ROUNDED;
+ for(const [x,y,start] of [[left+r,TOP+r,2],[right-r,TOP+r,3],[right-r,BOTTOM-r,0],[left+r,BOTTOM-r,1]]){
+  for(let i=0;i<=24;i++){
+   const angle=(start+i/24)*Math.PI/2;
+   points.push([x+r*Math.cos(angle),y+r*Math.sin(angle)]);
+  }
+ }
+ return points;
+}
 function roundedPoints(){
  const out=[];
- const curve=(a,b,c,d)=>{for(let j=0;j<=48;j++){const t=j/48,u=1-t;out.push([0,1].map(k=>u*u*u*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t*t*t*d[k]));}};
- curve([13.8,H],[45,33],[50,0],[105,0]);
- // Straight top joins both curves tangentially; no lower red border.
- curve([W-105,0],[W-50,0],[W-45,33],[W-13.8,H]);
- // Insets are in display pixels relative to the original curve.
- const topInset=10,bottomInset=-2;
- for(const point of out){
-  const inset=topInset+(bottomInset-topInset)*point[1]/H;
-  point[0]+=(point[0]<W/2?1:-1)*inset/SCALE;
- }
+ const curve=(a,b,c,d)=>{for(let j=0;j<=32;j++){const t=j/32,u=1-t;out.push([0,1].map(k=>u*u*u*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t*t*t*d[k]));}};
+ const {left,right,topLeft,topRight}=CLASSIC;
+ // The lower curves follow the icon envelopes. Mirror the upper shoulders
+ // where the stripe fades out, so both tips retain identical coverage.
+ curve([left,BOTTOM],[85,36],[91,TOP+21],[111,TOP+6]);
+ curve([111,TOP+6],[119,TOP],[124,TOP],[topLeft,TOP]);
+ curve([topRight,TOP],[336,TOP],[341,TOP],[349,TOP+6]);
+ curve([349,TOP+6],[360,TOP+14.25],[356,36],[right,BOTTOM]);
  return out;
 }
 function layout(targets,target,position){
@@ -43,22 +59,22 @@ function gradient(t){
  }
  return stops[3][1];
 }
-// Keep the maximum stripe length and follow the current shoulder contour.
-const HALF=(W-210)*SCALE*.6*S,FADE=45*SCALE*1.2*S;
+// Stay inside the common top contour of both shapes, centred on the text.
+const HALF=118*S,FADE=42*S;
 let accent;
-function prepareAccent(pixels,points,dx,dy){
+function prepareAccent(pixels,points){
  const half=Math.ceil(HALF),width=2*half,top=new Float64Array(width);
- const y=Math.floor(dy*S);
+ const y=Math.floor(TOP*S);
  let end=y;
  for(let col=0;col<width;col++){
-  const localX=((IW/2-half+col+.5)/S-dx)/SCALE;
+  const localX=(IW/2-half+col+.5)/S;
   let height=H;
   for(let j=0;j<points.length;j++){
    const a=points[j],b=points[(j+1)%points.length];
    if(a[0]!==b[0]&&localX>=Math.min(a[0],b[0])&&localX<=Math.max(a[0],b[0]))
     height=Math.min(height,a[1]+(localX-a[0])*(b[1]-a[1])/(b[0]-a[0]));
   }
-  top[col]=(dy+height*SCALE)*S-y;
+  top[col]=height*S-y;
   end=Math.max(end,y+Math.ceil(top[col]+EDGE*S));
  }
  const rect={x:IW/2-half,y,w:width,h:end-y},base=Buffer.alloc(width*rect.h*4);
@@ -69,11 +85,12 @@ function prepareAccent(pixels,points,dx,dy){
  }
  return {rect,base,top};
 }
-function stripePatch(progress,buffer,color=RED,transparency){
+function stripePatch(progress,buffer,color=RED,transparency,shape){
+ shape=normalizeShape(shape);
  const level=normalizeTransparency(transparency);
  // The clean rows under the moving stripe must match the current background.
- if(!accent||accent.level!==level)makePixels(0,color,level);
- const {rect,base,top}=accent,px=buffer||Buffer.alloc(base.length);
+ if(!accent||accent.level!==level||accent.shape!==shape)makePixels(0,color,level,shape);
+ const {rect,base,top}=accent,px=buffer&&buffer.length===base.length?buffer:Buffer.alloc(base.length);
  base.copy(px);
  const radius=HALF*progress,fade=FADE*progress,center=rect.w/2;
  for(let col=Math.floor(center-radius);col<Math.ceil(center+radius);col++){
@@ -90,14 +107,14 @@ function stripePatch(progress,buffer,color=RED,transparency){
  return {rect,px};
 }
 const RED=[211,44,54];
-function makePixels(progress=1,color=RED,transparency){
+function makePixels(progress=1,color=RED,transparency,shape){
+ shape=normalizeShape(shape);
  const level=normalizeTransparency(transparency),opacity=(100-level)/100;
- const pixels=Buffer.alloc(IW*IH*4),points=roundedPoints();
- const dx=W*(1-SCALE)/2,dy=H*(1-SCALE)/2;
- function fill(x,y,w,h,color){
-  const p=points.map(v=>[(x+v[0]/W*w)*S,(y+v[1]/H*h)*S]);
+ const pixels=Buffer.alloc(IW*IH*4),points=shape==='rounded'?rectanglePoints():roundedPoints();
+ if(opacity>0){
+  const p=points.map(v=>[v[0]*S,v[1]*S]);
   const coverageRow=new Float32Array(IW);
-  for(let row=Math.max(0,Math.floor(y*S));row<Math.min(IH,Math.ceil((y+h)*S));row++){
+  for(let row=Math.floor(TOP*S);row<Math.ceil(BOTTOM*S);row++){
    coverageRow.fill(0);
    // Four subrows keep the shallow rounded shoulders antialiased at 2x.
    for(let sub=0;sub<4;sub++){
@@ -109,25 +126,21 @@ function makePixels(progress=1,color=RED,transparency){
     hits.sort((a,b)=>a-b);
     for(let j=0;j+1<hits.length;j+=2)for(let col=Math.max(0,Math.floor(hits[j]));col<Math.min(IW,Math.ceil(hits[j+1]));col++)coverageRow[col]+=Math.max(0,Math.min(col+1,hits[j+1])-Math.max(col,hits[j]))/4;
    }
-   const rgb=color||gradient(((row+.5)/S-y)/h);
+   const rgb=gradient(((row+.5)/S-TOP)/(BOTTOM-TOP));
    for(let col=0;col<IW;col++){
     const coverage=coverageRow[col];if(!coverage)continue;
-    // Nested shape coverage replaces its portion of the outer silhouette.
-    // Source-over here would leave a red fringe at the shared open bottom.
-    const i=(row*IW+col)*4,old=pixels[i+3]/255,remaining=Math.max(0,old-coverage);
-    const ink=coverage*(color?1:opacity),alpha=remaining+ink;
-    for(let k=0;k<3;k++)pixels[i+k]=Math.round((rgb[k]*ink+pixels[i+k]*remaining)/alpha);
-    pixels[i+3]=Math.round(alpha*255);
+    const i=(row*IW+col)*4;
+    for(let k=0;k<3;k++)pixels[i+k]=Math.round(rgb[k]);
+    pixels[i+3]=Math.round(coverage*opacity*255);
    }
   }
  }
- if(opacity>0)fill(dx,dy,W*SCALE,H*SCALE,null);
- if(!accent||accent.level!==level)accent=Object.assign(prepareAccent(pixels,points,dx,dy),{level});
+ if(!accent||accent.level!==level||accent.shape!==shape)accent=Object.assign(prepareAccent(pixels,points),{level,shape});
  if(progress>0){
-  const {rect,px}=stripePatch(progress,null,color,level);
+  const {rect,px}=stripePatch(progress,null,color,level,shape);
   for(let row=0;row<rect.h;row++)
    px.copy(pixels,((rect.y+row)*IW+rect.x)*4,row*rect.w*4,(row+1)*rect.w*4);
  }
  return pixels;
 }
-module.exports={W,H,S,IW,IH,INSET_X,INSET_Y,layout,makePixels,stripePatch,normalizeTransparency};
+module.exports={W,H,S,IW,IH,INSET_X,INSET_Y,layout,makePixels,stripePatch,normalizeTransparency,normalizeShape,plateBounds};

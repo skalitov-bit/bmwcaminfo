@@ -66,7 +66,7 @@ class Voice {cancel(){}camera(stage,relevant,camera){assert(camera&&camera.id,'V
 let lastClusterCamera=null,lastCentralCamera=null;
 let lastGpsOutput;
 let clusterFixture;
-class Cluster {constructor(o){clusterFixture=this;this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(o.kombiTransparency);this.kombiTarget=o.kombiTarget;this.kombiPositions=o.kombiPositions||{};this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiPosition(t,p){this.kombiPositions[t]=p;}kombiLayout(){return appRequire('./kombi-backplate').layout(this.cr.targets,this.kombiTarget,this.kombiPositions[this.kombiTarget]);}setKombiTransparency(level){this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(level);}setKombiTarget(t){if(this.kombiTarget===t)return;this.kombiTarget=t;this.slotVerified=false;if(this.cr.status)this.cr.status();}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
+class Cluster {constructor(o){clusterFixture=this;this.setKombiShape(o.kombiShape);this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(o.kombiTransparency);this.kombiTarget=o.kombiTarget;this.kombiPositions=o.kombiPositions||{};this.mode=o.mode;this.layers={hud:'test-hud'};this.cr=new (require('events'))();this.cr.ready=true;this.cr.targets='map:1088x480,hud:800x480';}setKombiPosition(t,p){this.kombiPositions[t]=p;}kombiLayout(){return appRequire('./kombi-backplate').layout(this.cr.targets,this.kombiTarget,this.kombiPositions[this.kombiTarget]);}setKombiShape(v){this.kombiShape=appRequire('./kombi-backplate').normalizeShape(v);}setKombiTransparency(level){this.kombiTransparency=appRequire('./kombi-backplate').normalizeTransparency(level);}setKombiTarget(t){if(this.kombiTarget===t)return;this.kombiTarget=t;this.slotVerified=false;if(this.cr.status)this.cr.status();}setGpsStatus(s){this.gpsStatus=s;lastGpsOutput=s;}setMode(m){this.mode=m;if(m==='off')this.current=null;}setHudPosition(p){this.position=p;}show(e){this.current=Object.assign({},e);clusterWarnings++;lastClusterCamera=e.camera.id;}clear(){this.current=null;}sync(){}updateDistance(d,e){if(this.current)Object.assign(this.current,{distanceM:d,estimated:e});}}
 let audioDiagnostic,audioWizard;const audioRequests=[];
 class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnostics {constructor(change,options){super(change,options);audioDiagnostic=this;}async request(r){audioRequests.push(r);
  if(r.action==='audio-file-history')return {ok:true,fileProbeProtocol:1,probes:{history:[]}};
@@ -237,6 +237,11 @@ async function run(){
       const targets=()=>wire?wire.d.pageTargets:pageTargets;
       const button=async key=>{const b=targets().find(t=>t.key===key);assert(b,key);await tap(b.x+b.w/2,b.y+b.h/2);};
       await button('settings-displays');check('DISPLAYS');
+      assert.strictEqual(clusterFixture.kombiTransparency,40);
+      assert.strictEqual(clusterFixture.kombiShape,'classic');
+      await button('settings-kombi-shape');assert.strictEqual(settings.kombi_shape,'rounded');
+      assert.strictEqual(clusterFixture.kombiShape,'rounded');
+      await button('settings-kombi-shape');assert.strictEqual(settings.kombi_shape,'classic');
       assert.strictEqual(clusterFixture.kombiTransparency,40);
       await button('kombi-transparency-minus');assert.strictEqual(settings.kombi_transparency,'35');
       assert.strictEqual(clusterFixture.kombiTransparency,35);
@@ -507,7 +512,7 @@ async function run(){
       texts.length=0;tapHandler(100,y);await settle();assert(texts.some(t=>t.includes(title)),'Sidebar opens '+title);save(fileName);
     }
     const staticImages=images;loopHandler();await settle();assert.strictEqual(images,staticImages,'An unchanged settings screen must not redraw on every loop tick');
-    tapHandler(525,244);await settle();tapHandler(500,245);await settle();assert.strictEqual(settings.camera_display,'both','Display tile selects KOMBI + HUD');
+    tapHandler(525,244);await settle();tapHandler(500,215);await settle();assert.strictEqual(settings.camera_display,'both','Display tile selects KOMBI + HUD');
     buttons.BTN_ZOOM();await settle();save('05-warning-settings');
     const forceBeforeNotice=settings.audio_force_notifications;
     texts.length=0;settings.audio_force_notifications='on';changeHandler('audio_force_notifications');await settle();
@@ -710,6 +715,9 @@ async function run(){
       assert(!settings.kombi_positions.slot105);await press('position-back');
       focus('display-off');input(0,7);assert.equal(controller.focusKey,'tgt:kombi-transparency-minus');input();
       input(0,7);assert.equal(controller.focusKey,'tgt:kombi-transparency-plus');input();
+      input(0,7);assert.equal(controller.focusKey,'tgt:settings-kombi-shape');input();
+      await press('settings-kombi-shape');assert.equal(settings.kombi_shape,'rounded');save('displays-rounded');
+      await press('settings-kombi-shape');assert.equal(settings.kombi_shape,'classic');
       await press('kombi-transparency-plus');assert.strictEqual(settings.kombi_transparency,'45');
       assert.strictEqual(clusterFixture.kombiTransparency,45);
       await press('kombi-transparency-minus');assert.strictEqual(settings.kombi_transparency,'40');

@@ -1,6 +1,6 @@
 {
-  "version": "0.9.125",
-  "ru": "Восстановлена версия приложения 0.9.123 из-за задержек карты и зависания баннеров в 0.9.124. Обновление устанавливается поверх 0.9.124.",
-  "en": "Restores the app from 0.9.123 following reports of map lag and frozen alerts in 0.9.124. Install directly over 0.9.124.",
-  "de": "Stellt die App aus 0.9.123 wieder her, da in 0.9.124 Karten und Warnanzeigen hängen bleiben konnten. Direkt über 0.9.124 installierbar."
+  "version": "0.9.129",
+  "ru": "Для баннера на приборной панели можно выбрать стандартную подложку или прямоугольную со скруглёнными углами. Обе стали уже. Выбранная форма сохраняется.",
+  "en": "Choose the original shape or a rounded rectangle for the instrument cluster banner. Both backgrounds are narrower. Your selection is saved.",
+  "de": "Für das Warnbanner im Kombiinstrument stehen die bisherige Form und ein Rechteck mit abgerundeten Ecken zur Wahl. Beide Hintergründe sind schmaler. Die Auswahl wird gespeichert."
 }

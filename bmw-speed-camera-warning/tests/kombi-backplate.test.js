@@ -10,21 +10,21 @@ assert(at(230,125)[0]<10,'No red bottom border');
 assert(at(230,126.5)[0]<10,'No antialias red fringe at the open bottom edge');
 assert.strictEqual(at(230,130)[3],0,'Agreed reduced height');
 assert.strictEqual(at(20,60)[3],0,'Agreed reduced width');
-assert.strictEqual(at(62,60)[3],0,'The old side sample is outside the narrower plate');
-assert.strictEqual(at(65,60)[3],153,'Side is translucent background without a red border');
-assert(at(65,60)[0]<40,'No red accent on the side');
+assert.strictEqual(at(84,60)[3],0,'The old side sample is outside the narrower plate');
+assert.strictEqual(at(86,60)[3],153,'Side is translucent background without a red border');
+assert(at(86,60)[0]<40,'No red accent on the side');
 function span(y){
  const xs=[];
  for(let x=0;x<backing.W;x+=1/backing.S)if(at(x,y)[3]>35)xs.push(x);
  return [xs[0],xs[xs.length-1]];
 }
-assert.deepStrictEqual(span(7),[121.5,338],'Both upper shoulders move inward by five more display pixels');
-assert.deepStrictEqual(span(8),[113,346.5],'The shoulders widen symmetrically');
-assert.deepStrictEqual(span(126),[35,424.5],'Bottom width is preserved');
+assert.deepStrictEqual(span(7),[124,335.5],'Shoulders meet the centred stripe');
+assert.deepStrictEqual(span(8),[119.5,340],'The shoulders widen symmetrically');
+assert.deepStrictEqual(span(126),[76,373.5],'298 px tapered base');
 assert(at(120,8)[0]<at(140,8)[0]&&at(140,8)[0]<at(230,8)[0],'Upper accent fades towards the shoulder');
-assert(at(115,9)[0]>40&&at(115,9.5)[0]<40&&at(230,9.5)[0]>200,'Upper accent narrows at its ends');
-assert.strictEqual(at(40,60)[3],0,'Upper shoulders are inset');
-assert(at(45,120)[3]>0,'Backing widens towards the bottom');
+assert(at(121,8)[0]>40&&at(121,8.5)[0]<40&&at(230,9.5)[0]>200,'Upper accent narrows at its ends');
+assert.strictEqual(at(78,60)[3],0,'Upper shoulders are inset');
+assert(at(78,120)[3]>0,'Backing widens towards the bottom');
 for(const dims of [[1088,480],[1280,480],[1440,540]]){
  const pos=backing.layout('map:'+dims[0]+'x'+dims[1]+',hud:800x480');
  assert.strictEqual(pos.x+pos.w/2,dims[0]/2-3);assert.strictEqual(pos.y+pos.h,dims[1]);assert(pos.reported);
@@ -43,10 +43,48 @@ class Render{
   let off=0;rects.forEach(r=>{for(let y=0;y<r.h;y++){px.copy(item.px,((r.y+y)*item.opts.iw+r.x)*4,off,off+r.w*4);off+=r.w*4;}});
  }
 }
-const api=vm.runInNewContext(fs.readFileSync(path.join(base,'cluster-output.js'),'utf8')+'\n({CameraClusterOutput,makeFrame});',{
+const api=vm.runInNewContext(fs.readFileSync(path.join(base,'cluster-output.js'),'utf8')+'\n({CameraClusterOutput,makeFrame,makeRing,ringGeometry});',{
  Buffer,module:{exports:{}},require:n=>n==='./cluster_render_client'?{ClusterRender:Render}:require(path.join(base,n)),
  setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>2,clearInterval:()=>{}
 });
+// Check the actual visible pixels, including the animated badges and the
+// pulse halo. An empty pixel in the 84 px halo texture is not a visible edge.
+const controls=require(path.join(base,'control-intro'));
+const outlines=['classic','rounded'].map(shape=>{
+ const pixels=backing.makePixels(0,undefined,0,shape);
+ const edges=[];
+ for(let y=0;y<backing.IH;y++){
+  let left=backing.IW,right=-1;
+  for(let x=0;x<backing.IW;x++)if(pixels[(y*backing.IW+x)*4+3]===255){left=Math.min(left,x);right=x;}
+  edges.push({left,right});
+ }
+ return {shape,edges,gap:[Infinity,Infinity]};
+});
+function clearance(buf,width,dx,dy){
+ for(let y=0;y<buf.length/(4*width);y++){
+  let left=width,right=-1;
+  for(let x=0;x<width;x++)if(buf[(y*width+x)*4+3]){left=Math.min(left,x);right=x;}
+  if(right<0)continue;
+  for(const {edges,gap} of outlines){
+   const edge=edges[y+dy];
+   gap[0]=Math.min(gap[0],(dx+left-edge.left)/2);
+   gap[1]=Math.min(gap[1],(edge.right-dx-right)/2);
+  }
+ }
+}
+const event={camera:{id:'test',limit:60,controlMask:13},distanceM:300,type:'speeding',speedKmh:86};
+for(let ms=0;ms<=controls.GROW;ms+=10){
+ const frame=api.makeFrame(event,true,true);
+ new controls.Intro(7,0).attach('map','map',frame,840,ms);
+ clearance(frame,840,40,18);
+}
+for(const mapcamTypeCode of [1,20,22,102])clearance(api.makeFrame({...event,camera:{limit:60,mapcamTypeCode}},true),840,40,18);
+const ring=api.ringGeometry('map');
+clearance(api.makeRing(),ring.w*2,40+2*ring.x,18+2*ring.y);
+for(const {shape,gap} of outlines){
+ console.log(shape,'side gaps in px',gap);
+ assert(gap.every(n=>n>=3 && n<=5),'Tight clearance on both sides: '+shape);
+}
 const o=new api.CameraClusterOutput({kombiTarget:'map',mode:'both'});
 const e={camera:{id:'camera',limit:60,camera_model:'СТРЕЛКА'},distanceM:1000,type:'speeding',speedKmh:90};
 o.show(e);
@@ -117,6 +155,39 @@ for(const level of [100,0,85,40]){
  }
 }
 assert(o.cr.items[bg].px.equals(p),'Restoring 40% restores the original banner');
+// Keep geometry and all information layers intact during a live switch.
+assert.strictEqual(o.kombiShape,'classic');
+for(const v of [null,undefined,'bad',0,{},'classic'])assert.strictEqual(backing.normalizeShape(v),'classic');
+const initialLayout=o.kombiLayout(),beforeShape=o.cr.uploads.length;
+o.setKombiShape('rounded');
+assert.strictEqual(o.cr.uploads.length,beforeShape+1);
+assert.strictEqual(o.cr.uploads[beforeShape].ref,bg);
+assert.deepStrictEqual(o.kombiLayout(),initialLayout);
+const rounded=o.cr.items[bg].px;
+const alphaAt=(x,y)=>rounded[4*(y*2*backing.IW+x*2)+3];
+assert.strictEqual(alphaAt(90,8),0);assert.strictEqual(alphaAt(90,125),0);
+for(const y of [26,67,108]){
+ assert.strictEqual(alphaAt(88,y),0);assert.strictEqual(alphaAt(89,y),153);
+ assert.strictEqual(alphaAt(362,y),153);assert.strictEqual(alphaAt(363,y),0);
+}
+assert.strictEqual(alphaAt(230,125),153);
+o.setKombiShape('rounded');assert.strictEqual(o.cr.uploads.length,beforeShape+1);
+for(const level of [0,40,85,100,40]){
+ o.setKombiTransparency(level);
+ for(const d of [800,350,0]){
+  backing.makePixels(0,undefined,level,'classic');
+  o.updateDistance(d,false);
+  const fraction=require(path.join(base,'hud-stripe')).fraction(o.current);
+  assert(rounded.equals(backing.makePixels(fraction,undefined,level,'rounded')),'Rounded stripe patch matches full frame');
+ }
+}
+o.cr.events.ready();assert(o.cr.items[o.backplate].px.equals(backing.makePixels(1,undefined,40,'rounded')));
+o.setKombiShape('classic');
+assert(o.cr.items[bg].px.equals(p),'No rounded corners left after restoring classic');
+const savedShape=new api.CameraClusterOutput({kombiShape:'rounded',mode:'kombi',kombiTarget:'map'});
+savedShape.show(e);
+assert(savedShape.cr.items[savedShape.backplate].px.equals(backing.makePixels(.2,undefined,40,'rounded')));
+savedShape.close();
 // Colour can change at identical metres, even while the bar is fully extended.
 const gold=[255,205,74,255],red=[211,44,54,255];
 function checkColor(color){

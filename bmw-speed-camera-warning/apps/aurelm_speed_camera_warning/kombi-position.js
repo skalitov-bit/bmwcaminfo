@@ -88,8 +88,13 @@ class PositionEditor{
   if(this.target!=='map')rect(x+Math.round(w*416/1920),y+Math.round(h/6),Math.round(w*1088/1920),Math.round(h*2/3),'#56738a');
   rect(x,y,w,h,'#8ba4ba');
   const bx=x+Math.round(p.x*scale),by=y+Math.round(p.y*scale),bw=Math.round(p.w*scale),bh=Math.round(p.h*scale);
-  cv.fillRect(bx,by,bw,bh,'#681828');rect(bx,by,bw,bh,'#ff4855');
-  center('300 м',bx+bw/2,by+bh/2,bw-8,Math.min(23,bh-5));
+  const shape=backing.plateBounds(this.output.kombiShape);
+  const sx=bw/p.w,sy=bh/p.h,left=bx+shape.left*sx,right=bx+shape.right*sx;
+  const high=by+shape.top*sy,low=by+shape.bottom*sy;
+  if(shape.radius)cv.roundRect(left,high,right-left,low-high,shape.radius*sx,'#681828');
+  else cv.quad([[left,low],[bx+shape.topLeft*sx,high],[bx+shape.topRight*sx,high],[right,low]],'#681828');
+  rect(left,high,right-left,low-high,'#ff4855');
+  center('300 м',bx+bw/2,by+bh/2,right-left-8,Math.min(23,bh-5));
   center('X  '+p.x+'     Y  '+p.y,1334,top+21,445,27,C.yellow);
   const row=Math.floor((396-top-44)/3);
   const button=(key,i,j,text,action)=>{

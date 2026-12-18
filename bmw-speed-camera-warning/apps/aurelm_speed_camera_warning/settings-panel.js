@@ -147,7 +147,7 @@ class SettingsPanel{
    s.position.draw(cv,style,hit,foot,label,center,top,goto('screens'));return;
   }
   if(page==='screens'){
-   const step=Math.floor((354-top)/4);
+   const step=Math.floor((442-top-96)/5),ty=top+4*step;
    Object.keys(displayNames).forEach((k,i)=>{
     const y=top+i*step,cy=Math.round(y+(step-8)/2),active=k===s.display;
     if(active)style.drawSelection(cv,266,y,650,step-8);else cv.rampRect(266,y,650,step-8,0,graphite);
@@ -155,17 +155,24 @@ class SettingsPanel{
     hit('display-'+k,266,y,650,step-8,()=>a.display(k));
    });
    const level=s.kombiTransparency;
-   cv.fillRect(266,354,650,88,C.panel);
-   center('Прозрачность подложки приборки',591,377,430,22,C.muted);
-   center(level+'%',591,413,200,30,C.yellow);
+   cv.fillRect(266,ty,650,88,C.panel);
+   center('Прозрачность подложки приборки',591,ty+23,430,22,C.muted);
+   center(level+'%',591,ty+59,200,30,C.yellow);
    for(const delta of [-5,5]){
     const plus=delta>0,x=plus?824:266,cx=x+46;
     const color=(plus?level===100:level===0)?C.muted:C.text;
-    cv.rampRect(x,354,92,88,0,graphite);
-    cv.line(cx-14,398,cx+14,398,4,color);
-    if(plus)cv.line(cx,384,cx,412,4,color);
-    hit('kombi-transparency-'+(plus?'plus':'minus'),x,354,92,88,()=>a.changeTransparency(delta));
+    cv.rampRect(x,ty,92,88,0,graphite);
+    cv.line(cx-14,ty+44,cx+14,ty+44,4,color);
+    if(plus)cv.line(cx,ty+30,cx,ty+58,4,color);
+    hit('kombi-transparency-'+(plus?'plus':'minus'),x,ty,92,88,()=>a.changeTransparency(delta));
    }
+   const sy=ty+96,cy=Math.round((sy+442)/2),rounded=s.kombiShape==='rounded';
+   cv.rampRect(266,sy,650,442-sy,0,graphite);
+   label('Форма подложки',288,cy,260,23);
+   right(rounded?'Прямоугольная':'Стандартная',813,cy,259,23,C.yellow);
+   if(rounded)cv.roundRect(835,cy-10,58,20,4,C.text);
+   else cv.quad([[835,cy+10],[846,cy-10],[882,cy-10],[893,cy+10]],C.text);
+   hit('settings-kombi-shape',266,sy,650,442-sy,a.toggleKombiShape);
    cv.fillRect(930,top,650,442-top,C.panel);
    const hudHeight=78;
    label('HUD',964,top+21,95,22,C.muted);

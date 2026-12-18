@@ -189,6 +189,7 @@ class CameraClusterOutput{
   this.now=o.now||monotonicMs;this.blinkStarted=0;this.blinkOpacity=-1;this.gpsStatus='';
   this.frameKey=null;this.footerKey=null;
   this.kombiTransparency=kombiBackplate.normalizeTransparency(o.kombiTransparency);
+  this.kombiShape=kombiBackplate.normalizeShape(o.kombiShape);
   this.kombiPositions=Object.assign({},o.kombiPositions);
   this.kombiTarget=slot.target(o.kombiTarget);this.panelUnavailable=false;
   this.hudPosition=normalizeHudPosition(o.hudPosition);this.clientName=o.clientName||'aurelm_speed_camera_warning';
@@ -275,7 +276,7 @@ class CameraClusterOutput{
     if(this.backplate){
      this.kombiProgress=this.current?stripe.fraction(this.current):0;
      this.kombiColor=stripe.color(this.current);
-     this.cr.pixels(this.backplate,null,kombiBackplate.makePixels(this.kombiProgress,this.kombiColor,this.kombiTransparency));
+     this.cr.pixels(this.backplate,null,this._backplatePixels());
     }
    }
    if(!this.layers[target]){
@@ -419,15 +420,25 @@ class CameraClusterOutput{
   const level=kombiBackplate.normalizeTransparency(value);
   if(level===this.kombiTransparency)return;
   this.kombiTransparency=level;
-  if(this.cr&&this.backplate){
-   this.cr.pixels(this.backplate,null,kombiBackplate.makePixels(this.kombiProgress,this.kombiColor,level));
-  }
+  this._refreshBackplate();
+ }
+ setKombiShape(value){
+  const shape=kombiBackplate.normalizeShape(value);
+  if(shape===this.kombiShape)return;
+  this.kombiShape=shape;
+  this._refreshBackplate();
+ }
+ _backplatePixels(){
+  return kombiBackplate.makePixels(this.kombiProgress,this.kombiColor,this.kombiTransparency,this.kombiShape);
+ }
+ _refreshBackplate(){
+  if(this.cr&&this.backplate)this.cr.pixels(this.backplate,null,this._backplatePixels());
  }
  _updateKombiStripe(progress){
   if(!this.backplate||!this.layers.map)return;
   const color=stripe.color(this.current);
   if(this.kombiProgress===progress&&this.kombiColor===color)return;
-  const patch=kombiBackplate.stripePatch(progress,this.kombiStripeBuffer,color,this.kombiTransparency);
+  const patch=kombiBackplate.stripePatch(progress,this.kombiStripeBuffer,color,this.kombiTransparency,this.kombiShape);
   this.kombiStripeBuffer=patch.px;
   this.cr.pixels(this.backplate,[patch.rect],patch.px);
   this.kombiProgress=progress;this.kombiColor=color;
