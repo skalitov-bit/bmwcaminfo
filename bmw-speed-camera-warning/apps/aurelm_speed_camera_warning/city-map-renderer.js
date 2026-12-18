@@ -9,7 +9,11 @@ function viewportBounds(center,scale,heading,area,located){
 }
 // No database work here: only the asynchronously loaded road cells, bounded drawing.
 class CityMapRenderer{
- constructor(widget=false){this.widget=widget;this.key='';this.lines=[];this.labels=[];this.stats={segments:0,labels:0,prepareMs:0,limited:false};}
+ constructor(widget=false){this.layer=new (require('./map-layers').RoadLayer)();this.widget=widget;this.key='';this.lines=[];this.labels=[];this.stats={segments:0,labels:0,prepareMs:0,limited:false};}
+ clear(){
+  this.window=null;this.layer.groups=null;this.layer.paths=null;
+  this.key='';this.lines.length=0;this.labels.length=0;
+ }
  // A widget uses half as many pixels per metre for the same selected zoom.
  maxKind(scale){
   const detail=this.widget?scale*2:scale;
@@ -53,22 +57,34 @@ class CityMapRenderer{
   return groups;
  }
  prepare(reader,center,scale,heading,area,project,clip){
-  const origin=project(center.lat,center.lon),key=[reader.file,reader.version,center.lat,center.lon,heading,scale,area.w,area.h,origin[0],origin[1]].join(':');if(key===this.key&&this.window&&reader===this.window.reader)return;this.key=key;const start=process.hrtime();this.lines=[];this.labels=[];let limited=false;
+  const origin=project(center.lat,center.lon),key=[reader.file,reader.version,center.lat,center.lon,heading,scale,area.w,area.h,origin[0],origin[1]].join(':');if(key===this.key&&this.window&&reader===this.window.reader){this.reused=true;return;}
+  this.key=key;const start=process.hrtime();let count=0;this.labels=[];let limited=false;
   const groups=this.candidates(reader,center,scale,heading,area,origin,project);
+  this.reused=this.layer.prepare(reader,groups,center,scale,heading,area,project);
+  const dx=this.layer.dx,dy=this.layer.dy,from=[0,0],to=[0,0];
   const cellLimit=this.maxKind(scale);
   // Major roads first. Skip fine geometry at distant zoom, preserve all coordinates in package.
   for(let kind=0;kind<=cellLimit;kind++){
-   for(const road of groups[kind]){const pts=road[6];let a=project(pts[1]/1e6,pts[0]/1e6),longest=null,length=0;
-    for(let i=2;i<pts.length;i+=2){const b=project(pts[i+1]/1e6,pts[i]/1e6);if(i<pts.length-2&&Math.hypot(b[0]-a[0],b[1]-a[1])<2.5)continue;const c=clip(a,b);a=b;if(!c)continue;const len=Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1]);if(len<.6)continue;
-     if(this.lines.length>=1200){limited=true;break;}
-     this.lines.push([c[0][0],c[0][1],c[1][0],c[1][1],kind,road[5]]);if(len>length){length=len;longest=[(c[0][0]+c[1][0])/2,(c[0][1]+c[1][1])/2];}
+   for(const road of groups[kind]){
+    const points=this.layer.path(road,project);let longest=null,length=0;
+    for(let i=1;i<points.length;i++){
+     from[0]=points[i-1][0]+dx;from[1]=points[i-1][1]+dy;
+     to[0]=points[i][0]+dx;to[1]=points[i][1]+dy;
+     const c=clip(from,to);if(!c)continue;
+     const x=c[1][0]-c[0][0],y=c[1][1]-c[0][1],len=x*x+y*y;
+     if(len<.36)continue;
+     if(count>=1200){limited=true;break;}
+     const l=this.lines[count]||(this.lines[count]=[]);
+     l[0]=c[0][0];l[1]=c[0][1];l[2]=c[1][0];l[3]=c[1][1];l[4]=kind;l[5]=road[5];count++;
+     if(len>length){length=len;longest=[(l[0]+l[2])/2,(l[1]+l[3])/2];}
     }
-    if(road[1]&&kind<=4&&longest&&length>18&&this.labels.length<10&&!this.labels.some(l=>l[0]===road[1]||Math.abs(l[1]-longest[0])<190&&Math.abs(l[2]-longest[1])<38)){
+    if(road[1]&&kind<=4&&longest&&length>18*18&&this.labels.length<10&&!this.labels.some(l=>l[0]===road[1]||Math.abs(l[1]-longest[0])<190&&Math.abs(l[2]-longest[1])<38)){
      const x=longest[0],y=longest[1];if(x>area.x+100&&x<area.x+area.w-100&&y>area.y+68&&y<area.y+area.h-45)this.labels.push([road[1],x,y]);
     }
     if(limited)break;
    }if(limited)break;
   }
+  this.lines.length=count;
   const t=process.hrtime(start);this.stats={segments:this.lines.length,labels:this.labels.length,prepareMs:t[0]*1000+t[1]/1e6,limited};
  }
  draw(cv,reader,center,scale,heading,area,project,clip,text,labelsTop=0,route=null){this.prepare(reader,center,scale,heading,area,project,clip);

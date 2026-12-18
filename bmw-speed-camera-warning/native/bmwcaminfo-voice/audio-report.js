@@ -41,6 +41,11 @@ async function collect(d,request,options){
   lastAlsaProbe:fields(d.alsa.last,['at','kind','ok','error','audibleConfirmed']),
   lastOverlayProbe:fields(d.overlay&&d.overlay.last,['at','backend','kind','sourceID','sinkID','accepted','error','cleanupError','playerAccepted','carplayConnected','audibleConfirmed','carplayRoutePreserved','routeInterruptionObserved','outputMechanism','probeProfile','stream']),
   lastConverterProbe:d.overlay&&d.overlay.lastConverter||null};
+ const graphics=request.graphicsPerformance||report.gps.graphicsPerformance;
+ if(graphics&&graphics.schema===1&&Buffer.byteLength(JSON.stringify(graphics))<=4096){
+  report.graphicsPerformance=JSON.parse(JSON.stringify(graphics));
+  delete report.gps.graphicsPerformance;
+ }
  const storage=report.mapStorage;
  const quotas=storage&&storage.processId?require('./map-quotas').collect(storage.processId):null;
  const exec=o.exec||cp.execFile,bin=path.join(o.root||'/var/opt/bmwcaminfo-voice/current','alsa-probe');

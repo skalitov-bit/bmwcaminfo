@@ -1,0 +1,72 @@
+'use strict';
+const assert=require('assert'),path=require('path'),EventEmitter=require('events');
+const root=path.resolve(process.argv[2]);
+const {GraphicsPerformance}=require(root+'/graphics-performance');
+const {FrameScheduler}=require(root+'/frame-scheduler');
+const {CameraLayer}=require(root+'/map-layers');
+const {frameProjector}=require(root+'/map-projection');
+const {CityMapRenderer}=require(root+'/city-map-renderer');
+const {AudioDiagnostics}=require(root+'/audio-diagnostics');
+const {RenderClient}=require(root+'/kit/renderd');
+const {Recorder}=require(root+'/kit/record');
+async function run(){
+ let clock=0,visible=true,moving=false,mode='GPU',timer=null,frames=0,release,block=false;
+ const gpu=new RenderClient('test',{info(){},warn(){}},{});
+ gpu.ready=true;gpu.placement={};gpu.connected=true;gpu.sock={write:()=>false};
+ const d={gpu},perf=new GraphicsPerformance(d,()=>clock);
+ const s=new FrameScheduler({performance:perf,visible:()=>visible,moving:()=>moving,mode:()=>mode,
+  animated:()=>false,view:()=>moving?'MAP':'SETTINGS',warn:message=>assert.fail(message),
+  render:()=>{frames++;if(block)return new Promise(r=>{release=r;});},
+  delay:(cb,ms)=>{assert(!timer,'only one timer');return timer={at:clock+ms,cb};},
+  cancel:id=>{assert.strictEqual(id,timer);timer=null;}});
+ const step=()=>{const t=timer;timer=null;clock=t.at;return t.cb();};
+ s.request();await step();s.request();assert.equal(timer.at,500);
+ clock=20;s.interact(()=>{});assert.equal(timer.at,500);
+ s.interact(()=>s.request());s.input();await step();assert.equal(clock,20);assert.equal(frames,2);
+ block=true;s.input();const inFlight=step();s.input();s.input();assert(!timer);block=false;release();await inFlight;
+ await step();assert.equal(frames,4);assert(!timer);
+ moving=true;s.request();for(let i=0;i<301;i++)await step();
+ const r=perf.report();assert.equal(r.movingAppFps,25);assert.equal(r.metrics.movingIntervalMs.n,250);assert.equal(r.metrics.inputToRenderMs.max,0);
+ const due=timer.at;timer.at+=8;await step();assert.equal(timer.at,due+40,'small wake-up delays do not accumulate');
+ timer.at+=80;await step();assert.equal(timer.at,clock+40,'no burst after missed frames');
+ const rec=new Recorder(1600,520);rec.clear('#000000');
+ assert.strictEqual(gpu.frame(rec),false);
+ assert.equal(perf.counts.sent,1);assert.equal(perf.counts.backpressure,1);
+ const n=frames;await step();assert.equal(frames,n);assert.equal(perf.counts.throttled,1);
+ clock+=5;gpu.emit('tick');gpu.emit('tick');gpu.emit('stats',{fps:23,avgUs:55,maxUs:232});
+ assert.equal(perf.report().metrics.sendToNextTickMs.avg,45);assert.equal(perf.report().metrics.sendToNextTickMs.n,1);
+ assert.equal(perf.report().renderer.fps,23);
+ await step();assert.equal(frames,n+1);
+ gpu.frame(rec);for(let i=0;i<5;i++)await step();assert.equal(frames,n+2,'lost tick retries at 200 ms');
+ mode='PNG';gpu.emit('close');s.request();await step();assert.equal(perf.counts.fallbacks,1);
+ assert.equal(perf.report().movingRenderer.fps,23);
+ assert.equal(timer.at-clock,250);assert.equal(perf.report().renderer,null);
+ visible=false;s.pause();s.request();assert(!timer);clock+=12000;
+ visible=true;mode='GPU';s.request();await step();assert.equal(perf.report().metrics.movingIntervalMs.max,200);
+ moving=false;await step();assert(!timer);
+ d.gpu=new EventEmitter();perf.watch();gpu.emit('tick');assert.equal(gpu.listenerCount('frameSent'),0);
+ assert(Buffer.byteLength(JSON.stringify(perf.report()))<4096);
+ const ui=new AudioDiagnostics(()=>{},{graphicsReport:()=>perf.report()});
+ const gps={schema:1,history:Array(12).fill('X'.repeat(1900)),decision:{reason:'test'},capturedAt:new Date().toISOString()};
+ const req=ui.reportPayload({action:'audio-report',gps,mapStorage:{payload:'M'.repeat(7990)},lastMessage:'Hi'});
+ assert(Buffer.byteLength(JSON.stringify(req))<32768);
+ assert(req.gps.graphicsPerformance);assert.equal(gps.history.length,12);assert(!gps.graphicsPerformance);
+ assert(!ui.reportPayload({action:'audio-test'}).graphicsPerformance);
+ const area={x:266,y:74,w:850,h:444},center={lat:55.75,lon:37.62};
+ const rows=[{lat:55.7501,lon:37.62,id:'a'},{lat:55.7502,lon:37.62,id:'b'}];
+ const layer=new CameraLayer();
+ const camera=(c,h,z,id,active)=>layer.prepare(rows,c,z,h,area,frameProjector(c,z,area,h,true),id,active);
+ assert(!camera(center,0,.36,'a','b'));assert.equal(layer.sorted[0].camera.id,'b');
+ const moved={lat:55.75005,lon:37.62};
+ assert(camera(moved,0,.36,'a','b'));
+ assert(Math.abs(layer.points[0].p[1]-frameProjector(moved,.36,area,0,true)(rows[0].lat,rows[0].lon)[1])<.001);
+ assert(!camera(moved,0,.36,'b','b'));assert(!camera(moved,5,.36,'b','b'));assert(!camera(moved,5,.18,'b','b'));
+ rows[0]={lat:55,lon:37,id:'a'};assert(!camera(moved,5,.18,'b','b'));assert.equal(layer.points.length,1);
+ const rr=new CityMapRenderer(),reader={file:'maps',version:1,rows:[[1,'',0,0,0,0,[37620000,55750000,37620000,55750100]]]};
+ const prepare=(c,h)=>rr.prepare(reader,c,.36,h,area,frameProjector(c,.36,area,h,true),(a,b)=>[a,b]);
+ prepare(center,0);assert(!rr.reused);const y=rr.lines[0][1];prepare(moved,0);assert(rr.reused);assert(Math.abs(rr.lines[0][1]-y-2.00376)<.001);
+ prepare(moved,40);assert(!rr.reused);reader.version++;reader.rows=[];prepare(moved,40);assert(!rr.reused);assert.equal(rr.lines.length,0);
+ rr.clear();assert(!rr.layer.paths&&!rr.layer.groups&&!rr.window);
+ console.log('PASS 25 fps, input preemption, coalescing, GPU TICK/backpressure, PNG, visibility, JSON limits, camera and road caches');
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

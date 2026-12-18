@@ -47,12 +47,16 @@ async function run(){
  assert.equal((await collect(d,{gps:{schema:99}},opts)).gps.reason,'invalid_gps_snapshot');
  assert.equal((await collect(d,{gps:Object.assign({},report,{padding:'x'.repeat(24576)})},opts)).gps.reason,'gps_snapshot_exceeds_24kib');
  const server=new ReportShare(request=>collect(d,request,opts),{simulated:true,addresses:()=>['127.0.0.1'],ttlMs:3000});
- const ui=new AudioDiagnostics(()=>{},{appVersion:'local',gpsReport:()=>report});ui.backend='file';ui.overlay=true;
- ui.request=request=>request.action==='audio-report-share-start'?server.start(request):Promise.resolve(server.status());
+ const gfx=new (require('../apps/aurelm_speed_camera_warning/graphics-performance').GraphicsPerformance)();
+ gfx.metrics.movingIntervalMs.add(40);
+ const ui=new AudioDiagnostics(()=>{},{appVersion:'local',gpsReport:()=>report,graphicsReport:()=>gfx.report()});ui.backend='file';ui.overlay=true;
+ ui.request=request=>request.action==='audio-report-share-start'?server.start(ui.reportPayload(request)):Promise.resolve(server.status());
  try{
   await ui.shareReport();assert(ui.share,ui.shareMessage);
   const downloaded=await new Promise((resolve,reject)=>http.get(ui.share.urls[0]+'report.json',res=>{let s='';assert.equal(res.statusCode,200);res.setEncoding('utf8');res.on('data',c=>s+=c);res.on('end',()=>resolve(JSON.parse(s)));}).on('error',reject));
   assert.deepStrictEqual(downloaded.gps,report);assert.equal(downloaded.gps.decision.reason,'accuracy_above_35m');
+  assert.equal(downloaded.graphicsPerformance.movingAppFps,25);
+  assert.equal(downloaded.graphicsPerformance.renderer,null);
   assert.equal(ui.backend,'file');assert(ui.overlay);
  }finally{clearTimeout(ui.sharePollTimer);clearTimeout(ui.shareExpiryTimer);await server.stop();}
  const fs=require('fs'),path=require('path');

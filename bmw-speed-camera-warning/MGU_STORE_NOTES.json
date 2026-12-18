@@ -1,6 +1,6 @@
 {
-  "version": "0.9.123",
-  "ru": "Виджеты главного экрана используют шаблон навигации BMW. Малый радар показывает значок и две строки данных. Большая плитка сохраняет выбор карты или радара.",
-  "en": "Home widgets use the BMW navigation layout. The small radar shows an icon and two lines of information. The large tile retains map and radar modes.",
-  "de": "Die Startbildschirm-Widgets nutzen das BMW-Navigationslayout. Das kleine Radar zeigt ein Symbol und zwei Textzeilen. Die große Kachel bietet weiterhin Karte oder Radar."
+  "version": "0.9.124",
+  "ru": "Более плавное движение карты и быстрый отклик меню. В отчёте появились частота кадров, время отрисовки и задержки графики.",
+  "en": "Smoother map movement and faster menu response. Diagnostics now include frame rate, drawing time and graphics delays.",
+  "de": "Flüssigere Kartenbewegung und schnellere Menüreaktion. Der Diagnosebericht enthält Bildrate, Zeichenzeit und Verzögerungen der Grafik."
 }
