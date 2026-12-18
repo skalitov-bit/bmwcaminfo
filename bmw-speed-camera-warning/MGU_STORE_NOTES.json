@@ -1,6 +1,6 @@
 {
-  "version": "0.9.124",
-  "ru": "Более плавное движение карты и быстрый отклик меню. В отчёте появились частота кадров, время отрисовки и задержки графики.",
-  "en": "Smoother map movement and faster menu response. Diagnostics now include frame rate, drawing time and graphics delays.",
-  "de": "Flüssigere Kartenbewegung und schnellere Menüreaktion. Der Diagnosebericht enthält Bildrate, Zeichenzeit und Verzögerungen der Grafik."
+  "version": "0.9.125",
+  "ru": "Восстановлена версия приложения 0.9.123 из-за задержек карты и зависания баннеров в 0.9.124. Обновление устанавливается поверх 0.9.124.",
+  "en": "Restores the app from 0.9.123 following reports of map lag and frozen alerts in 0.9.124. Install directly over 0.9.124.",
+  "de": "Stellt die App aus 0.9.123 wieder her, da in 0.9.124 Karten und Warnanzeigen hängen bleiben konnten. Direkt über 0.9.124 installierbar."
 }

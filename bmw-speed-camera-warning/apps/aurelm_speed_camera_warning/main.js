@@ -44,7 +44,6 @@ const {gpsHealth}=require('./notification-rules');
 const {gpsMessage}=require('./gps-message');
 const {BackgroundNotification,RhmiPopupTransport}=require('./background-notification');
 const {monotonicMs}=require('./ring-pulse');
-const {clipSegment}=require('./map-projection');
 const {distanceToCamera}=require('./camera-index');
 const CITY_LABELS={'yoshkar-ola':'Йошкар-Ола','mari-el':'Республика Марий Эл',moscow:'Москва',sochi:'Сочи'};
 const REFRESH_INTERVAL_MS=21600000,W=1600,H=520;
@@ -77,16 +76,9 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const store=new CameraStore({dataDir,bundledDir:__dirname,log:m=>log.info(m),canActivate:()=>!notificationSession.pendingEnd&&!Object.values(mapcamWarnings.states).some(s=>s.phase==='section'&&(s.camera.averageControl||s.camera.mapcamTypeCode===4))});let database=(await store.loadLocal()).database;
  let cameraIndex=database,displayCache=null,mapPulseVisible=false,radarCamera=null;
  let mainScreenVisible=typeof ui.isVisible==='function'&&ui.isVisible('MAIN');
- const graphics=new (require('./graphics-performance').GraphicsPerformance)(ctx.display);
- const frames=new (require('./frame-scheduler').FrameScheduler)({
-  performance:graphics,visible:()=>mainScreenVisible,mode:currentRenderMode,moving:mapMoving,delay:setTimeout,
-  animated:()=>animatedScreen()||view==='RADAR'&&presentation,view:()=>activeDialog()||view,
-  render,warn:message=>log.warn(message)
- });
  let mapPreview=null,mapHintUntil=0;
- const cameraLayer=new (require('./map-layers').CameraLayer)();
  const cityMaps=new CityMapStore(dataDir,{requireHddNotice:true}),cityRoadRenderer=new CityMapRenderer();
- const cityMapPanel=new CityMapPanel(cityMaps,()=>frames.input(),()=>openView('SETTINGS'),e=>{
+ const cityMapPanel=new CityMapPanel(cityMaps,renderSafe,()=>openView('SETTINGS'),e=>{
   // Preview never replaces a live fix or moves the warning database cache.
   mapPreview={lat:(e.bbox[1]+e.bbox[3])/2,lon:(e.bbox[0]+e.bbox[2])/2,name:e.name};view='MAP';renderSafe();
  });
@@ -133,11 +125,11 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  // Rendering and all input paths must agree on the topmost modal. HDD
  // discovery can complete while first-run language selection is still visible.
  function activeDialog(){return languageFirst||view==='LANGUAGE'?'language':cityMaps.notice?'hdd':view==='SUPPORT'?'support':exclusionPanel.dialog?'exclusion':null;}
- function bindAction(id,fn){const guarded=()=>{if(!activeDialog()&&view!=='ADD_COORDS')return frames.interact(fn);};actionHandlers[id]=guarded;if(nativeActionIds.includes(id))ui.onClick(id,guarded);}
+ function bindAction(id,fn){const guarded=()=>{if(!activeDialog()&&view!=='ADD_COORDS')return fn();};actionHandlers[id]=guarded;if(nativeActionIds.includes(id))ui.onClick(id,guarded);}
  function pageTarget(cv,x,y,w,h,run,key){if(cv.recording===true&&typeof cv.target==='function')cv.target(x,y,w,h,command=>{
   const owner=key.indexOf('language-')===0?'language':key.indexOf('hdd-transfer-')===0?'hdd':
    key.indexOf('support-')===0?'support':key.indexOf('exclusion-')===0?'exclusion':null;
-  if(activeDialog()===owner)return frames.interact(()=>key==='map-control'?run(command):run());
+  if(activeDialog()===owner)return key==='map-control'?run(command):run();
  },key,0);}
  // Actions live on the page. MAIN has no native RHMI bar in app.json.
  // Only bind/hide controls actually declared by an older runtime, if present.
@@ -229,7 +221,6 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  roadGuidance.configure(mapcamOptions());
  const notificationSession=new NotificationSession(voice,mapcamOptions);
  const audioDiagnostics=new (require('./audio-diagnostics').AudioDiagnostics)(()=>renderSafe(),{dataDir,appVersion:APP_VERSION,moving:()=>!!(mapcamFreshFix(fix,Date.now())&&fix.speedKmh>3||vehicleSpeed.snapshot().valid&&vehicleSpeed.snapshot().speedKmh>3),
-  graphicsReport:()=>graphics.report(),
   gpsReport:()=>gps.diagnosticReport(Date.now(),fix),
   storageReport:async()=>{
    const report=await cityMaps.storage.report();
@@ -319,9 +310,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const ln=(cv,a,b,w,c)=>cv.line(a[0],a[1],b[0],b[1],w,c);
 
  function clipMapLine(a,b){
-  const left=MAP.x+12,top=MAP.y+42,right=MAP.x+MAP.w-12,bottom=MAP.y+MAP.h-12;
-  if(a[0]>=left&&a[0]<=right&&a[1]>=top&&a[1]<=bottom&&b[0]>=left&&b[0]<=right&&b[1]>=top&&b[1]<=bottom)return [a,b];
-  return clipSegment(a,b,left,top,right,bottom);
+  return require('./map-projection').clipSegment(a,b,MAP.x+12,MAP.y+42,MAP.x+MAP.w-12,MAP.y+MAP.h-12);
  }
  function pin(cv,x,y,sel){
   const pulse=sel?(1-Math.cos(monotonicMs()*2*Math.PI/1400))/2:0;
@@ -365,12 +354,8 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   for(let x=MAP.x+40;x<MAP.x+MAP.w;x+=80)ln(cv,[x,MAP.y+8],[x,MAP.y+MAP.h-8],1,C.grid);
   for(let y=MAP.y+30;y<MAP.y+MAP.h;y+=60)ln(cv,[MAP.x+8,y],[MAP.x+MAP.w-8,y],1,C.grid);
   const roadReader=cityMaps.reader&&cityMaps.reader.contains(center)?cityMaps.reader:null;
-  if(roadReader){
-   const start=monotonicMs();
-   cityRoadRenderer.draw(cv,roadReader,center,scale,heading,MAP,xy,clipMapLine,txt);
-   graphics.metrics.roadMs.add(monotonicMs()-start);
-   if(cityRoadRenderer.reused)graphics.counts.roadHits++;
-  }else cityRoadRenderer.clear();
+  if(roadReader)cityRoadRenderer.draw(cv,roadReader,center,scale,heading,MAP,xy,clipMapLine,txt);
+  else cityRoadRenderer.window=null;
   (city==='yoshkar-ola'?cityMap.roads:[]).forEach(r=>{
    const a=xy(r[1],r[2],center,scale),b=xy(r[3],r[4],center,scale);
    if(Math.max(a[0],b[0])<MAP.x||Math.min(a[0],b[0])>MAP.x+MAP.w||Math.max(a[1],b[1])<MAP.y||Math.min(a[1],b[1])>MAP.y+MAP.h)return;
@@ -403,26 +388,21 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
    }
   }
   if(line)drawLine(line,p=>xy(p.lat,p.lon),clipMapLine,(a,b,w,c)=>ln(cv,a,b,w,c),pose);
-  const cameraStart=monotonicMs(),selectedId=selection.camera&&selection.camera.id,current=notificationSession.current;
-  if(cameraLayer.prepare(selection.rows,center,scale,heading,MAP,xy,selectedId,current&&current.camera.id))graphics.counts.cameraHits++;
-  let selectedPoint=null;
-  for(const item of cameraLayer.points){
-   if(!item.visible)continue;
-   if(item.camera.id===selectedId)selectedPoint=item.p;
-   else pin(cv,item.p[0],item.p[1],false);
-  }
+  const selectedId=selection.camera&&selection.camera.id;let selectedPoint=null;const visiblePoints=[];
+  selection.rows.forEach(c=>{const p=xy(c.lat,c.lon,center,scale);if(p[0]>=MAP.x+14&&p[0]<=MAP.x+MAP.w-14&&p[1]>=MAP.y+54&&p[1]<=MAP.y+MAP.h-14){visiblePoints.push({camera:c,p});if(c.id===selectedId)selectedPoint=p;else pin(cv,p[0],p[1],false);}});
   mapPulseVisible=!!selectedPoint;
   // Draw selection last so nearby cameras cannot hide its pulse.
   if(selectedPoint)pin(cv,selectedPoint[0],selectedPoint[1],true);
   // Keep the new bottom edge legible even in a dense camera cluster.
   const credit=roadReader?'OpenStreetMap contributors / ODbL 1.0':mapOrientation.position?'СХЕМА ТРАЕКТОРИИ / КАРТА ГОРОДА НЕ УСТАНОВЛЕНА':'КАРТЫ ГОРОДОВ: НАСТРОЙКИ';
   const creditWidth=roadReader?286:mapOrientation.position?360:212;
-  const labels=[
+  const current=notificationSession.current,labels=[
    {x:MAP.x+10,y:MAP.y+MAP.h-34,w:creditWidth,h:32},
    {x:ZOOM_BUTTONS[0].x-4,y:ZOOM_BUTTONS[0].y-4,w:72,h:144}
   ];
-  cameraLayer.sorted.forEach(({camera:c,p,visible})=>{
-   if(!visible)return;
+  const priority=c=>current&&current.camera.id===c.id?0:c.id===selectedId?1:2;
+  visiblePoints.sort((a,b)=>priority(a.camera)-priority(b.camera)||b.p[1]-a.p[1]);
+  visiblePoints.forEach(({camera:c,p})=>{
    const active=current&&current.camera.id===c.id;
    if(active)cv.arc(p[0],p[1],16,18,0,360,C.yellow);
    if(!Number.isFinite(c.limit)||c.limit<=0||labels.length>=48)return;
@@ -434,7 +414,6 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
     labels.push({x,y,w,h});cv.fillRect(x,y,w,h,'#080d12');txt(cv,String(c.limit),x+w/2,y+21,21,active?C.yellow:C.text,{align:'center'});break;
    }
   });
-  graphics.metrics.cameraMs.add(monotonicMs()-cameraStart);
   if(mapOrientation.position&&!mapPreview){const p=xy(center.lat,center.lon);drawGpsPointer(cv,p[0],p[1],mapcamFreshFix(fix,Date.now()));}
   cv.strokeRoundRect(MAP.x,MAP.y,MAP.w,MAP.h,0,1,'#303a46');
   txt(cv,'МАСШТАБ '+String(zoom)+'×',MAP.x+18,MAP.y+25,15,C.muted);
@@ -810,8 +789,28 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   }
  }
  function render(){syncBackgroundNotification();if(!mainScreenVisible)return;exclusionPanel.clearTargets();syncTitle();if(activeDialog()==='language')return drawLanguage();syncNativeButtons();if(activeDialog()==='hdd')return drawHddDialog();if(activeDialog()==='support')return drawSupport();if(activeDialog()==='exclusion')return drawExclusionDialog();if(view==='NOTIFICATION_TYPES')return drawTypes();if(view==='CITY_MAPS')return drawCityMaps();if(view==='HUD_POSITION')return drawHudPosition();if(view==='MOTION_DIAGNOSTICS')return drawMotionDiagnostics();if(view==='AUDIO_WIZARD')return drawAudioWizard();if(view==='AUDIO_CHANNELS')return drawAudioChannels();if(view==='RADAR')return drawRadar();if(view==='ENGINEERING')return drawSettings(engineering);if(view==='SYSTEM')return drawSystem();if(view==='ADD_COORDS')return drawCoordinateEditor();if(view==='ADD')return drawAddCamera();if(view==='MY')return drawMyCameras();if(view==='SETTINGS')return drawSettings();return drawMainMap();}
+ let renderQueued=false,renderRunning=false,renderTimer=null,lastRenderAt=0,renderCount=0;
  function animatedScreen(){return mapMoving()||mainScreenVisible&&((notificationPolicy.destination()==='canvas'&&activeAlert&&Date.now()<alertUntil)||view==='MAP'&&(mapPulseVisible||refreshBusy));}
- function renderSafe(){frames.request();}
+ function softwareScreen(){return !!(ctx.display&&typeof ctx.display.active==='function'&&!ctx.display.active('MAIN'));}
+ function renderSafe(){
+  renderQueued=true;
+  if(renderRunning||renderTimer)return;
+  // HMI must encode a whole PNG per frame. Keep animation but cap that path at 4 fps.
+  const frameMs=(animatedScreen()||view==='RADAR'&&presentation)?
+   (softwareScreen()?250:100):500;
+  const delay=Math.max(0,frameMs-(Date.now()-lastRenderAt));
+  renderTimer=setTimeout(()=>{
+   renderTimer=null;
+   if(renderRunning)return;
+   renderQueued=false;renderRunning=true;
+   const started=Date.now();
+   Promise.resolve().then(render).catch(e=>log.warn('UI_RENDER_FAILED '+String(e&&e.stack||e))).then(()=>{
+    const elapsed=Date.now()-started;lastRenderAt=mapMoving()?started:Date.now();renderRunning=false;renderCount++;
+    if(elapsed>250)log.warn('UI_RENDER_SLOW ms='+elapsed+' count='+renderCount+' view='+view);
+    if(renderQueued||mapMoving())renderSafe();
+   });
+  },delay);
+ }
  function gpsChanged(s){if(recovery.tick())return;const previousHealth=gpsHealth(fix,Date.now()),hadAlert=!!activeAlert;const nextSource=s&&s.fix&&(s.fix.positionSource||'nmea');
   if(nextSource&&gps.lastAppliedSource&&nextSource!==gps.lastAppliedSource){gpsQuality.reset();resetForecast();gpsTrack=[];captureFixes=[];if(!cameraDraft||!cameraDraft.manual)cameraDraft=null;motion.reset();motion.lastGps=null;motion.previousGps=null;clearLiveAlerts();notificationSession.clear();mapcamWarnings.reset();roadGuidance.reset();}
   if(nextSource)gps.lastAppliedSource=nextSource;
@@ -950,7 +949,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   const message=updateFailure(error);refreshStatus=message.title;refreshDetails=message.lines;refreshError=true;
   log.warn('DB refresh '+String(error&&error.message||error));
  }
- async function refresh(){if(refreshInFlight)return refreshInFlight;refreshBusy=true;refreshStartedAt=monotonicMs();refreshError=false;refreshDetails=[];refreshStatus='Проверка обновлений...';renderSafe();refreshInFlight=store.refresh((state)=>{refreshStatus=state;renderSafe();}).then(r=>{database=r.database;if(r.updated){cameraIndex=database;displayCache=null;radarCamera=null;resetForecast();roadGuidance.reset();mapcamWarnings.reset();notificationSession.clear();clearLiveAlerts();refreshStatus='База обновлена';refreshError=false;}else if(r.error){showRefreshError(r.error);}else{refreshStatus=r.message||'База актуальна';refreshError=false;}renderSafe();return r;}).catch(e=>{showRefreshError(e);renderSafe();return {error:String(e)};}).then(r=>{refreshBusy=false;refreshInFlight=null;frames.immediate();return r;});return refreshInFlight;}
+ async function refresh(){if(refreshInFlight)return refreshInFlight;refreshBusy=true;refreshStartedAt=monotonicMs();refreshError=false;refreshDetails=[];refreshStatus='Проверка обновлений...';renderSafe();refreshInFlight=store.refresh((state)=>{refreshStatus=state;renderSafe();}).then(r=>{database=r.database;if(r.updated){cameraIndex=database;displayCache=null;radarCamera=null;resetForecast();roadGuidance.reset();mapcamWarnings.reset();notificationSession.clear();clearLiveAlerts();refreshStatus='База обновлена';refreshError=false;}else if(r.error){showRefreshError(r.error);}else{refreshStatus=r.message||'База актуальна';refreshError=false;}renderSafe();return r;}).catch(e=>{showRefreshError(e);renderSafe();return {error:String(e)};}).then(r=>{refreshBusy=false;refreshInFlight=null;renderSafe();return r;});return refreshInFlight;}
  const CAMERA_TYPES=['Камера скорости','Контроль светофора','Скорость + светофор'];
  let displayedRenderMode=null;
  function currentRenderMode(){return ctx.display&&typeof ctx.display.active==='function'&&ctx.display.active('MAIN')?'GPU':'PNG';}
@@ -1134,7 +1133,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   log.info('LOCAL_CAMERA_ADDED id='+id+' roadGeometry='+(road?'yes':'no')+' accuracy='+cameraDraft.accuracyM);
   addScreenActive=false;view='MY';require('./controller-navigation').focusTab(ctx.display,'MY');renderSafe();
  }
- ctx.onTap((x,y)=>frames.interact(()=>handlePageTap(x,y)));
+ ctx.onTap(handlePageTap);
  bindAction('BTN_CAMERA_MENU',()=>{if(view!=='MAP'&&view!=='ADD'&&view!=='MY'&&view!=='SETTINGS')cycleView();});
  bindAction('BTN_CAM_PREV',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){if(engineering.page==='widgets'){widgetProbe.stop();engineering.page='eng';renderSafe();}else if(engineering.page==='layers'){leaveLayers();renderSafe();}else openView('SETTINGS');return;}if(view==='SETTINGS'){return;}if(view==='ADD'){if(cameraType===1)return;cameraLimit=Math.max(20,cameraLimit-10);renderSafe();}else if(view==='MY'){deletePending=false;localCameraIndex=Math.max(0,localCameraIndex-1);renderSafe();}else{changeSelectedCamera(-1);}});
  bindAction('BTN_CAM_NEXT',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){return;}if(view==='ADD'){if(cameraType===1)return;cameraLimit=Math.min(130,cameraLimit+10);renderSafe();}else if(view==='MY'){deletePending=false;localCameraIndex=Math.min(Math.max(0,localCameras.length-1),localCameraIndex+1);renderSafe();}else{changeSelectedCamera(1);}});
@@ -1146,7 +1145,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    clusterOutput.setKombiTransparency(settings.get(k));renderSafe();return;
   }
   if(k==='kombi_target'){positionEditor.stop();clusterOutput.setKombiTarget(savedTarget());renderSafe();return;}if(k==='ui_language'){i18n.setLanguage(settings.get(k));applyNativeLanguage();renderSafe();return;}if(k.indexOf('notification_banner_type_')===0||k.indexOf('notification_voice_type_')===0){notificationSession.clear();clearLiveAlerts();updateWarnings();renderSafe();return;}if(k==='audio_force_notifications'){notificationSession.clear();beeper.stop();updateWarnings();renderSafe();return;}if(k==='notification_volume'||k==='notification_beeper'){syncBeeper();renderSafe();return;}if(k==='auto_monitor'){if(k==='auto_monitor'&&!notificationPolicy.monitoring()){radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();}syncBackgroundNotification();renderSafe();return;}if(k.indexOf('mapcam_')===0){mapcamWarnings.configure(mapcamOptions());roadGuidance.configure(mapcamOptions());clearLiveAlerts();renderSafe();return;}if(k==='city'){city=String(settings.get('city')||'russia');resetForecast();roadGuidance.reset();renderSafe();}else if(k==='camera_display'){cameraDisplayMode=String(settings.get('camera_display')||'kombi');clusterOutput.setMode(cameraDisplayMode);renderSafe();}});
- gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v)positionEditor.stop();if(!v&&engineering.page==='layers')leaveLayers();if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v){frames.pause();exclusionPanel.reset();mapMotion.reset();titleBar.hide();}notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
+ gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v)positionEditor.stop();if(!v&&engineering.page==='layers')leaveLayers();if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v){exclusionPanel.reset();mapMotion.reset();titleBar.hide();}notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
  // This timer is independent of ctx.loop(), which stops when MAIN is hidden.
  const motionTimer=setInterval(motionTick,100);
  const backgroundTimer=setInterval(()=>{
@@ -1155,13 +1154,13 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  recovery.start();
  if(ctx.app&&typeof ctx.app.on==='function'){
   ctx.app.on('appStatusProxyReady',()=>recovery.recover('СВЯЗЬ MGU'));
-  ctx.app.on('shutdown',()=>{mainScreenVisible=false;frames.pause();positionEditor.stop();widgetProbe.stop('sleep');if(displayProbe.trial)displayProbe.stop();recovery.stop();hudEditor.stop();audioWizard.stop('Выключение приложения');audioDiagnostics.stop();clearInterval(motionTimer);vehicleSpeed.close();clearInterval(backgroundTimer);clearInterval(audioHealthTimer);clearInterval(refreshTimer);audioHealth.close();gps.stop();clearLiveAlerts();store.close();resetForecast();cityMaps.close();clusterOutput.close();});
+  ctx.app.on('shutdown',()=>{positionEditor.stop();widgetProbe.stop('sleep');if(displayProbe.trial)displayProbe.stop();recovery.stop();hudEditor.stop();audioWizard.stop('Выключение приложения');audioDiagnostics.stop();clearInterval(motionTimer);vehicleSpeed.close();clearInterval(backgroundTimer);clearInterval(audioHealthTimer);clearInterval(refreshTimer);audioHealth.close();gps.stop();clearLiveAlerts();store.close();resetForecast();cityMaps.close();clusterOutput.close();});
  }
  if(typeof ctx.onLayout==='function')ctx.onLayout(()=>renderSafe());
  renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
-  if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||monotonicMs()-frames.last>=5000)renderSafe();});
- log.info('SpeedCAM 0.9.124 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
+  if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
+ log.info('SpeedCAM 0.9.125 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);
 }}).catch(e=>{
  console.error('SPEEDCAM_START_FAILED '+String(e&&e.stack||e));
  // Only the isolated worker may exit: the MainApp-owned supervisor stays alive.

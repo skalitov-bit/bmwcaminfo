@@ -65,7 +65,7 @@ class MapWidget{
   const roadText=(_,s,x,y,size,color,options)=>text(cv,s,x*K,y*K,size*K,color,{align:options.align,maxWidth:options.maxWidth*K});
   if(reader)this.roads.draw(pen,reader,position,scale,heading,area,xy,clip,roadText,
    this.hasSigns?fit.signsTop+fit.diameter+4:0,line?line.points.map(project):[project(position)]);
-  else this.roads.clear();
+  else this.roads.window=null;
   drawTrail(state.track,position,project,clip,stroke);
   if(line)drawLine(line,project,clip,stroke,null);
   function pin(c,selected){

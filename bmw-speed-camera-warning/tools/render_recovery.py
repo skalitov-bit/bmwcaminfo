@@ -195,12 +195,6 @@ def patch_mgu(raw):
 
 def patch_renderd(raw):
     s = raw.decode('utf-8')
-    # Measure real writes after unchanged-frame suppression, including focus repaints.
-    s = replace(s, 'return this._write(msg(M.FRAME, words(r.words())));',
-        """const packet = msg(M.FRAME, words(r.words()));
-        const accepted = this._write(packet);
-        this.emit('frameSent', packet.length, accepted);
-        return accepted;""")
     start = s.index("// the Store's renderer (mgu-render) first")
     end = s.index('const SOCKET = SOCKETS[0];', start)
     s = s[:start] + """// SpeedCAM uses the shared idrive7-apps service. Do not silently select the
