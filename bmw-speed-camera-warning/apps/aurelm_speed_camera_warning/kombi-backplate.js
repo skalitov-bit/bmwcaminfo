@@ -15,7 +15,8 @@ function normalizeShape(value){return value==='rounded'?'rounded':'classic';}
 // The open camera badges reach x=93.5 and the lit limit ring reaches x=358.5.
 // Keep both sides close to their respective icons without moving the text.
 const TOP=H*(1-SCALE)/2,BOTTOM=H-TOP;
-const CLASSIC={left:76,right:374,topLeft:130,topRight:330,top:TOP,bottom:BOTTOM};
+const BASE_LEFT=(W-318)/2,TOP_LEFT=(W-200)/2;
+const CLASSIC={left:BASE_LEFT,right:W-BASE_LEFT,topLeft:TOP_LEFT,topRight:W-TOP_LEFT,top:TOP,bottom:BOTTOM};
 const ROUNDED={left:89,right:363,radius:18,top:TOP,bottom:BOTTOM};
 function plateBounds(shape){return shape==='rounded'?ROUNDED:CLASSIC;}
 function rectanglePoints(){
@@ -30,14 +31,14 @@ function rectanglePoints(){
 }
 function roundedPoints(){
  const out=[];
- const curve=(a,b,c,d)=>{for(let j=0;j<=32;j++){const t=j/32,u=1-t;out.push([0,1].map(k=>u*u*u*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t*t*t*d[k]));}};
- const {left,right,topLeft,topRight}=CLASSIC;
- // The lower curves follow the icon envelopes. Mirror the upper shoulders
- // where the stripe fades out, so both tips retain identical coverage.
- curve([left,BOTTOM],[85,36],[91,TOP+21],[111,TOP+6]);
- curve([111,TOP+6],[119,TOP],[124,TOP],[topLeft,TOP]);
- curve([topRight,TOP],[336,TOP],[341,TOP],[349,TOP+6]);
- curve([349,TOP+6],[360,TOP+14.25],[356,36],[right,BOTTOM]);
+ const {left,topLeft}=CLASSIC;
+ // One cubic per side. Both control points lie on the top edge, so
+ // the curve meets the straight section with zero slope and curvature.
+ for(let i=64;i>=0;i--){
+  const t=i/64,u=1-t;
+  out.push([u*u*u*topLeft+3*u*u*t*98+3*u*t*t*87+t*t*t*left,TOP+(BOTTOM-TOP)*t*t*t]);
+ }
+ for(let i=out.length-1;i>=0;i--)out.push([W-out[i][0],out[i][1]]);
  return out;
 }
 function layout(targets,target,position){

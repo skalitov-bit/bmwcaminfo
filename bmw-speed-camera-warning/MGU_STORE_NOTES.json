@@ -1,6 +1,6 @@
 {
-  "version": "0.9.129",
-  "ru": "Для баннера на приборной панели можно выбрать стандартную подложку или прямоугольную со скруглёнными углами. Обе стали уже. Выбранная форма сохраняется.",
-  "en": "Choose the original shape or a rounded rectangle for the instrument cluster banner. Both backgrounds are narrower. Your selection is saved.",
-  "de": "Für das Warnbanner im Kombiinstrument stehen die bisherige Form und ein Rechteck mit abgerundeten Ecken zur Wahl. Beide Hintergründe sind schmaler. Die Auswahl wird gespeichert."
+  "version": "0.9.131",
+  "ru": "Стандартная подложка баннера на приборной панели стала симметричной. Верхние углы скруглены плавнее, основание расширено с 298 до 318 пикселей.",
+  "en": "The standard instrument cluster banner now has a symmetrical background with smoother upper corners. The base is 318 pixels wide, up from 298.",
+  "de": "Der Standardhintergrund des Warnbanners im Kombiinstrument ist jetzt symmetrisch. Die oberen Ecken sind sanfter abgerundet. Die Unterkante ist jetzt 318 statt 298 Pixel breit."
 }

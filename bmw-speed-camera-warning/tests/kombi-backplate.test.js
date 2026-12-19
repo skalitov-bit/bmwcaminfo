@@ -10,21 +10,30 @@ assert(at(230,125)[0]<10,'No red bottom border');
 assert(at(230,126.5)[0]<10,'No antialias red fringe at the open bottom edge');
 assert.strictEqual(at(230,130)[3],0,'Agreed reduced height');
 assert.strictEqual(at(20,60)[3],0,'Agreed reduced width');
-assert.strictEqual(at(84,60)[3],0,'The old side sample is outside the narrower plate');
-assert.strictEqual(at(86,60)[3],153,'Side is translucent background without a red border');
-assert(at(86,60)[0]<40,'No red accent on the side');
+assert.strictEqual(at(81,60)[3],0,'Outside the curved side');
+assert.strictEqual(at(83,60)[3],153,'Side is translucent background without a red border');
+assert(at(83,60)[0]<40,'No red accent on the side');
 function span(y){
  const xs=[];
  for(let x=0;x<backing.W;x+=1/backing.S)if(at(x,y)[3]>35)xs.push(x);
  return [xs[0],xs[xs.length-1]];
 }
-assert.deepStrictEqual(span(7),[124,335.5],'Shoulders meet the centred stripe');
-assert.deepStrictEqual(span(8),[119.5,340],'The shoulders widen symmetrically');
-assert.deepStrictEqual(span(126),[76,373.5],'298 px tapered base');
+assert.deepStrictEqual(span(7),[119,340.5],'Shoulders meet the centred stripe');
+assert.deepStrictEqual(span(8),[112,347.5],'The shoulders widen symmetrically');
+assert.deepStrictEqual(span(126),[71,388.5],'318 px tapered base');
 assert(at(120,8)[0]<at(140,8)[0]&&at(140,8)[0]<at(230,8)[0],'Upper accent fades towards the shoulder');
-assert(at(121,8)[0]>40&&at(121,8.5)[0]<40&&at(230,9.5)[0]>200,'Upper accent narrows at its ends');
+assert(at(121,7.5)[0]>40&&at(121,8)[0]<40&&at(230,9.5)[0]>200,'Upper accent narrows at its ends');
 assert.strictEqual(at(78,60)[3],0,'Upper shoulders are inset');
 assert(at(78,120)[3]>0,'Backing widens towards the bottom');
+// Catch skew between the shoulders and base, including subpixel edges.
+for(const progress of [0,.37,1]){
+ const frame=backing.makePixels(progress,undefined,40,'classic');
+ for(let y=0;y<backing.IH;y++)for(let x=0;x<backing.IW/2;x++){
+  const i=y*backing.IW;
+  if(frame.readUInt32LE((i+x)*4)!==frame.readUInt32LE((i+backing.IW-1-x)*4))
+   assert.fail('Asymmetric classic plate at '+x+','+y+' progress '+progress);
+ }
+}
 for(const dims of [[1088,480],[1280,480],[1440,540]]){
  const pos=backing.layout('map:'+dims[0]+'x'+dims[1]+',hud:800x480');
  assert.strictEqual(pos.x+pos.w/2,dims[0]/2-3);assert.strictEqual(pos.y+pos.h,dims[1]);assert(pos.reported);
@@ -83,7 +92,9 @@ const ring=api.ringGeometry('map');
 clearance(api.makeRing(),ring.w*2,40+2*ring.x,18+2*ring.y);
 for(const {shape,gap} of outlines){
  console.log(shape,'side gaps in px',gap);
- assert(gap.every(n=>n>=3 && n<=5),'Tight clearance on both sides: '+shape);
+ // The badges extend farther from centre than the fixed speed ring.
+ // Lock both clearances so the classic shape cannot drift to one side.
+ assert.deepStrictEqual(gap,shape==='classic'?[6.5,20.5]:[4.5,5],'Icon clearance: '+shape);
 }
 const o=new api.CameraClusterOutput({kombiTarget:'map',mode:'both'});
 const e={camera:{id:'camera',limit:60,camera_model:'СТРЕЛКА'},distanceM:1000,type:'speeding',speedKmh:90};
