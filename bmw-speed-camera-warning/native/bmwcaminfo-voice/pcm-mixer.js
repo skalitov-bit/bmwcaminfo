@@ -3,12 +3,12 @@
 const RATE=24000, DUCK=require('./mixer-settings').DEFAULTS.duck/100;
 class PcmMixer {
  constructor(pulse,options){
-  options=options||{};this.clean=!!options.clean;this.pulse=pulse;this.getPulse=options.getPulse||(()=>this.pulse);this.now=options.now||Date.now;
+  options=options||{};this.clean=!!options.clean;this.pro=!!options.pro;this.toneLimit=1;this.pulse=pulse;this.getPulse=options.getPulse||(()=>this.pulse);this.now=options.now||Date.now;
   this.getMix=options.getMix||(()=>require('./mixer-settings').DEFAULTS);this.diagnostics=!!options.diagnostics;this.resetSignalStats();
   this.beep=null;this.lastBeat=-Infinity;this.clock=0;this.tails=[];
   this.jobs=[];this.completed=[];this.speech=null;this.gain=1;this.limiter=1;
  }
- resetSignalStats(){this.signal={frames:0,voicePeak:0,beeperPeak:0,mixPeak:0,outputPeak:0,voiceSourceFullScaleSamples:0,beeperSourceFullScaleSamples:0,overFullScaleSamples:0,limitedSamples:0,minLimiterGain:1,outputSaturatedSamples:0,maxVoiceQueue:0,maxBeepTails:0};}
+ resetSignalStats(){this.signal={frames:0,voicePeak:0,beeperPeak:0,mixPeak:0,outputPeak:0,voiceSourceFullScaleSamples:0,beeperSourceFullScaleSamples:0,overFullScaleSamples:0,limitedSamples:0,minLimiterGain:1,outputSaturatedSamples:0,maxVoiceQueue:0,maxBeepTails:0};if(this.pro)Object.assign(this.signal,{toneLimitedSamples:0,minToneGain:1,voiceCeilingSamples:0});}
  signalStats(){return Object.assign({},this.signal);}
  set(request,owner){
   const i=request.intervalMs,v=request.volume;
@@ -60,7 +60,19 @@ class PcmMixer {
     if(j.pos>=j.pcm.length/2){this.speech=null;this.completed.push(j);}
    }
    // Single-stream output: combine in floating point before the only S16 quantization.
-   if(this.clean){v*=.80;b*=.45;}
+   if(this.pro){
+    // Use the headroom on the side of the waveform the tone is pushing towards.
+    if(Math.abs(v)>.96){v=Math.sign(v)*.96;if(this.diagnostics)this.signal.voiceCeilingSamples++;}
+    b*=.60;
+    const tone=b*this.gain,room=.96-(tone<0?-v:v);
+    const limit=tone===0?1:Math.min(1,room/Math.abs(tone));
+    this.toneLimit=Math.min(limit,this.toneLimit+1/(RATE*.10));
+    b*=this.toneLimit;
+    if(this.diagnostics&&this.toneLimit<1){
+     this.signal.toneLimitedSamples++;
+     this.signal.minToneGain=Math.min(this.signal.minToneGain,this.toneLimit);
+    }
+   }else if(this.clean){v*=.80;b*=.45;}
    const sum=v+b*this.gain, needed=Math.min(1,0.96/Math.max(0.000001,Math.abs(sum)));
    this.limiter=Math.min(needed,this.limiter+1/(RATE*0.1));
    const sample=Math.round(sum*this.limiter*32767);

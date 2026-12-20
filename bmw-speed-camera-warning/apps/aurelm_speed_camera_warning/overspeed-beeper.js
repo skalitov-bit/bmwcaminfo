@@ -17,7 +17,8 @@ function approachBeep(state,speedKmh,volume,forceAudio,mode){
  const rear=state&&state.phase==='rear'&&hasRearControl(c)&&state.distanceM<REAR_DISTANCE_M;
  if((mode==='off'&&forceAudio!==true)||!c||
     (!['point','section'].includes(state.phase)&&!rear)||!Number.isFinite(state.distanceM)||state.distanceM<0)return null;
- if(forceAudio!==true&&(!controlsSpeed(c)||!Number.isFinite(c.limit)||c.limit<=0||!Number.isFinite(speed)||speed-c.limit<=20))return null;
+ // Always applies to the current warning only. It never forces a voice announcement.
+ if(forceAudio!==true&&mode!=='always'&&(!controlsSpeed(c)||!Number.isFinite(c.limit)||c.limit<=0||!Number.isFinite(speed)||speed-c.limit<=20))return null;
  const raw=volume===undefined||volume===null||volume===''?100:Number(volume);
  const level=Number.isFinite(raw)?Math.max(0,Math.min(100,Math.round(raw/10)*10)):100;
  return level?{cameraId:String(c.id),intervalMs:intervalFor(rear?0:state.distanceM),distanceM:state.distanceM,volume:level}:null;

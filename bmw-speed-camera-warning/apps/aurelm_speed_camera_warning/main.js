@@ -73,17 +73,27 @@ mgu.run({async start(ctx){
  i18n.setLanguage(settings.get('ui_language'));
  let languageFirst=!['ru','en','de'].includes(settings.get('ui_language')),languageReturn='SETTINGS';
 uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet({timeout:3500}).then(ok=>log.info('UPLINK_HTTPS_PROBE '+(ok?'online':'offline')+'; '+uplink.describe())).catch(e=>log.warn('UPLINK_PROBE_ERROR '+e));let city=String(settings.get('city')||'russia'),view='MAP',zoom=2.5,zoomIndex=ZOOM_STEPS.indexOf(2.5),fix=null,cameraDisplayMode=String(settings.get('camera_display')||'kombi'),gpsStatus={state:'starting',errorCode:null,eventsReceived:0,invalidEvents:0},lastAlert='Нет предупреждений',alertUntil=0,activeAlert=null;
- const store=new CameraStore({dataDir,bundledDir:__dirname,log:m=>log.info(m),canActivate:()=>!notificationSession.pendingEnd&&!Object.values(mapcamWarnings.states).some(s=>s.phase==='section'&&(s.camera.averageControl||s.camera.mapcamTypeCode===4))});let database=(await store.loadLocal()).database;
+ let manualRefresh=false;
+ const updateClock=new (require('./update-clock').UpdateClock)({
+  dataDir,log:m=>log.info(m),change:()=>renderSafe(),
+  canAsk:kind=>{
+   if(!mainScreenVisible||view!==(kind==='maps'?'CITY_MAPS':'MAP')||languageFirst||cityMaps.notice||exclusionPanel.dialog)return false;
+   const car=vehicleSpeed.snapshot();
+   return !(car.valid&&car.speedKmh>=1||mapcamFreshFix(fix,Date.now())&&fix.speedKmh>=1);
+  }
+ });
+ const store=new CameraStore({dataDir,updateClock,interactive:()=>manualRefresh,bundledDir:__dirname,log:m=>log.info(m),canActivate:()=>!notificationSession.pendingEnd&&!Object.values(mapcamWarnings.states).some(s=>s.phase==='section'&&(s.camera.averageControl||s.camera.mapcamTypeCode===4))});let database=(await store.loadLocal()).database;
  let cameraIndex=database,displayCache=null,mapPulseVisible=false,radarCamera=null;
  let mainScreenVisible=typeof ui.isVisible==='function'&&ui.isVisible('MAIN');
  let mapPreview=null,mapHintUntil=0;
- const cityMaps=new CityMapStore(dataDir,{requireHddNotice:true}),cityRoadRenderer=new CityMapRenderer();
+ const cityMaps=new CityMapStore(dataDir,{requireHddNotice:true,updateClock}),cityRoadRenderer=new CityMapRenderer();
  const cityMapPanel=new CityMapPanel(cityMaps,renderSafe,()=>openView('SETTINGS'),e=>{
   // Preview never replaces a live fix or moves the warning database cache.
   mapPreview={lat:(e.bbox[1]+e.bbox[3])/2,lon:(e.bbox[0]+e.bbox[2])/2,name:e.name};view='MAP';renderSafe();
  });
  const hddDialog=new (require('./city-map-hdd-dialog').CityMapHddDialog)(cityMaps);
  cityMaps.on('change',()=>{if(mainScreenVisible)renderSafe();});
+ function drawClockDialog(){const cv=ctx.canvas(W,H).clear(C.bg);updateClock.draw(cv,style,pageTarget);return presentImage('MAIN_GFX',cv);}
  function drawHddDialog(){const cv=ctx.canvas(W,H).clear(C.bg);hddDialog.draw(cv,style,pageTarget);return presentImage('MAIN_GFX',cv);}
  cityMapPanel.bindNavigation(ctx.display,()=>!activeDialog()&&view==='CITY_MAPS'&&mainScreenVisible);
  if(typeof ctx.onScroll==='function')ctx.onScroll(dy=>!activeDialog()&&view==='CITY_MAPS'&&cityMapPanel.scrollPixels(dy));
@@ -124,10 +134,10 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  require('./display-recovery-menu').install(ctx);
  // Rendering and all input paths must agree on the topmost modal. HDD
  // discovery can complete while first-run language selection is still visible.
- function activeDialog(){return languageFirst||view==='LANGUAGE'?'language':cityMaps.notice?'hdd':view==='SUPPORT'?'support':exclusionPanel.dialog?'exclusion':null;}
+ function activeDialog(){return languageFirst||view==='LANGUAGE'?'language':cityMaps.notice?'hdd':updateClock.pending?'date-get':view==='SUPPORT'?'support':exclusionPanel.dialog?'exclusion':null;}
  function bindAction(id,fn){const guarded=()=>{if(!activeDialog()&&view!=='ADD_COORDS')return fn();};actionHandlers[id]=guarded;if(nativeActionIds.includes(id))ui.onClick(id,guarded);}
  function pageTarget(cv,x,y,w,h,run,key){if(cv.recording===true&&typeof cv.target==='function')cv.target(x,y,w,h,command=>{
-  const owner=key.indexOf('language-')===0?'language':key.indexOf('hdd-transfer-')===0?'hdd':
+  const owner=key.indexOf('date-get-')===0?'date-get':key.indexOf('language-')===0?'language':key.indexOf('hdd-transfer-')===0?'hdd':
    key.indexOf('support-')===0?'support':key.indexOf('exclusion-')===0?'exclusion':null;
   if(activeDialog()===owner)return key==='map-control'?run(command):run();
  },key,0);}
@@ -180,7 +190,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
  const stressApi=require('./graphics-stress');
  const stress=new stressApi.GraphicsStress({
   output:clusterOutput,refresh:renderSafe,
-  audio:{getVolume:()=>settings.get('notification_volume')},
+  audio:{getVolume:()=>settings.get('notification_volume'),prewarm:()=>audioHealth.prewarm()},
   visible:()=>mainScreenVisible&&view==='ENGINEERING'&&engineering.page==='stress'&&!activeDialog()&&
    (!ctx.display||(!ctx.display.blocked&&!ctx.display.rendererSuspended&&(!ctx.display._shown||ctx.display._shown()))),
   safe:()=>stressApi.zero(vehicleSpeed.snapshot(),mapcamFreshFix(fix,Date.now())?fix:null),
@@ -253,7 +263,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
    return report;
   },
   testDisplays:()=>displayProbe.run(),stopDisplays:()=>displayProbe.stop(),closeDisplayReport:()=>{view='ENGINEERING';renderSafe();},back:()=>{view='ENGINEERING';renderSafe();},
-  getVolume:()=>Number(settings.get('notification_volume')),getForceAudio:forceAudioEnabled,setForceAudio:enabled=>settings.set('audio_force_notifications',enabled?'on':'off'),
+  onSaved:()=>audioHealth.poll(),getVolume:()=>Number(settings.get('notification_volume')),getForceAudio:forceAudioEnabled,setForceAudio:enabled=>settings.set('audio_force_notifications',enabled?'on':'off'),
   displayReport:()=>require('./diagnostic-report-view').displayReport(clusterOutput.cr,{appVersion:APP_VERSION,outputMode:cameraDisplayMode,
    lastCombinedTest:displayProbe.last,clusterService:{saved:savedTarget(),verified:!!clusterOutput.slotVerified,message:layerMessage},kombiTarget:clusterOutput.kombiTarget,slot105Route:clusterOutput.kombiTarget==='slot105'?clusterOutput.slotRoute||null:null,slot103Route:clusterOutput.kombiTarget==='slot103'?clusterOutput.slotRoute||null:null,
    kombiTransparency:clusterOutput.kombiTransparency,kombiShape:clusterOutput.kombiShape,banner:clusterOutput.kombiLayout(),
@@ -274,7 +284,7 @@ uplink.init(dataDir);log.info('UPLINK '+uplink.describe());uplink.checkInternet(
   {key:'banner_types',label:'Баннер',values:['select'],labels:['Выбрать типы']},
   {key:'voice_types',label:'Голосовые уведомления',values:['select'],labels:['Выбрать типы']},
   {key:'mapcam_voice',label:'Голос',default:'speeding',values:['always','speeding','off'],labels:['Каждая камера','Только при превышении','Выключен']},
-  {key:'notification_beeper',label:'Бипер',default:'auto',values:['auto','off'],labels:['Авто','Выключен']},
+  {key:'notification_beeper',label:'Бипер',default:'auto',values:['auto','off','always'],labels:['Авто','Выключен','Всегда']},
   {key:'beeper_sound',label:'Звук бипера',values:['select'],labels:['Выбрать из списка']},
   {key:'notification_volume',label:'Громкость',values:VOLUME_LEVELS,labels:['Тихо','Умеренно','Средне','Громко','Максимум']},
   {key:'mapcam_excess',label:'Порог превышения',values:['0','10','18','20'],labels:['Лимит камеры','Лимит + 10 км/ч','Лимит + 18 км/ч','Лимит + 20 км/ч']},
@@ -797,7 +807,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   const selection=mapSnapshot();drawMap(cv,selection);drawPanel(cv,selection);drawZoomButtons(cv);drawTabs(cv,'MAP');
   pageTarget(cv,MAP.x+5,MAP.y+3,166,35,mapControl,'map-control');
   const b=REFRESH_BUTTON;
-  pageTarget(cv,b.x,b.y,b.w,b.h,()=>{if(view==='MAP')return refresh();},'map-refresh');
+  pageTarget(cv,b.x,b.y,b.w,b.h,()=>{if(view==='MAP')return refresh(true);},'map-refresh');
   return ui.image('MAIN_GFX',cv);
  }
  function syncNativeButtons(){
@@ -808,7 +818,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    if(typeof ui[method]==='function')Promise.resolve(ui[method](id,!hidden)).catch(e=>log.warn('BUTTON_STATE_FAILED '+id+' '+String(e)));
   }
  }
- function render(){syncBackgroundNotification();if(!mainScreenVisible)return;exclusionPanel.clearTargets();syncTitle();if(activeDialog()==='language')return drawLanguage();syncNativeButtons();if(activeDialog()==='hdd')return drawHddDialog();if(activeDialog()==='support')return drawSupport();if(activeDialog()==='exclusion')return drawExclusionDialog();if(view==='NOTIFICATION_TYPES')return drawTypes();if(view==='CITY_MAPS')return drawCityMaps();if(view==='HUD_POSITION')return drawHudPosition();if(view==='MOTION_DIAGNOSTICS')return drawMotionDiagnostics();if(view==='AUDIO_WIZARD')return drawAudioWizard();if(view==='AUDIO_CHANNELS')return drawAudioChannels();if(view==='RADAR')return drawRadar();if(view==='ENGINEERING')return drawSettings(engineering);if(view==='SYSTEM')return drawSystem();if(view==='ADD_COORDS')return drawCoordinateEditor();if(view==='ADD')return drawAddCamera();if(view==='MY')return drawMyCameras();if(view==='SETTINGS')return drawSettings();return drawMainMap();}
+ function render(){syncBackgroundNotification();if(!mainScreenVisible)return;exclusionPanel.clearTargets();syncTitle();if(activeDialog()==='language')return drawLanguage();syncNativeButtons();if(activeDialog()==='hdd')return drawHddDialog();if(activeDialog()==='date-get')return drawClockDialog();if(activeDialog()==='support')return drawSupport();if(activeDialog()==='exclusion')return drawExclusionDialog();if(view==='NOTIFICATION_TYPES')return drawTypes();if(view==='CITY_MAPS')return drawCityMaps();if(view==='HUD_POSITION')return drawHudPosition();if(view==='MOTION_DIAGNOSTICS')return drawMotionDiagnostics();if(view==='AUDIO_WIZARD')return drawAudioWizard();if(view==='AUDIO_CHANNELS')return drawAudioChannels();if(view==='RADAR')return drawRadar();if(view==='ENGINEERING')return drawSettings(engineering);if(view==='SYSTEM')return drawSystem();if(view==='ADD_COORDS')return drawCoordinateEditor();if(view==='ADD')return drawAddCamera();if(view==='MY')return drawMyCameras();if(view==='SETTINGS')return drawSettings();return drawMainMap();}
  let renderQueued=false,renderRunning=false,renderTimer=null,lastRenderAt=0,renderCount=0;
  function animatedScreen(){return stress.running||mapMoving()||mainScreenVisible&&((notificationPolicy.destination()==='canvas'&&activeAlert&&Date.now()<alertUntil)||view==='MAP'&&(mapPulseVisible||refreshBusy));}
  function softwareScreen(){return !!(ctx.display&&typeof ctx.display.active==='function'&&!ctx.display.active('MAIN'));}
@@ -896,7 +906,13 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   const current=notificationSession.update(states,fix,mapcamWarnings.heading,events);
   const visualCurrent=notificationSession.visualCurrent,visibleCandidates=near.filter(bannerEnabled);
   radarCamera=selectRadar(visualCurrent,visibleCandidates,fix,mapcamWarnings.heading,roadGuidance,trajectory,road);
-  mapLine=forecastLine(fix,road,trajectory,visibleCandidates,mapcamOptions(),states,roadGuidance);
+  const preview={active:visualCurrent&&visualCurrent.camera&&visualCurrent.camera.id};
+  const forecastOptions=mapcamOptions();
+  // Share the road match, keeping voice-only points out of the visual forecast.
+  preview.checkAudio=!stress.running&&fix.speedKmh>0&&audioHealth.canPrewarm()&&
+   Number(settings.get('notification_volume'))>0&&(forecastOptions.forceAudio||
+    forecastOptions.voice!=='off'||settings.get('notification_beeper')!=='off');
+  mapLine=forecastLine(fix,road,trajectory,preview.checkAudio?near:visibleCandidates,forecastOptions,states,roadGuidance,preview);
   motion.anchor(radarCamera,fix);presentation=motion.value();
   events.forEach(e=>{
    if(e.type==='end')lastAlert='КОНТРОЛЬ ЗАВЕРШЁН · '+e.camera.name;
@@ -912,6 +928,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    }
    clusterOutput.sync(states);
   }else if(activeAlert){clearLiveAlerts(true,true);}
+  if(preview.audio&&!stress.running)audioHealth.prewarm();
   syncBackgroundNotification();
  }
  function handleGpsLoss(){
@@ -976,7 +993,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   const message=updateFailure(error);refreshStatus=message.title;refreshDetails=message.lines;refreshError=true;
   log.warn('DB refresh '+String(error&&error.message||error));
  }
- async function refresh(){if(refreshInFlight)return refreshInFlight;refreshBusy=true;refreshStartedAt=monotonicMs();refreshError=false;refreshDetails=[];refreshStatus='Проверка обновлений...';renderSafe();refreshInFlight=store.refresh((state)=>{refreshStatus=state;renderSafe();}).then(r=>{database=r.database;if(r.updated){cameraIndex=database;displayCache=null;radarCamera=null;resetForecast();roadGuidance.reset();mapcamWarnings.reset();notificationSession.clear();clearLiveAlerts();refreshStatus='База обновлена';refreshError=false;}else if(r.error){showRefreshError(r.error);}else{refreshStatus=r.message||'База актуальна';refreshError=false;}renderSafe();return r;}).catch(e=>{showRefreshError(e);renderSafe();return {error:String(e)};}).then(r=>{refreshBusy=false;refreshInFlight=null;renderSafe();return r;});return refreshInFlight;}
+ async function refresh(manual){if(manual===true)manualRefresh=true;if(refreshInFlight)return refreshInFlight;refreshBusy=true;refreshStartedAt=monotonicMs();refreshError=false;refreshDetails=[];refreshStatus='Проверка обновлений...';renderSafe();refreshInFlight=store.refresh((state)=>{refreshStatus=state;renderSafe();}).then(r=>{database=r.database;if(r.updated){cameraIndex=database;displayCache=null;radarCamera=null;resetForecast();roadGuidance.reset();mapcamWarnings.reset();notificationSession.clear();clearLiveAlerts();refreshStatus='База обновлена';refreshError=false;}else if(r.error){showRefreshError(r.error);}else{refreshStatus=r.message||'База актуальна';refreshError=false;}renderSafe();return r;}).catch(e=>{showRefreshError(e);renderSafe();return {error:String(e)};}).then(r=>{manualRefresh=false;refreshBusy=false;refreshInFlight=null;renderSafe();return r;});return refreshInFlight;}
  const CAMERA_TYPES=['Камера скорости','Контроль светофора','Скорость + светофор'];
  let displayedRenderMode=null;
  function currentRenderMode(){return ctx.display&&typeof ctx.display.active==='function'&&ctx.display.active('MAIN')?'GPU':'PNG';}
@@ -1020,6 +1037,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
   if(!Number.isFinite(x)||!Number.isFinite(y))return;
   if(activeDialog()==='language'){languagePanel.tap(x,y,languageFirst);return;}
   if(activeDialog()==='hdd'){hddDialog.tap(x,y);return;}
+  if(activeDialog()==='date-get'){updateClock.tap(x,y);return;}
   if(activeDialog()==='support'){supportPanel.tap(x,y);return;}
   if(activeDialog()==='exclusion'){exclusionPanel.tap(x,y);return;}
   if(exclusionPanel.tap(x,y))return;
@@ -1046,7 +1064,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    if((mapPreview||mapSelection.manualId!==null)&&x>=MAP.x+190&&x<MAP.x+420&&y>=MAP.y&&y<MAP.y+42)return mapControl();
    if(mapOrientation.position&&!mapPreview&&Math.abs(x-MAP.x-MAP.w/2)<=36&&Math.abs(y-MAP.y-MAP.h+48)<=36)return mapControl();
    const b=REFRESH_BUTTON;
-   if(x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)return refresh();
+   if(x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)return refresh(true);
    const button=ZOOM_BUTTONS.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
    if(button){changeZoom(button.step,false);return;}
    const cameraButton=CAMERA_BUTTONS.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
@@ -1166,7 +1184,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  bindAction('BTN_CAM_PREV',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){if(engineering.page==='stress'){exitStress();return;}if(engineering.page==='widgets'){widgetProbe.stop();engineering.page='eng';renderSafe();}else if(engineering.page==='layers'){leaveLayers();renderSafe();}else openView('SETTINGS');return;}if(view==='SETTINGS'){return;}if(view==='ADD'){if(cameraType===1)return;cameraLimit=Math.max(20,cameraLimit-10);renderSafe();}else if(view==='MY'){deletePending=false;localCameraIndex=Math.max(0,localCameraIndex-1);renderSafe();}else{changeSelectedCamera(-1);}});
  bindAction('BTN_CAM_NEXT',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){return;}if(view==='ADD'){if(cameraType===1)return;cameraLimit=Math.min(130,cameraLimit+10);renderSafe();}else if(view==='MY'){deletePending=false;localCameraIndex=Math.min(Math.max(0,localCameras.length-1),localCameraIndex+1);renderSafe();}else{changeSelectedCamera(1);}});
  bindAction('BTN_ZOOM',()=>{if(view==='RADAR')return;if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){openSettingsPage('alerts');return;}if(view==='ADD'){cameraType=(cameraType+1)%CAMERA_TYPES.length;renderSafe();}else if(view==='MY'){if(localCameras.length){deletePending=true;renderSafe();}}else{changeZoom(1,true);}});
- bindAction('BTN_REFRESH',()=>{if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){openSettingsPage('screens');return;}if(view==='ADD'){if(cameraDraft&&cameraDraft.manual){openCoordinates(2);return;}cameraDirection=cameraDirection==='forward'?'both':'forward';renderSafe();}else if(view==='MY'){removeSelectedCamera();}else refresh();});
+ bindAction('BTN_REFRESH',()=>{if(view==='ENGINEERING'){return;}if(view==='SETTINGS'){openSettingsPage('screens');return;}if(view==='ADD'){if(cameraDraft&&cameraDraft.manual){openCoordinates(2);return;}cameraDirection=cameraDirection==='forward'?'both':'forward';renderSafe();}else if(view==='MY'){removeSelectedCamera();}else refresh(true);});
  bindAction('BTN_VOICE_TEST',()=>{if(view==='MAP'||view==='SETTINGS')return;if(view==='ADD'){saveLocalCamera();return;}if(view==='MY'){deletePending=false;beginAddCamera();view='ADD';renderSafe();return;}testCameraOutputs();});
  settings.onChange(k=>{
   if(k==='kombi_shape'){
@@ -1176,7 +1194,7 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
    clusterOutput.setKombiTransparency(settings.get(k));renderSafe();return;
   }
   if(k==='kombi_target'){positionEditor.stop();clusterOutput.setKombiTarget(savedTarget());renderSafe();return;}if(k==='ui_language'){i18n.setLanguage(settings.get(k));applyNativeLanguage();renderSafe();return;}if(k.indexOf('notification_banner_type_')===0||k.indexOf('notification_voice_type_')===0){notificationSession.clear();clearLiveAlerts();updateWarnings();renderSafe();return;}if(k==='audio_force_notifications'){notificationSession.clear();beeper.stop();updateWarnings();renderSafe();return;}if(k==='notification_volume'||k==='notification_beeper'){syncBeeper();renderSafe();return;}if(k==='auto_monitor'){if(k==='auto_monitor'&&!notificationPolicy.monitoring()){radarCamera=null;mapcamWarnings.suspend();roadGuidance.reset();clearLiveAlerts();}syncBackgroundNotification();renderSafe();return;}if(k.indexOf('mapcam_')===0){mapcamWarnings.configure(mapcamOptions());roadGuidance.configure(mapcamOptions());clearLiveAlerts();renderSafe();return;}if(k==='city'){city=String(settings.get('city')||'russia');resetForecast();roadGuidance.reset();renderSafe();}else if(k==='camera_display'){cameraDisplayMode=String(settings.get('camera_display')||'kombi');clusterOutput.setMode(cameraDisplayMode);renderSafe();}});
- gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v){stress.stop('hidden');positionEditor.stop();}if(!v&&engineering.page==='layers')leaveLayers();if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v){exclusionPanel.reset();mapMotion.reset();titleBar.hide();}notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
+ gps.on('change',gpsChanged);gps.start();ui.onVisible((n,v)=>{if(n==='MAIN'){if(!v){stress.stop('hidden');positionEditor.stop();}if(!v&&engineering.page==='layers')leaveLayers();if(!v&&view==='HUD_POSITION'){hudEditor.stop();view='SETTINGS';}if(!v&&audioPage()){if(view==='AUDIO_WIZARD')audioWizard.stop('Приложение скрыто: тест остановлен');else audioDiagnostics.stop();view='ENGINEERING';}mainScreenVisible=!!v;if(!v){updateClock.answer(false);exclusionPanel.reset();mapMotion.reset();titleBar.hide();}notificationPolicy.setVisible(v);syncBackgroundNotification();if(v)renderSafe();}});
  // This timer is independent of ctx.loop(), which stops when MAIN is hidden.
  const motionTimer=setInterval(motionTick,100);
  const backgroundTimer=setInterval(()=>{
@@ -1185,10 +1203,10 @@ function displayModeLabel(mode){return ({kombi:'KOMBI',hud:'HUD (экспери�
  recovery.start();
  if(ctx.app&&typeof ctx.app.on==='function'){
   ctx.app.on('appStatusProxyReady',()=>recovery.recover('СВЯЗЬ MGU'));
-  ctx.app.on('shutdown',()=>{stress.stop('hidden');positionEditor.stop();widgetProbe.stop('sleep');if(displayProbe.trial)displayProbe.stop();recovery.stop();hudEditor.stop();audioWizard.stop('Выключение приложения');audioDiagnostics.stop();clearInterval(motionTimer);vehicleSpeed.close();clearInterval(backgroundTimer);clearInterval(audioHealthTimer);clearInterval(refreshTimer);audioHealth.close();gps.stop();clearLiveAlerts();store.close();resetForecast();cityMaps.close();clusterOutput.close();});
+  ctx.app.on('shutdown',()=>{updateClock.close();stress.stop('hidden');positionEditor.stop();widgetProbe.stop('sleep');if(displayProbe.trial)displayProbe.stop();recovery.stop();hudEditor.stop();audioWizard.stop('Выключение приложения');audioDiagnostics.stop();clearInterval(motionTimer);vehicleSpeed.close();clearInterval(backgroundTimer);clearInterval(audioHealthTimer);clearInterval(refreshTimer);audioHealth.close();gps.stop();clearLiveAlerts();store.close();resetForecast();cityMaps.close();clusterOutput.close();});
  }
  if(typeof ctx.onLayout==='function')ctx.onLayout(()=>renderSafe());
- renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
+ renderSafe();refresh();const refreshTimer=setInterval(refresh,REFRESH_INTERVAL_MS);ctx.loop('MAIN',10,()=>{updateClock.check();if(fix&&Date.now()-fix.timeMs>3000)handleGpsLoss();
   // Keep a recovery repaint; static pages need neither 10 Hz drawing nor PNG work.
   if(displayedRenderMode!==currentRenderMode()||animatedScreen()||view==='ENGINEERING'||view==='SYSTEM'||view==='MOTION_DIAGNOSTICS'||Date.now()-lastRenderAt>=5000)renderSafe();});
  log.info('SpeedCAM 0.9.141 started; camera sectors and control paths; GPS accuracy <=35 m; low-accuracy label >=15 m; KOMBI/HUD mode='+cameraDisplayMode);

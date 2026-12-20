@@ -1378,5 +1378,13 @@
   "ПОСЛЕ ПРОГРЕВА": "WARMSTART",
   "Загрузка графики HUD и приборки": "HUD und Kombiinstrument werden vorbereitet",
   "Графика не готова за 8 секунд": "Grafik nach 8 Sekunden nicht bereit",
-  "СТРЕСС-ТЕСТ ГРАФИКИ": "GRAFIK-STRESSTEST"
+  "СТРЕСС-ТЕСТ ГРАФИКИ": "GRAFIK-STRESSTEST",
+  "Звук выключен. Проба пропущена.": "Ton stummgeschaltet. Test übersprungen.",
+  "Только бипер. Приглушение при речи не проверялось.": "Nur Signalton. Musikabsenkung bei Ansagen wurde nicht getestet.",
+  "При включённом Overlay сама MGU может приглушать музыку даже при снятой галочке.": "Bei aktivem Overlay kann die MGU die Musik auch bei deaktivierter Option leiser stellen.",
+  "OVERLAY: ПОДКЛЮЧЕНИЕ И ОСВОБОЖДЕНИЕ": "OVERLAY: VERBINDUNG UND FREIGABE",
+  "ПРОВЕРИТЬ M4A + OVERLAY": "M4A + OVERLAY TESTEN",
+  "Всегда": "Immer",
+  "ПРИОРИТЕТ ГОЛОСА · OVERLAY": "SPRACHVORRANG · OVERLAY",
+  "Для Pulse Pro нужен звуковой сервис 0.1.61 или новее.": "Pulse Pro benötigt Sprachdienst 0.1.61 oder neuer."
 }

@@ -25,11 +25,11 @@ class OverlayProbe {
   return {sourceID:source.sourceID,sinkID:sink.sinkID,before:lists[2],carplay};
  }
  async scan(backend){
-  if(backend&&!['pulse','pulse-clean','wav48-file','wav48-live','pcm','converter','converter-stable','converter-hold','converter-reset','converter-period','alsa','file'].includes(backend))throw Error('Invalid Overlay backend');
+  if(backend&&!['pulse','pulse-clean','pulse-pro','wav48-file','wav48-live','pcm','converter','converter-stable','converter-hold','converter-reset','converter-period','alsa','file'].includes(backend))throw Error('Invalid Overlay backend');
   const p=await this.inventory();let mp;
   if(isPulse(backend)){
    const record=this.s.pulseDiagnostics={at:new Date().toISOString(),backend,experimental:true,stage:'preflight',accepted:false,hardwareAudibilityConfirmed:false};
-   try{await this.o.alsa.checkConverterStream();const runtime=new (require('./pulse-runtime').PulseRuntime)(Object.assign({},this.o,{clean:backend==='pulse-clean'}));const pulse=await runtime.check();record.runtime=pulse;record.stage='preflight-passed';return {ok:true,overlayProtocol:2,pulseProtocol:1,backend,sourceID:p.sourceID,sinkID:p.sinkID,pulse,carplayConnected:p.before.some(c=>p.carplay.includes(c.sourceID)&&connected(c)),duckingConfirmed:false};}
+   try{await this.o.alsa.checkConverterStream();const runtime=new (require('./pulse-runtime').PulseRuntime)(Object.assign({},this.o,{clean:backend==='pulse-clean'||backend==='pulse-pro',pro:backend==='pulse-pro'}));const pulse=await runtime.check();record.runtime=pulse;record.stage='preflight-passed';return {ok:true,overlayProtocol:2,pulseProtocol:1,pulseProProtocol:1,backend,sourceID:p.sourceID,sinkID:p.sinkID,pulse,carplayConnected:p.before.some(c=>p.carplay.includes(c.sourceID)&&connected(c)),duckingConfirmed:false};}
    catch(e){record.error=e.message;record.stage='preflight-failed';throw e;}
   }
   try{
@@ -60,7 +60,7 @@ class OverlayProbe {
   const converter=backend==='converter'||backend==='converter-stable'||isProfile(backend)||request&&request.probeProfile==='media-overlay-converter';
   const comparison=request&&['smartx-direct','plug-stable'].includes(request.probeProfile)&&backend==='converter-stable';
   if(request&&request.probeProfile&&!comparison&&(!converter||backend!=='alsa'))throw Error('Invalid experimental profile');
-  if(!['pulse','pulse-clean','wav48-file','wav48-live','pcm','converter','converter-stable','converter-hold','converter-reset','converter-period','alsa','file'].includes(backend)||combined&&request.kind!=='both'&&!(comparison&&request.kind==='voice'))throw Error('Invalid combined Overlay test');
+  if(!['pulse','pulse-clean','pulse-pro','wav48-file','wav48-live','pcm','converter','converter-stable','converter-hold','converter-reset','converter-period','alsa','file'].includes(backend)||combined&&request.kind!=='both'&&!(comparison&&request.kind==='voice'))throw Error('Invalid combined Overlay test');
   if(isPulse(backend))return this.testPulse(alive,language,backend);
   const wav=isWav(backend);
   if(converter)return this.testUnifiedConverter(alive,backend,comparison?request:null,language);
@@ -78,6 +78,8 @@ class OverlayProbe {
   if(!probe&&!wav&&!music.length)throw Error('No connected CarPlayMedia route on MediaSink_Front. Start CarPlay music first');
   let mp,connection=null,pendingConnect=false,failure=null,cleanup=null,observedPause=false,routePreserved=true,accepted=false,streamResult=null;
   const sample=()=>readList(this.s.cc,'listOfMainConnections');
+  const trace=require('./overlay-history').begin(this.s,backend,probe?'file-test':'channel-test',this.s.audioMix);
+  trace.route(p);
   const sameMusic=routes=>music.every(c=>routes.some(r=>r.mainConnectionID===c.mainConnectionID&&r.sourceID===c.sourceID&&r.sinkID===c.sinkID&&connected(r)));
   try{
    if(backend!=='alsa'&&backend!=='converter')mp=await this.s.createOverlayPlayer();if(!alive())throw Error('Overlay test cancelled');
@@ -88,6 +90,7 @@ class OverlayProbe {
    if(ok(r)&&!valid(r.mainConnectionID)){this.uncertain=true;throw Error('BMW accepted Overlay without a usable connection ID; restart sound service before retry');}
    if(!ok(r))throw Error('BMW rejected Overlay route: '+String(r&&r.amError));
    connection=r.mainConnectionID;
+   trace.accepted(connection);
    let ready=false;
    for(let i=0;i<15&&alive();i++){
     const routes=await sample();routePreserved=routePreserved&&sameMusic(routes);
@@ -96,6 +99,7 @@ class OverlayProbe {
     await this.sleep(150);
    }
    if(!ready||!alive())throw Error('Overlay route did not become ready or test cancelled');
+   trace.opened();
    if(probe){
     const monitor=async()=>{
      const routes=await sample();
@@ -156,6 +160,7 @@ class OverlayProbe {
   finally{
    if(pendingConnect){this.uncertain=true;cleanup='Overlay connect timed out: ownership unknown; no unrelated route touched';}
    if(connection!==null){
+    trace.releasing();
     try{
      const routes=await sample(),own=routes.find(c=>c.mainConnectionID===connection);
      if(own){
@@ -168,6 +173,7 @@ class OverlayProbe {
      routePreserved=routePreserved&&sameMusic(after);
     }catch(e){cleanup=e.message;this.uncertain=true;}
    }
+   trace.finish(failure,cleanup,this.uncertain);
    await this.dispose(mp);
   }
   this.last={at:new Date().toISOString(),instance:'OapGenericOverlay',backend,kind:combined?'both':'voice',sourceID:p.sourceID,sinkID:p.sinkID,accepted,carplayRoutePreserved:routePreserved,routeInterruptionObserved:observedPause,duckingConfirmed:false,audibleConfirmed:false,error:failure&&failure.message,cleanupError:cleanup};
@@ -184,7 +190,7 @@ class OverlayProbe {
  async testPulse(alive,language,backend='pulse'){
   if(this.uncertain)throw Error('Previous Overlay route cleanup is uncertain');
   this.last={at:new Date().toISOString(),backend,kind:'both',accepted:false,audibleConfirmed:false,duckingConfirmed:false};
-  try{const run=this.o.testPulseOutput||require('./pulse-output').testPulseOutput;const result=await run(this.s,Object.assign({},this.o,{language,clean:backend==='pulse-clean'}),alive);Object.assign(this.last,result,{accepted:true});return {ok:true,overlayProtocol:2,pulseProtocol:1,overlay:this.last,requiresListening:true};}
+  try{const run=this.o.testPulseOutput||require('./pulse-output').testPulseOutput;const result=await run(this.s,Object.assign({},this.o,{language,clean:backend==='pulse-clean'||backend==='pulse-pro',pro:backend==='pulse-pro'}),alive);Object.assign(this.last,result,{accepted:true});return {ok:true,overlayProtocol:2,pulseProtocol:1,pulseProProtocol:1,overlay:this.last,requiresListening:true};}
   catch(e){this.last.error=e.message;if(/cleanup uncertain|ownership uncertain|still present/.test(e.message)){this.uncertain=true;this.last.cleanupError=e.message;}throw e;}
  }
  async testUnifiedConverter(alive,backend,comparison,language){

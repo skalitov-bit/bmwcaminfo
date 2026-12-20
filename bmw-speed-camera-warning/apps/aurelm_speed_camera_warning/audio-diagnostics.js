@@ -1,15 +1,13 @@
 'use strict';
-const net=require('net');
+const net=require('net'),i18n=require('./i18n');
 const reportView=require('./diagnostic-report-view');
 const qrcode=require('./report-qrcode');
 const {PROFILES,isProfile}=require('./audio-profiles');
 // Keep the older service identifiers for
 // diagnostics and existing installations until the user saves a replacement.
-const MODES=[['file','M4A'],['pulse','PULSEAUDIO'],['pulse-clean','PULSE CLEAN']];
-const WAV=[['wav48-file','WAV 48 FILE'],['wav48-live','WAV 48 LIVE']];
-const pulse=id=>id==='pulse'||id==='pulse-clean';
-const wav=id=>WAV.some(m=>m[0]===id);
-const CHOICES=MODES.concat(WAV,[['converter','ALSA CONVERTER'],['alsa','ALSA']],PROFILES);
+const MODES=[['file','M4A'],['pulse','PULSEAUDIO'],['pulse-clean','PULSE CLEAN'],['pulse-pro','PULSE PRO']];
+const pulse=id=>id==='pulse'||id==='pulse-clean'||id==='pulse-pro';
+const CHOICES=MODES.concat([['converter','ALSA CONVERTER'],['alsa','ALSA']],PROFILES);
 function duckError(message){const s=String(message||'');
  if(s.indexOf('No unambiguous source-only')>=0)return 'Прошивка не объявила отдельную регулировку CarPlay с известными единицами. Громкость не менялась.';
  if(s.indexOf('Start CarPlay music first')>=0)return 'Сначала включите музыку CarPlay.';
@@ -109,9 +107,9 @@ class AudioDiagnostics {
   try{const r=await this.request({action:'audio-current'});if(generation!==this.generation||this.busy)return;
    const saved=r.saved||r.active;
    if(!saved)return;
-   const mode=MODES.concat(WAV).find(m=>m[0]===saved.backend);
-   this.backend=saved.backend;
-   this.overlay=wav(saved.backend)||pulse(saved.backend)||saved.overlay===true;
+   const mode=MODES.find(m=>m[0]===saved.backend);
+   this.backend=CHOICES.some(m=>m[0]===saved.backend)?saved.backend:null;
+   this.overlay=pulse(saved.backend)||saved.overlay===true;
    this.message=mode?(r.saved?'Сохранено: ':'Текущий режим: ')+mode[1]+(this.overlay?' + OVERLAY':'')+'. Выберите режим для проверки.'
     :'Действует прежний режим. Проверьте и сохраните новый режим.';
    this.change();
@@ -209,18 +207,22 @@ class AudioDiagnostics {
  async testMode(backend){
   if(this.busy||!CHOICES.some(m=>m[0]===backend))return;
   if(this.moving()){this.message='Для проверки звука остановите автомобиль.';this.change();return;}
-  if(isProfile(backend)||pulse(backend)||wav(backend))this.overlay=true;
+  if(isProfile(backend)||pulse(backend))this.overlay=true;
   const overlay=this.overlay,generation=++this.generation,label=CHOICES.find(m=>m[0]===backend)[1]+(overlay?' + OVERLAY':'');
   this.backend=backend;this.result=null;this.confirmable=false;this.confirming=false;this.busy=true;this.testing=false;this.message=label+': подготовка пробы…';this.change();
   try{
    if(overlay){
-    const scan=await this.request({action:'audio-overlay-scan',backend});if(generation!==this.generation)return;
+    const scan=await this.request({action:'audio-overlay-scan',backend}).catch(e=>{
+     if(backend==='pulse-pro'&&/Invalid Overlay backend/i.test(e.message))throw Error(i18n.t('Для Pulse Pro нужен звуковой сервис 0.1.61 или новее.'));
+     throw e;
+    });if(generation!==this.generation)return;
+    if(backend==='pulse-pro'&&scan.pulseProProtocol!==1)throw Error(i18n.t('Для Pulse Pro нужен звуковой сервис 0.1.61 или новее.'));
     if(pulse(backend)&&scan.pulseProtocol!==1)throw Error('Обновите экспериментальный звуковой компонент для PulseAudio');
     if(isProfile(backend)&&scan.converterProfilesProtocol!==1)throw Error('Обновите звуковой компонент для трёх профилей Converter');
     if(scan.overlayProtocol!==2||scan.backend!==backend)throw Error('Обновите звуковой компонент для проверки Overlay.');
-    if(!scan.carplayConnected&&!isProfile(backend)&&!pulse(backend)&&!wav(backend))throw Error('Включите музыку CarPlay перед пробой Overlay');
+    if(!scan.carplayConnected&&!isProfile(backend)&&!pulse(backend))throw Error('Включите музыку CarPlay перед пробой Overlay');
     if(this.moving())throw Error('Для проверки звука остановите автомобиль.');
-    this.testing=true;this.message=label+((wav(backend)||backend==='pulse-clean')?' · ГОЛОС И БИПЕР С УСКОРЕНИЕМ…':': воспроизводится голос и бипер…');this.change();
+    this.testing=true;this.message=label+(backend==='pulse-clean'||backend==='pulse-pro'?' · ГОЛОС И БИПЕР С УСКОРЕНИЕМ…':': воспроизводится голос и бипер…');this.change();
     const r=await this.request({action:'audio-overlay-test',backend,kind:'both'});if(generation!==this.generation)return;
     if(r.overlayProtocol!==2||!r.overlay||!r.overlay.accepted||r.overlay.backend!==backend||r.overlay.kind!=='both')throw Error('Сервис не подтвердил выбранный способ проверки');
     this.confirmable=scan.overlaySaveSupported===true&&r.overlaySaveSupported===true;this.result={backend,overlay:true,api:r.overlay};this.message=label+(isProfile(backend)?': серия из трёх фраз завершена. ':': проба завершена. ')+(this.confirmable?'Если звук слышен, сохраните режим.':'Для сохранения обновите звуковой компонент.');
@@ -253,7 +255,7 @@ class AudioDiagnostics {
    const r=await this.request({action:'audio-save',sinkID,sourceID,backend,overlay,heard:true,independent:false});
    if(generation!==this.generation)return;
    if(!r.saved||r.saved.backend!==backend||r.saved.sinkID!==sinkID||!!r.saved.overlay!==overlay||(overlay&&r.saved.sourceID!==sourceID))throw Error('Сервис не подтвердил сохранение режима');
-   this.confirmable=false;this.message=label+': режим сохранён. Используется сейчас и после перезапуска.';
+   if(this.o.onSaved)this.o.onSaved();this.confirmable=false;this.message=label+': режим сохранён. Используется сейчас и после перезапуска.';
   }catch(e){if(generation===this.generation){this.confirmable=false;this.message='ОШИБКА СОХРАНЕНИЯ: '+e.message;}}
   finally{if(generation===this.generation){this.busy=false;this.saving=false;this.change();}}
  }
@@ -273,7 +275,7 @@ class AudioDiagnostics {
  tap(x,y){const b=this.buttons.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);if(b)b.run();}
  draw(cv,style,target){
   const C=style.colors,txt=style.text;this.buttons=[];
-  style.heading(cv,this.screen==='files'?'M4A / WAV + OVERLAY':this.screen==='beeper-sounds'?'ЗВУК БИПЕРА':this.screen==='mixer'?'МИКШЕР ЗВУКА':this.screen==='share'?'ОТЧЁТ НА ТЕЛЕФОН':this.screen==='report'?'ДИАГНОСТИЧЕСКИЙ ОТЧЁТ':this.screen==='duck'?'ПРИГЛУШЕНИЕ CARPLAY':'ПРОВЕРКА АУДИОКАНАЛОВ','SPEEDCAM');
+  style.heading(cv,this.screen==='files'?'M4A + OVERLAY':this.screen==='beeper-sounds'?'ЗВУК БИПЕРА':this.screen==='mixer'?'МИКШЕР ЗВУКА':this.screen==='share'?'ОТЧЁТ НА ТЕЛЕФОН':this.screen==='report'?'ДИАГНОСТИЧЕСКИЙ ОТЧЁТ':this.screen==='duck'?'ПРИГЛУШЕНИЕ CARPLAY':'ПРОВЕРКА АУДИОКАНАЛОВ','SPEEDCAM');
   const button=(label,x,y,w,h,run,key,enabled)=>{
    cv.fillRect(x,y,w,h,C.panel);cv.strokeRoundRect(x,y,w,h,0,1,enabled?C.edge:'#343434');
    txt(cv,label,x+w/2,y+h/2+10,26,enabled?C.text:C.muted,{align:'center',maxWidth:w-24});
@@ -360,28 +362,25 @@ class AudioDiagnostics {
   if(forced){cv.line(619,106+dy,625,113+dy,3,C.red);cv.line(625,113+dy,636,100+dy,3,C.red);}
   txt(cv,'УВЕДОМЛЕНИЯ И БИПЕР ВСЕГДА',660,118+dy,26,C.text,{maxWidth:896});
   if(!this.busy&&this.o.setForceAudio){this.buttons.push({x:600,y:top,w:980,h:64,run:forceRun});target(cv,600,top,980,64,forceRun,'audio-force-notifications');}
-  const row=(items,y,w,h,subtitles)=>{
-   items.forEach(([backend,label],i)=>{
+  const y=top+74,w=315,h=310-y;
+  const subtitles=['ТОЛЬКО ГОЛОС','ГОЛОС И БИПЕР · OVERLAY','ОДИН ПОТОК · OVERLAY','ПРИОРИТЕТ ГОЛОСА · OVERLAY'];
+  MODES.forEach(([backend,label],i)=>{
     const x=266+i*(w+18),active=this.backend===backend;
     const run=()=>this.testMode(backend);
     cv.fillRect(x,y,w,h,C.panel);
     if(active)style.drawSelection(cv,x,y,w,h);
     else cv.strokeRoundRect(x,y,w,h,0,1,C.edge);
-    txt(cv,label,x+w/2,y+h/2-1,29,this.busy&&!active?C.muted:C.text,{align:'center',maxWidth:w-28});
-    txt(cv,subtitles[i],x+w/2,y+h/2+24,18,C.muted,{align:'center',maxWidth:w-28});
+    txt(cv,label,x+w/2,y+h/2-5,32,this.busy&&!active?C.muted:C.text,{align:'center',maxWidth:w-28});
+    txt(cv,subtitles[i],x+w/2,y+h/2+30,18,C.muted,{align:'center',maxWidth:w-28});
     if(!this.busy){this.buttons.push({x,y,w,h,run});target(cv,x,y,w,h,run,'audio-'+backend);}
-   });
-  };
-  const height=style.expanded?104:74;
-  row(MODES,top+74,426,height,['ТОЛЬКО ГОЛОС','ГОЛОС И БИПЕР · OVERLAY','ОДИН ПОТОК · OVERLAY']);
-  row(WAV,top+86+height,648,height,['РИТМ БИПЕРА ФИКСИРОВАН ВО ВРЕМЯ РЕЧИ · OVERLAY','ДИНАМИЧЕСКИЙ ИНТЕРВАЛ · OVERLAY']);
+  });
   const lines=String(this.message).match(/.{1,103}(?:\s|$)|.{1,103}/g)||[];
   lines.slice(0,2).forEach((line,i)=>txt(cv,line.trim(),286,344+i*22,18,C.text,{maxWidth:1270}));
   button('СОХРАНИТЬ РЕЖИМ',266,382,426,48,()=>this.askSave(),'audio-save',!this.busy&&!!this.confirmable);
   button('ОТЧЁТ НА ТЕЛЕФОН',710,382,426,48,()=>this.shareReport(),'audio-report-phone',!this.busy);
   button('НАЗАД',1154,382,426,48,()=>{this.stop();this.o.back();},'audio-back',typeof this.o.back==='function');
   button('МИКШЕР',266,442,426,42,()=>this.mixerPanel.open(),'audio-mixer',!this.busy);
-  button('СРАВНИТЬ M4A / WAV',710,442,870,42,()=>this.filePanel.open(),'audio-files',!this.busy);
+  button('ПРОВЕРИТЬ M4A + OVERLAY',710,442,870,42,()=>this.filePanel.open(),'audio-files',!this.busy);
   txt(cv,forced?'ТЕСТ ЗВУКА ВКЛЮЧЁН. БИПЕР ДОСТУПЕН В PULSEAUDIO.':'ПРОБА НЕ МЕНЯЕТ РЕЖИМ БЕЗ СОХРАНЕНИЯ. НАЗАД — В ИНЖЕНЕРНОЕ МЕНЮ.',286,510,18,forced?C.yellow:C.muted,{maxWidth:1270});
  }
 }

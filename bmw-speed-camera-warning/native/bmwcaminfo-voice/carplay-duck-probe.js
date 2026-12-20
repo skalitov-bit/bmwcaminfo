@@ -50,7 +50,7 @@ class CarplayDuckProbe {
    if(original>12*property.units||applied<-60*property.units)throw Error('Source offset outside bounded test range');
    report.property=property;report.original=original;report.applied=applied;
    output=this.o.makeDuckOutput?this.o.makeDuckOutput():new OverlayOutput(this.s,this.o);
-   await output.connectAudio('file',alive);guard();
+   await output.connectAudio('file',alive,'duck-test');guard();
    const profile=output.profile,music=profile.before.filter(c=>c.sourceID===id&&c.sinkID===profile.sinkID&&connected(c));
    if(music.length!==1)throw Error('Start CarPlay music first; active front route required');
    const checkRoute=async()=>{const routes=await readList(this.s.cc,'listOfMainConnections');if(!music.every(m=>routes.some(c=>c.mainConnectionID===m.mainConnectionID&&c.sourceID===id&&c.sinkID===m.sinkID&&connected(c))))throw Error('CarPlay route changed; test stopped');};

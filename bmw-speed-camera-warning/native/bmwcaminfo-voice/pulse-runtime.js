@@ -3,11 +3,13 @@
 const fs=require('fs'),path=require('path'),cp=require('child_process'),crypto=require('crypto');
 const DEVICE='plug:smartx:Media_Overlay_Converter_Source_CF_24_MONO';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function config(socket,cookie){
+const SINK_ARGS='sink_name=speedcam_overlay device='+DEVICE+' format=s16le rate=24000 alternate_rate=24000 channels=1 channel_map=mono tsched=0 mmap=0 fragments=8 fragment_size=1200 deferred_volume=0';
+function config(socket,cookie,detached){
  if(!/^\/[a-zA-Z0-9_/.:-]+$/.test(socket))throw Error('Unsafe PulseAudio socket path');
  if(!/^\/[a-zA-Z0-9_/.:-]+$/.test(cookie||''))throw Error('Unsafe PulseAudio cookie path');
- return '.fail\nload-module module-alsa-sink sink_name=speedcam_overlay device='+DEVICE+' format=s16le rate=24000 alternate_rate=24000 channels=1 channel_map=mono tsched=0 mmap=0 fragments=8 fragment_size=1200 deferred_volume=0\n'+
- 'load-module module-native-protocol-unix socket='+socket+' auth-anonymous=0 auth-cookie-enabled=1 auth-cookie='+cookie+'\nset-default-sink speedcam_overlay\n';
+ const control='load-module module-native-protocol-unix socket='+socket+' auth-anonymous=0 auth-cookie-enabled=1 auth-cookie='+cookie+'\n';
+ if(detached)return '.fail\n'+control;
+ return '.fail\nload-module module-alsa-sink '+SINK_ARGS+'\n'+control+'set-default-sink speedcam_overlay\n';
 }
 class PulseRuntime {
  constructor(options){this.o=options||{};this.root=path.join(this.o.root||'/var/opt/bmwcaminfo-voice/current','pulse');this.exec=this.o.pulseExec||cp.execFile;this.spawn=this.o.pulseSpawn||cp.spawn;this.children=[];this.error=null;this.log='';this.closing=false;this.stats={protocol:1,experimental:true,device:DEVICE,rate:24000,channels:1,format:'s16le',requestedSinkMs:200,requestedClientMs:200,tsched:false,mmap:false,streams:this.o.clean?1:2,stderr:''};}
@@ -31,7 +33,8 @@ class PulseRuntime {
   return entry;
  }
  assert(){if(this.error)throw this.error;if(this.closing)throw Error('PulseAudio stopping');}
- async start(live){
+ async start(live){await this.boot(live,false);this.startStreams();}
+ async boot(live,detached){
   if(!this.stats.version)await this.check();if(!live())throw Error('PulseAudio cancelled');
   const base=this.o.pulseRunDir||'/run/bmwcaminfo-voice';
   this.dir=fs.mkdtempSync(path.join(base,'pulse-'));fs.chmodSync(this.dir,0o700);this.socket=path.join(this.dir,'native');
@@ -43,19 +46,45 @@ class PulseRuntime {
   // Streams and the sink stay at 24 kHz. Only convert on a rate mismatch.
   this.stats.resampleMethod='speex-float-3';
   fs.writeFileSync(path.join(this.dir,'daemon.conf'),'flat-volumes = no\nrealtime-scheduling = no\nhigh-priority = no\ndefault-sample-format = s16le\ndefault-sample-rate = 24000\nalternate-sample-rate = 24000\ndefault-sample-channels = 1\ndefault-channel-map = mono\nresample-method = '+this.stats.resampleMethod+'\nenable-shm = no\n',{mode:0o600});
-  fs.writeFileSync(path.join(this.dir,'private.pa'),config(this.socket,this.cookie),{mode:0o600});
+  fs.writeFileSync(path.join(this.dir,'private.pa'),config(this.socket,this.cookie,detached),{mode:0o600});
   this.stats.stage='daemon-start';
-  this.server=this.child('pulseaudio',['-n','--file='+path.join(this.dir,'private.pa'),'--daemonize=no','--use-pid-file=no','--system=no','--disable-shm=yes','--exit-idle-time=-1','--disallow-exit=yes','--disallow-module-loading=yes','--dl-search-path='+path.join(this.root,'lib'),'--log-target=stderr','--log-level=notice']);
+  this.server=this.child('pulseaudio',['-n','--file='+path.join(this.dir,'private.pa'),'--daemonize=no','--use-pid-file=no','--system=no','--disable-shm=yes','--exit-idle-time=-1','--disallow-exit=yes',detached?'--disallow-module-loading=no':'--disallow-module-loading=yes','--dl-search-path='+path.join(this.root,'lib'),'--log-target=stderr','--log-level=notice']);
   const deadline=Date.now()+8000;let last='';
   while(Date.now()<deadline){
    this.assert();if(!live())throw Error('PulseAudio cancelled');
    try{const sinks=await this.command('pactl',['--server=unix:'+this.socket,'list','short','sinks']);
-    const rows=sinks.trim().split('\n').filter(Boolean);if(rows.length!==1||!/^\d+\s+speedcam_overlay\s+module-alsa-sink\.c\s+s16le 1ch 24000Hz\s/.test(rows[0]))throw Error('Unexpected PulseAudio sink: '+sinks.slice(0,500));
+    if(detached){
+     if(sinks.trim())throw Error('Unexpected sink during prewarm');
+     this.stats.stage='daemon-ready';return;
+    }
+    this.validateSink(sinks);
     this.stats.sink=sinks.trim();this.stats.stage='sink-ready';break;
    }catch(e){last=e.message;await sleep(100);}
   }
   if(!this.stats.sink)throw Error('PulseAudio sink not ready: '+last+' '+this.log.slice(-600));
+ }
+ validateSink(sinks){
+    const rows=sinks.trim().split('\n').filter(Boolean);if(rows.length!==1||!/^\d+\s+speedcam_overlay\s+module-alsa-sink\.c\s+s16le 1ch 24000Hz\s/.test(rows[0]))throw Error('Unexpected PulseAudio sink: '+sinks.slice(0,500));
+ }
+ control(args){this.assert();return this.command('pactl',['--server=unix:'+this.socket].concat(args));}
+ async attach(live){
+  if(!live()||this.stats.stage!=='daemon-ready')throw Error('Pulse Pro not ready');
+  const id=(await this.control(['load-module','module-alsa-sink'].concat(SINK_ARGS.split(' ')))).trim();
+  if(!/^\d+$/.test(id))throw Error('Invalid Overlay module ID');
+  this.moduleId=id;
+  const sinks=await this.control(['list','short','sinks']);
+  this.validateSink(sinks);
+  this.assert();if(!live())throw Error('PulseAudio cancelled');
+  this.stats.sink=sinks.trim();this.stats.drained=false;
   this.startStreams();
+ }
+ async detach(){
+  if(!this.stats.drained||!this.moduleId)throw Error('Overlay still active');
+  await this.control(['unload-module',this.moduleId]);
+  this.moduleId=null;
+  if((await this.control(['list','short','sinks'])).trim())throw Error('Overlay still attached');
+  this.assert();this.children=this.children.filter(e=>!e.done);
+  this.streams=[];this.stats.sink=null;this.stats.stage='daemon-ready';
  }
  startStreams(){
   this.streams=(this.o.clean?['mix']:['voice','beeper']).map(name=>this.child('pacat',['--server=unix:'+this.socket,'--device=speedcam_overlay','--playback','--raw','--format=s16le','--rate=24000','--channels=1','--channel-map=mono','--latency-msec=200','--process-time-msec=20','--client-name=SpeedCAM-'+name,'--stream-name='+name]));

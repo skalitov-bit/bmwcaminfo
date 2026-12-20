@@ -165,6 +165,8 @@ def build(lock, out, cache, node, node8, result):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
     run([node, 'tests/app-startup.test.js', js / 'app.js'], result, 'built-startup')
+    for test in ('audio-menu', 'beeper-always', 'overlay-mute', 'pulse-pro'):
+        run([node8, 'tests/' + test + '.test.js', js], result, 'built-' + test)
     for test in ('manual-bridge', 'region-integration', 'gpu-store-runtime', 'png-handoff',
                  'gpu-input-recovery', 'controller-recovery', 'display-recovery-menu',
                  'render-recovery', 'responsive-display', 'lifecycle-bridge'):

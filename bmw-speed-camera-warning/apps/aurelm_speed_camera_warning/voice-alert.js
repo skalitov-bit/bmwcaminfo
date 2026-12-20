@@ -36,6 +36,7 @@ function unsupportedAsset(result) {
 
 class CameraVoiceAlerts {
   constructor(options) {
+    this.net = options.net || net;
     this.log = options.log || function () {};
     this.queue = Promise.resolve();
     this.lastError = null;
@@ -116,7 +117,7 @@ class CameraVoiceAlerts {
       let buffer = '';let sent=false,started=false,watch=null;
       const id=Date.now().toString(36)+'-'+(++this.serial);
       const cancel=()=>{if(!started)finish(null,{ok:false,skipped:true});};
-      const socket = net.createConnection(SOCKET);
+      const socket = this.net.createConnection(SOCKET);
       const finish = (error, result) => {
         if (settled) return;
         settled = true;

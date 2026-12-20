@@ -11,13 +11,13 @@ function validateCatalog(c){
  const cities=c.cities.concat(c.extendedCities||[]);if(cities.length>300)throw Error('MAP_CATALOG_INVALID');
  const ids=new Set();cities.forEach(e=>{validEntry(e);if(ids.has(e.id))throw Error('MAP_CATALOG_DUPLICATE');ids.add(e.id);});return {schema:1,cities};
 }
-function download(url,file,limit,progress){return new Promise((resolve,reject)=>{
+function download(url,file,limit,progress,get){return new Promise((resolve,reject)=>{
  if(!url.startsWith(PREFIX)||url.indexOf('..')>=0)return reject(Error('MAP_URL_NOT_ALLOWED'));
  let done=false,out=null,req,timer,bytes=0;const chunks=[],hash=crypto.createHash('sha256');
  const finish=(err,value)=>{if(done)return;done=true;clearTimeout(timer);if(err){if(req)req.destroy();if(out&&!out.closed){out.once('close',()=>{try{fs.unlinkSync(file);}catch(e){}reject(err);});out.destroy();}else{if(file){try{fs.unlinkSync(file);}catch(e){}}reject(err);}}else resolve(value);};
  timer=setTimeout(()=>finish(Error('MAP_TIMEOUT')),180000);
  // MGU runs Node 8: URL + options + callback is not supported there.
- req=https.get(Object.assign(require('url').parse(url),{headers:{'User-Agent':'SpeedCAM-City-Maps/1','Cache-Control':'no-cache'}}),res=>{
+ req=(get||https.get)(Object.assign(require('url').parse(url),{headers:{'User-Agent':'SpeedCAM-City-Maps/1','Cache-Control':'no-cache'}}),res=>{
   if(res.statusCode!==200){res.resume();return finish(Error('MAP_HTTP_'+res.statusCode));}
   if(Number(res.headers['content-length'])>limit){res.resume();return finish(Error('MAP_SIZE'));}
   if(file){out=fs.createWriteStream(file,{flags:'wx'});out.on('error',e=>finish(e));let written=false;out.on('finish',()=>{written=true;});out.on('close',()=>{if(written&&!done)finish(null,{bytes,sha256:hash.digest('hex')});});}
@@ -25,9 +25,12 @@ function download(url,file,limit,progress){return new Promise((resolve,reject)=>
   res.on('aborted',()=>finish(Error('MAP_TRUNCATED')));res.on('error',e=>finish(e));res.on('end',()=>{if(done)return;if(out)out.end();else finish(null,Buffer.concat(chunks));});
  });req.setTimeout(20000,()=>finish(Error('MAP_TIMEOUT')));req.on('error',e=>finish(e));
 });}
-function message(e){const s=String(e&&e.message||e);if(quotaError(e))return 'ИСЧЕРПАНА КВОТА ЗАПИСИ MGU. ПРОВЕРЬТЕ ХРАНИЛИЩЕ КАРТ.';if(/MAP_HDD_UNAVAILABLE/.test(s))return 'ХРАНИЛИЩЕ КАРТ НЕДОСТУПНО.';if(/ENOTFOUND|EAI_AGAIN|ENET|EHOST|ECONN|TIMEOUT|CERT|TLS/.test(s))return 'НЕТ СВЯЗИ С СЕРВЕРОМ. ПРОВЕРЬТЕ ИНТЕРНЕТ.';if(/ENOSPC|QUOTA/.test(s))return 'НЕДОСТАТОЧНО МЕСТА ДЛЯ КАРТЫ.';if(/MAP_OLDER/.test(s))return 'ОТКЛОНЕНО ОБНОВЛЕНИЕ НА БОЛЕЕ СТАРУЮ КАРТУ.';if(/MAP_HASH|MAP_SIZE|MAP_TRUNCATED/.test(s))return 'ФАЙЛ НЕ ПРОШЁЛ ПРОВЕРКУ. ПРЕЖНЯЯ КАРТА СОХРАНЕНА.';return 'ОШИБКА КАРТЫ: '+s.slice(0,130);}
+function message(e){const clock=require('./update-clock').failure(e);if(clock)return [clock.title].concat(clock.lines).join(' • ');const s=String(e&&e.message||e);if(quotaError(e))return 'ИСЧЕРПАНА КВОТА ЗАПИСИ MGU. ПРОВЕРЬТЕ ХРАНИЛИЩЕ КАРТ.';if(/MAP_HDD_UNAVAILABLE/.test(s))return 'ХРАНИЛИЩЕ КАРТ НЕДОСТУПНО.';if(/ENOTFOUND|EAI_AGAIN|ENET|EHOST|ECONN|TIMEOUT|CERT|TLS/.test(s))return 'НЕТ СВЯЗИ С СЕРВЕРОМ. ПРОВЕРЬТЕ ИНТЕРНЕТ.';if(/ENOSPC|QUOTA/.test(s))return 'НЕДОСТАТОЧНО МЕСТА ДЛЯ КАРТЫ.';if(/MAP_OLDER/.test(s))return 'ОТКЛОНЕНО ОБНОВЛЕНИЕ НА БОЛЕЕ СТАРУЮ КАРТУ.';if(/MAP_HASH|MAP_SIZE|MAP_TRUNCATED/.test(s))return 'ФАЙЛ НЕ ПРОШЁЛ ПРОВЕРКУ. ПРЕЖНЯЯ КАРТА СОХРАНЕНА.';return 'ОШИБКА КАРТЫ: '+s.slice(0,130);}
 class CityMapStore extends EventEmitter{
- constructor(dataDir,o){super();this.dir=path.join(dataDir,'city-maps');this.o=o||{};this.fetch=this.o.download||download;this.catalog={schema:1,cities:[]};this.installed={};this.busy=false;this.status='ВЫБЕРИТЕ ГОРОД И ЗАГРУЗИТЕ КАРТУ';this.progress=0;this.reader=null;this.readerId='';this.generation=0;this.closed=false;this.lastError='';this.opening=null;ensureDirectory(this.dir);this.storage=new CityMapStorage(this.dir,this.o.storage);this.load();this.storageCheck=Date.now();this.hddState={accepted:!this.o.requireHddNotice,pending:null};try{const v=JSON.parse(fs.readFileSync(path.join(this.dir,'hdd-transfer.json'),'utf8'));if(v.accepted===true)this.hddState.accepted=true;if(v.activated===true)this.hddState.activated=true;if(v.failureNotified===true)this.hddState.failureNotified=true;if(v.pending&&['success','failure'].includes(v.pending.kind))this.hddState.pending=v.pending;}catch(e){}this.notice=null;this.hddDeferred=false;
+ constructor(dataDir,o){super();this.dir=path.join(dataDir,'city-maps');this.o=o||{};this.fetch=this.o.download||download;
+  if(this.o.updateClock)this.fetch=(url,file,limit,progress)=>this.o.updateClock.run('maps',()=>true,
+    get=>download(url,file,limit,progress,get));
+  this.catalog={schema:1,cities:[]};this.installed={};this.busy=false;this.status='ВЫБЕРИТЕ ГОРОД И ЗАГРУЗИТЕ КАРТУ';this.progress=0;this.reader=null;this.readerId='';this.generation=0;this.closed=false;this.lastError='';this.opening=null;ensureDirectory(this.dir);this.storage=new CityMapStorage(this.dir,this.o.storage);this.load();this.storageCheck=Date.now();this.hddState={accepted:!this.o.requireHddNotice,pending:null};try{const v=JSON.parse(fs.readFileSync(path.join(this.dir,'hdd-transfer.json'),'utf8'));if(v.accepted===true)this.hddState.accepted=true;if(v.activated===true)this.hddState.activated=true;if(v.failureNotified===true)this.hddState.failureNotified=true;if(v.pending&&['success','failure'].includes(v.pending.kind))this.hddState.pending=v.pending;}catch(e){}this.notice=null;this.hddDeferred=false;
   // Never block application startup, GPS or audio on a disk migration.
   this.initializing=true;this.ready=new Promise(resolve=>setImmediate(resolve)).then(()=>this.prepareStorage()).then(()=>{this.initializing=false;});
   this.storageTimer=setInterval(()=>this.retryStorage(),30000);if(this.storageTimer.unref)this.storageTimer.unref();

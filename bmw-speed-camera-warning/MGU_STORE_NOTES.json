@@ -1,6 +1,6 @@
 {
-  "version": "0.9.141",
-  "ru": "В инженерном меню появился 30-секундный стресс-тест HUD и приборки с голосом и бипером. Десять проездов, холодный старт и повтор после прогрева. Тестируйте только на стоянке в P.",
-  "en": "The engineering menu now includes a 30-second HUD and cluster test with voice and beeps. Compare ten approaches from a cold and a warm start. Test only while parked in P.",
-  "de": "Neuer 30-Sekunden-Test für HUD und Kombiinstrument im Technikmenü mit Sprache und Signaltönen. Zehn Anfahrten mit Kalt- und Warmstart. Nur im Stand in P testen."
+  "version": "0.9.142",
+  "ru": "Добавлен режим бипера «Всегда» без обязательного голоса. В каналах звука появился Pulse Pro, режимы WAV убраны. Исправлено приглушение музыки, в отчёт добавлена история Overlay. Если дата MGU мешает загрузке карт или базы камер, на стоянке сверьте время с телефоном и подтвердите его на 15 минут. Часы автомобиля не изменятся.",
+  "en": "The beeper now has an Always mode that works with voice alerts off. Added Pulse Pro and removed WAV options. Fixed music ducking and added Overlay history to diagnostics. If the MGU date blocks map or camera updates, park and confirm the time against your phone for 15 minutes. The car clock stays unchanged.",
+  "de": "Der Signalton lässt sich mit „Immer“ auch ohne Sprachwarnungen nutzen. Pulse Pro ist neu, die WAV-Optionen entfallen. Musikabsenkung korrigiert und Overlay-Verlauf zur Diagnose hinzugefügt. Blockiert das MGU-Datum Karten- oder Kameraupdates, im Stand die Uhrzeit mit dem Handy abgleichen und für 15 Minuten bestätigen. Die Fahrzeuguhr bleibt unverändert."
 }

@@ -43,13 +43,21 @@ async function run(){
  const ui=new AudioDiagnostics(()=>{},{moving:()=>moving});
  ui.request=r=>d.handle(Object.assign({language:i18n.language()},r),()=>live);
  const panel=ui.filePanel;
+ // WAV probes are still supported by the shared service for older clients.
+ // Exercise them directly, verifying that this app cannot start them via the UI.
+ async function probe(id){
+  if(id.startsWith('m4a-'))return panel.run(id);
+  const old=played.length;
+  await panel.run(id);assert.equal(played.length,old);assert(!panel.latest[id]);
+  const result=await ui.request({action:'audio-file-probe',test:id});
+  return result.record;
+ }
  await panel.open();moving=true;await panel.run(cases[0]);assert.equal(played.length,0);moving=false;
  for(const lang of ['ru','de','en']){
   i18n.setLanguage(lang);
   const start=played.length;
   for(let i=0;i<5;i++){
-   const id=cases[i];await panel.run(id);
-   const r=panel.question;
+   const id=cases[i],r=await probe(id)||panel.question;
    assert(r&&r.completed&&r.playerAccepted&&!r.error,panel.note);
    assert.equal(r.test,id);assert.equal(r.language,lang);
    assert(r.file.startsWith((lang==='ru'?'':lang+'-')+'camera-500'));
@@ -57,8 +65,13 @@ async function run(){
    if(temp){assert(r.copyVerified&&r.tempRemoved);assert(!fs.existsSync(played[start+i].path));}
    else assert.equal(played[start+i].path,path.join(root,'audio/volume-40',r.file));
    if(i>=2){assert.equal(r.rate,i===2?24000:48000);assert.equal(r.channels,i===2?1:2);}
-   await panel.answer(i===4?'silent':'heard');assert(!panel.question);
-   assert.equal(panel.latest[id].hearing,i===4?'silent':'heard');
+   if(i<2){
+    await panel.answer('heard');assert(!panel.question);assert.equal(panel.latest[id].hearing,'heard');
+   }else{
+    const hearing=i===4?'silent':'heard';
+    const feedback=await ui.request({action:'audio-file-feedback',id:r.id,hearing});
+    assert.equal(feedback.record.hearing,hearing);
+   }
    assert(!routes.length&&!d.last&&!service.diagnosticBusy);
   }
   assert(played[start].data.equals(played[start+1].data));
@@ -69,13 +82,13 @@ async function run(){
  assert.equal(service.audioBackend,'pulse');assert(service.audioOverlay);
  await fails(()=>panel.ui.request({action:'audio-file-probe',test:'../file.wav'}));
  await fails(()=>panel.ui.request({action:'audio-file-feedback',id:'bad',hearing:'silent'}));
- reject=true;await panel.run(cases[4]);reject=false;
- const bad=panel.latest[cases[4]];assert(!panel.question&&bad.tempRemoved&&!bad.completed&&bad.stage==='playFile'&&bad.playerStatus==='FAILED');
+ reject=true;const bad=await probe(cases[4]);reject=false;
+ assert(!panel.question&&bad.tempRemoved&&!bad.completed&&bad.stage==='playFile'&&bad.playerStatus==='FAILED');
  cancel=true;await panel.run(cases[1]);cancel=false;live=true;
  const stopped=panel.latest[cases[1]];assert(stopped.tempRemoved&&stopped.playerAccepted&&!stopped.completed&&/cancelled/.test(stopped.error));
  assert.equal(disconnect,17);assert.equal(shutdown,17);
  routes.push({mainConnectionID:88,sourceID:1048,sinkID:1024,connectionState:2});
- await panel.open();await panel.run(cases[2]);assert.equal(panel.latest[cases[2]].stage,'inventory');assert.equal(routes.pop().mainConnectionID,88);
+ await panel.open();assert.equal((await probe(cases[2])).stage,'inventory');assert.equal(routes.pop().mainConnectionID,88);
  assert.equal(disconnect,17);
  d=new ChannelDiagnostics(service,o);
  d.overlay.last={backend:'pulse-clean',accepted:true};

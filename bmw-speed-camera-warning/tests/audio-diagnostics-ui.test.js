@@ -11,7 +11,7 @@ async function run(){
  assert(!calls.some(r=>/save|reset/.test(r.action)),'Tests must not persist a new audio mode');
  const cv={fillRect(){},strokeRoundRect(){}},targets=[];
  d.draw(cv,{colors:{},text(){},heading(){},drawSelection(){}},(cv,x,y,w,h,run,key)=>targets.push(key));
- assert.deepStrictEqual(targets,['audio-overlay','audio-file','audio-pulse','audio-pulse-clean','audio-wav48-file','audio-wav48-live','audio-save','audio-report-phone','audio-mixer','audio-files']);
+ assert.deepStrictEqual(targets,['audio-overlay','audio-file','audio-pulse','audio-pulse-clean','audio-pulse-pro','audio-save','audio-report-phone','audio-mixer','audio-files']);
  await d.saveMode();assert(!calls.some(r=>r.action==='audio-save'),'Explicit confirmation required');
  d.askSave();assert(d.confirming);await d.saveMode();assert.equal(calls.slice(-1)[0].action,'audio-save');assert.equal(calls.slice(-1)[0].backend,'file');assert.strictEqual(calls.slice(-1)[0].independent,false);assert(!d.confirmable);
  for(const backend of ['converter','alsa']){await d.testMode(backend);d.askSave();await d.saveMode();assert.equal(calls.slice(-1)[0].backend,backend);}

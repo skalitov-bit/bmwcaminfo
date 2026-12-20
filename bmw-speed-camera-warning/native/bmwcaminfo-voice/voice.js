@@ -8,7 +8,7 @@ const ROOT = '/var/opt/bmwcaminfo-voice/current';
 const SRC_ID = 1046;
 const SINK_ID = 1024;
 const LANG = 7695972;
-const SERVICE_VERSION='0.1.60';
+const SERVICE_VERSION='0.1.62';
 const ASSETS = require('./audio-manifest.json');
 const ALLOWED = Object.create(null);
 Object.keys(ASSETS).forEach(function (file) {
@@ -158,7 +158,8 @@ VoiceService.prototype.play = async function (file, volume, permit, internal) {
   if (!ALLOWED[file]) throw new Error('Unsupported voice asset');
   if(volume===undefined)volume=100;
   if(typeof volume!=='number'||!Number.isFinite(volume)||volume<0||volume>100||volume%10!==0)throw new Error('Invalid voice volume');
-  if(volume===0)return {ok:true,muted:true};
+  const tone=file.indexOf('beeper-choice-')===0;
+  if(volume===0)return require('./overlay-history').muted(this,tone?'beeper':'voice');
   // Keep one request deadline and one started event across a failed stream
   // and the regular-file retry. Never replay expired/cancelled warnings.
   const expires=Date.now()+8000;
@@ -172,8 +173,9 @@ VoiceService.prototype.play = async function (file, volume, permit, internal) {
     // MixedOutput has released the failed FIFO route before enabling fallback.
     log('PCM unavailable; retrying voice using a regular M4A file');
   }
-  volume=require('./mixer-settings').fileVolume(volume,internal&&internal.mixConfig||this.audioMix||require('./mixer-settings').DEFAULTS);
-  if(!volume)return {ok:true,muted:true};
+  const mix=internal&&internal.mixConfig||this.audioMix||require('./mixer-settings').DEFAULTS;
+  volume=require('./mixer-settings').fileVolume(volume,mix);
+  if(!volume)return require('./overlay-history').muted(this,tone?'beeper':'voice');
   if((this.speechPending||0)>=2)return {ok:false,retryable:true,error:'Voice queue busy'};
   const live=()=>Date.now()<expires&&(!permit||permit.live());
   var self = this;
@@ -186,7 +188,8 @@ VoiceService.prototype.play = async function (file, volume, permit, internal) {
     var audio = volume===100?path.join(ROOT,'audio',file):path.join(ROOT,'audio','volume-'+volume,file);
     if (!fs.existsSync(audio)) throw new Error((volume===100?'Voice asset missing: ':'Volume asset missing: ') + audio);
     if(!live())return {ok:false,skipped:true};
-    await output.connectAudio();
+    if(self.audioOverlay)await output.connectAudio('file',live,tone?'beeper':'voice','file',mix);
+    else await output.connectAudio();
     try {
       if(!live())return {ok:false,skipped:true};
       // Keep the original M4A route lifetime, but restore music after the phrase
@@ -201,7 +204,7 @@ VoiceService.prototype.play = async function (file, volume, permit, internal) {
         await sleep(duckHold);
         return {ok:true};
       };
-      const played=self.musicDucker?await self.musicDucker.withVoice({live},playFile,0,internal&&internal.mixConfig||self.audioMix):await playFile();
+      const played=self.musicDucker&&!tone?await self.musicDucker.withVoice({live},playFile,0,mix):await playFile();
       if(!played.ok)return played;
       if(duckHold<ALLOWED[file])await sleep(ALLOWED[file]-duckHold);
     } finally {
@@ -372,13 +375,16 @@ var server = net.createServer(function (socket) {
         diagnostics.handle(request,()=>connected).then(r=>reply(socket,r),e=>reply(socket,{ok:false,error:e.message}));
       } else if (request.action === 'beeper' || request.action === 'beeper-v2' || request.action === 'beeper-v3') {
         try { if(voice.diagnosticBusy)throw Error('Engineering audio test active');reply(socket,beeper.set(request,socket)); } catch(error) { reply(socket,{ok:false,error:error.message}); }
+      } else if (request.action === 'pulse-pro-warm') {
+        try { reply(socket,{ok:true,preparing:voice.mixer.prewarm()}); }
+        catch(error) { reply(socket,{ok:false,error:error.message}); }
       } else if (request.action === 'play-v3') {
         if(activeVoice||typeof request.id!=='string'||request.id.length>100||!Number.isInteger(request.ttlMs)||request.ttlMs<1||request.ttlMs>8000){reply(socket,{ok:false,error:'Invalid voice request'});continue;}
         activeVoice=true;const id=request.id,deadline=Date.now()+request.ttlMs;
         const permit={live:()=>connected&&Date.now()<deadline,started:()=>reply(socket,{event:'started',id})};
         voice.play(request.file,request.volume,permit).then(result=>{activeVoice=false;reply(socket,result);},error=>{activeVoice=false;reply(socket,{ok:false,error:error.message});});
       } else if (request.action === 'status') {
-        let answered=false;const send=error=>{if(answered)return;answered=true;clearTimeout(probeTimer);reply(socket,{ok:true,version:SERVICE_VERSION,speechProtocol:3,beeperProtocol:3,pulseProtocol:1,mixerProtocol:1,diagnosticProtocol:2,overlaySaveSupported:true,audioOverlay:!!voice.audioOverlay,savedAudioRoute:diagnostics.saved||null,alsaProbeSupported:true,routeSinkId:voice.routeSinkId||SINK_ID,audioBackend:voice.fileFallback?'m4a-file-fallback':voice.audioBackend||'pcm-fifo',degraded:!!voice.fileFallback,beeperAvailable:!voice.fileFallback,fallbackReason:voice.fileFallbackReason||null,ready:!error&&!voice.lastError&&voice.ccAvailable&&(voice.audioBackend==='pulse'||voice.audioBackend==='pulse-clean'||voice.audioBackend==='alsa'||voice.audioBackend==='converter'||voice.audioBackend==='converter-stable'||require('./audio-profiles').isProfile(voice.audioBackend)||voice.mpAvailable),independentVolume:'not-confirmed',ccAvailable:!error&&voice.ccAvailable,mpAvailable:!error&&voice.mpAvailable,lastError:error||voice.lastError});};
+        let answered=false;const send=error=>{if(answered)return;answered=true;clearTimeout(probeTimer);reply(socket,{ok:true,version:SERVICE_VERSION,speechProtocol:3,beeperProtocol:3,pulseProtocol:1,pulseProProtocol:1,mixerProtocol:1,diagnosticProtocol:2,overlaySaveSupported:true,audioOverlay:!!voice.audioOverlay,savedAudioRoute:diagnostics.saved||null,alsaProbeSupported:true,routeSinkId:voice.routeSinkId||SINK_ID,audioBackend:voice.fileFallback?'m4a-file-fallback':voice.audioBackend||'pcm-fifo',degraded:!!voice.fileFallback,beeperAvailable:!voice.fileFallback,fallbackReason:voice.fileFallbackReason||null,ready:!error&&!voice.lastError&&voice.ccAvailable&&(voice.audioBackend==='pulse'||voice.audioBackend==='pulse-clean'||voice.audioBackend==='pulse-pro'||voice.audioBackend==='alsa'||voice.audioBackend==='converter'||voice.audioBackend==='converter-stable'||require('./audio-profiles').isProfile(voice.audioBackend)||voice.mpAvailable),independentVolume:'not-confirmed',ccAvailable:!error&&voice.ccAvailable,mpAvailable:!error&&voice.mpAvailable,lastError:error||voice.lastError});};
         const probeTimer=setTimeout(()=>send('Audio status timeout'),2000);
         voice.init().then(async()=>{voice.ccAvailable=await voice.cc.isAvailable();voice.mpAvailable=await voice.mp.isAvailable();send(null);}).catch(e=>send(e.message));
       } else if (request.action === 'play' && ALLOWED[request.file]) {

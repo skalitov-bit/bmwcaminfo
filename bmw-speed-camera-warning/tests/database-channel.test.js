@@ -10,7 +10,7 @@ for(const k of ['index','records'])channel.files[k]='https://github.com/skalitov
 assert.strictEqual(validateChannel(channel),channel);
 const copy=()=>JSON.parse(JSON.stringify(channel));
 let c=copy();c.minAppVersion='1.0.0';assert.throws(()=>validateChannel(c),/REQUIRES_APP_UPDATE/);
-c=copy();c.minAppVersion='0.9.46';assert.throws(()=>validateChannel(c),/REQUIRES_APP_UPDATE/);
+c=copy();c.minAppVersion=require(path.join(base,'app-version')).replace(/\d+$/,n=>String(Number(n)+1));assert.throws(()=>validateChannel(c),/REQUIRES_APP_UPDATE/);
 c=copy();c.minAppVersion=require(path.join(base,'app-version'));validateChannel(c);
 c=copy();c.minAppVersion='0.9.41';validateChannel(c);
 c=copy();c.minAppVersion='0.8.99';validateChannel(c);

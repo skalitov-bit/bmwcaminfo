@@ -1,10 +1,10 @@
 {
   "id": "bmwcaminfo-voice",
   "kind": "tool",
-  "version": "0.1.60",
+  "version": "0.1.62",
   "license": "MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later",
   "title": "BMW Camera Voice Service",
-  "description": "ALSA voice and beeper mixer, M4A compatibility mode, experimental private PulseAudio + Overlay",
+  "description": "SpeedCAM voice alerts and dynamic beeper with M4A, PulseAudio, Pulse Clean and Pulse Pro support",
   "requires": {
     "mgu-deploy": "0.7.0"
   },
@@ -3905,6 +3905,11 @@
     {
       "path": "diagnostics/de-both.m4a",
       "from": "diagnostics/de-both.m4a",
+      "mode": "0644"
+    },
+    {
+      "path": "overlay-history.js",
+      "from": "overlay-history.js",
       "mode": "0644"
     }
   ],

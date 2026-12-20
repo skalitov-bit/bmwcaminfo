@@ -49,7 +49,9 @@ async function run(){
  await step(1740,200);await step(1690,200);assert.equal(voiceCount,1);
  await step(1660,40);assert(w.states[camera.id],'Braking must not hide active warning outside the new entry range');
  assert.equal(w.states[camera.id].warningRangeM,1700);assert.equal(voiceCount,1);
- await step(1650,40,{accuracyM:30});assert(!w.states[camera.id],'Dynamic range never bypasses GPS quality');
+ await step(1650,40,{accuracyM:30});
+ assert(w.states[camera.id]&&voiceCount===1,'Degraded but usable GPS must not interrupt or repeat speech');
+ await step(1645,40,{accuracyM:require(root+'gps-quality').RETAIN+1});assert(!w.states[camera.id],'Dynamic range never bypasses GPS quality');
  await step(1640,40);await step(1630,40);assert.equal(voiceCount,1,'No duplicate announcement after GPS interruption');
  const bad=Object.assign({},camera,{warningEnabled:false});assert.equal(drive(200,bad),null);
  const away=new MapcamWarnings(AUTO);away.update(fix(-1740,1000,200),[camera],1000);

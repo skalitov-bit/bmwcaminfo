@@ -23,6 +23,7 @@ function pages(report){
 }
 function audioReport(r){
  const mode=v=>v?(v.backend||'?')+(v.overlay?' + Overlay':''):'нет данных';
+ const overlay=r.overlayHistory;
  const result=v=>!v?'нет данных':v.ok?'команда выполнена':v.error||'ошибка';
  const b=r.bufferDiagnostics,streams=b&&b.streams||[],runtime=b&&b.lastRuntime||streams.filter(s=>s.origin==='runtime').slice(-1)[0],probe=b&&b.lastProbe||streams.filter(s=>s.origin==='probe').slice(-1)[0];
  const bufferLine=s=>{if(!s)return 'нет данных';const n=s.native||{};return mode(s)+' / '+s.status+'\nБуфер: '+(n.bufferParamsKnown?n.bufferMs+' мс':'не измерен')+' / underrun: '+(n.underruns===undefined?'нет данных':n.underruns)+'\nВосстановлений: '+(n.recoveries===undefined?'нет данных':n.recoveries)+' / пауза подачи: '+Math.round(s.maxPumpGapMs||0)+' мс';};
@@ -34,6 +35,7 @@ function audioReport(r){
    'ALSA: '+result(r.alsa),'Overlay: '+result(r.overlay),
    'Последняя ошибка: '+(r.active&&r.active.lastError||'нет'),
    'Только чтение. Наличие слышимого звука не проверяется.'].join('\n'),
+  'OVERLAY: ПОДКЛЮЧЕНИЕ И ОСВОБОЖДЕНИЕ':overlay?Object.assign({},overlay,{history:(overlay.history||[]).slice(-3).reverse()}):'нет данных',
   'МИКШЕР: СОХРАНЁННЫЕ НАСТРОЙКИ':r.mixerSettings||'нет данных',
   'PULSEAUDIO: ЭКСПЕРИМЕНТАЛЬНЫЙ ВЫВОД':r.pulseAudio||'не запускался; наличие PulseAudio не доказывает звук на MGU',
   'СРАВНЕНИЕ SMARTX: С БИПЕРОМ И БЕЗ':r.audioComparisons||'не запускалось',

@@ -1,10 +1,7 @@
 'use strict';
 const cases=[
  ['m4a-installed','M4A','ПОСТОЯННЫЙ КАТАЛОГ'],
- ['m4a-temp','M4A','ВРЕМЕННЫЙ КАТАЛОГ'],
- ['wav24-installed','WAV 24 kHz · MONO','ПОСТОЯННЫЙ КАТАЛОГ'],
- ['wav48-installed','WAV 48 kHz · STEREO','ПОСТОЯННЫЙ КАТАЛОГ'],
- ['wav48-temp','WAV 48 kHz · STEREO','ВРЕМЕННЫЙ КАТАЛОГ']
+ ['m4a-temp','M4A','ВРЕМЕННЫЙ КАТАЛОГ']
 ];
 const hint='ОДНА ФРАЗА · ГРОМКОСТЬ 40% · БЕЗ БИПЕРА. РЕЖИМ ЗВУКА НЕ МЕНЯЕТСЯ.';
 const update='ОБНОВИТЕ ЗВУКОВОЙ КОМПОНЕНТ ДЛЯ ПРОВЕРКИ ФАЙЛОВ.';
@@ -16,6 +13,7 @@ class OverlayFilePanel {
   return this.send({action:'audio-file-history'});
  }
  run(test){
+  if(!cases.some(c=>c[0]===test))return;
   if(this.ui.moving()){this.note='Для проверки остановите автомобиль.';this.ui.change();return;}
   return this.send({action:'audio-file-probe',test});
  }
@@ -34,9 +32,10 @@ class OverlayFilePanel {
    if(r.fileProbeProtocol!==1)throw Error(update);
    this.note=hint;
    if(req.action==='audio-file-history'){
-    r.probes.history.forEach(rec=>{this.latest[rec.test]=rec;});
+    r.probes.history.forEach(rec=>{if(cases.some(c=>c[0]===rec.test))this.latest[rec.test]=rec;});
    }else{
     const rec=r.record;
+    if(!rec||!cases.some(c=>c[0]===rec.test))throw Error(update);
     this.latest[rec.test]=rec;
     this.question=d.testing&&rec.playerAccepted?rec:null;
     if(rec.error)this.note=rec.stage+' · '+rec.error;
@@ -64,7 +63,7 @@ class OverlayFilePanel {
    button('ПРОПУСТИТЬ',1154,258,426,86,()=>{this.question=null;d.change();},'file-skip',!d.busy);
    note();return;
   }
-  const top=style.expanded?18:74,step=style.expanded?71:59;
+  const top=style.expanded?18:74,step=(370-top)/cases.length;
   cases.forEach(([id,label,location],i)=>{
    const y=top+step*i,r=this.latest[id],playing=this.running===id;
    const status=playing?'ПРОБА…':!r?'—':r.error?'ОШИБКА':r.hearing==='heard'?'СЛЫШНО':r.hearing==='silent'?'ТИШИНА':'БЕЗ ОЦЕНКИ';

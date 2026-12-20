@@ -237,13 +237,28 @@ class SettingsPanel{
     ['mapcam_distance','Дистанция',value('mapcam_distance'),goto('range')],['mapcam_excess','Порог превышения',value('mapcam_excess'),goto('threshold')],
     ['mapcam_repeat200','Повтор за 200 м',value('mapcam_repeat200'),toggle('mapcam_repeat200'),on('mapcam_repeat200')]]:
    [['notification_volume','Общая громкость'],['mapcam_voice','Голос',value('mapcam_voice'),goto('voice')],
-    ['notification_beeper','Бипер',value('notification_beeper'),toggle('notification_beeper'),on('notification_beeper')],
+    ['notification_beeper','Бипер'],
     ['beeper_sound','Звук бипера','',a.tone],['mixer','Микшер звука','Голос, бипер и музыка',a.mixer]];
   const step=Math.floor(((warning?392:452)-top)/rows.length);
   rows.forEach(([key,title,detail,run,checked],i)=>{
    const y=top+i*step,h=step-7,cy=Math.round(y+h/2);
    if(choice&&checked)style.drawSelection(cv,266,y,1314,h);else cv.rampRect(266,y,1314,h,0,graphite);
    label(title,292,cy,choice?1120:595,25);
+   if(key==='notification_beeper'){
+    const r=row(key),current=r.values[s.index(r)],enabled=current!=='off';
+    const select=mode=>()=>a.set(key,r.values.indexOf(mode));
+    if(!enabled)right(value(key),802,cy,316,22,C.muted);
+    mark(852,cy,enabled);
+    hit('warning-setting-'+key,266,y,632,h,select(enabled?'off':'auto'));
+    ['auto','always'].forEach((mode,i)=>{
+     const x=910+i*340,w=330;
+     if(current===mode)style.drawSelection(cv,x,y,w,h);
+     else cv.fillRect(x,y+3,w,h-6,'#24292f');
+     center(r.labels[r.values.indexOf(mode)],x+w/2,cy,w-20,23);
+     hit('warning-setting-'+key+'-'+mode,x,y,w,h,select(mode));
+    });
+    return;
+   }
    if(key==='notification_volume'){
     for(let n=0;n<5;n++)cv.fillRect(1132+n*48,cy-8,42,16,n<=s.index(row(key))?C.red:'#343d45');
     [-1,1].forEach(d=>{const x=d<0?988:1438;cv.fillRect(x,y+3,130,h-6,'#24292f');center(d<0?'-':'+',x+65,cy,125,34);hit(d<0?'volume-down':'volume-up',x,y,130,h,()=>a.volume(d));});return;

@@ -62,7 +62,12 @@ function removeCatalog(dir){
 class CameraStore{
     constructor(options){
         const o=options||{};this.dataDir=o.dataDir||process.cwd();this.bundledDir=o.bundledDir||__dirname;
-        this.request=o.request||https.get;this.log=o.log||function(){};this.current=null;this.source='bundle';this.inFlight=null;
+        this.request=o.request||https.get;
+        this.resource=(url,destination,limit)=>{
+            const load=get=>fetchResource(url,destination,limit,get,0);
+            return o.updateClock?o.updateClock.run('cameras',o.interactive||(()=>false),load,this.request):load(this.request);
+        };
+        this.log=o.log||function(){};this.current=null;this.source='bundle';this.inFlight=null;
         this.canActivate=o.canActivate||(()=>true);this.wait=o.wait||(ms=>new Promise(r=>setTimeout(r,ms)));this.closed=false;
         this.hybrid=fs.existsSync(path.join(this.bundledDir,'hybrid-manifest-v1.json'));
         this.codec=require(this.hybrid?'./hybrid-catalog':'./camera-catalog');
@@ -101,8 +106,8 @@ class CameraStore{
         try{
             if(!this.current)throw new Error('CAMERA_DB_NOT_LOADED');
             status('Проверка версии базы...');this.memory('manifest');
-            const channel=this.hybrid?validateChannel(JSON.parse(await fetchResource(CHANNEL_URL,null,32768,this.request,0))):null;
-            const m=channel?channel.manifest:validateManifest(JSON.parse(await fetchResource(BASE_URL+MANIFEST,null,16384,this.request,0)));
+            const channel=this.hybrid?validateChannel(JSON.parse(await this.resource(CHANNEL_URL,null,32768))):null;
+            const m=channel?channel.manifest:validateManifest(JSON.parse(await this.resource(BASE_URL+MANIFEST,null,16384)));
             if(m.revision<this.current.revision)throw new Error('CAMERA_DB_OLDER_REVISION');
             if(m.revision===this.current.revision){
                 if(m.contentHash!==this.current.contentHash)throw new Error('CAMERA_DB_REVISION_CONFLICT');
@@ -111,7 +116,7 @@ class CameraStore{
             ensureDirectory(this.dataDir);this.cleanup();staging=path.join(this.dataDir,this.prefix+'staging');ensureDirectory(staging);
             for(const key of ['index','records']){
                 status(key==='index'?'Загрузка индекса...':'Загрузка базы на диск...');
-                await fetchResource(channel?channel.files[key]:BASE_URL+m[key].file,path.join(staging,m[key].file),m[key].bytes,this.request,0);
+                await this.resource(channel?channel.files[key]:BASE_URL+m[key].file,path.join(staging,m[key].file),m[key].bytes);
                 this.memory(key+' downloaded');
             }
             fs.writeFileSync(path.join(staging,MANIFEST),JSON.stringify(m),'utf8');

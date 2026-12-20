@@ -1,15 +1,19 @@
 'use strict';
 const {pointHit,inHours}=require('./mapcam-warnings');
-const {isSpeeding}=require('./notification-rules');
+const {isSpeeding,warningRange}=require('./notification-rules');
 const {point}=require('./approach-trajectory');
 const {interpolate}=require('./road-prediction');
 
 // The line previews the nearest eligible point, even outside the audio range.
 // Voice priority and the post-passage rear banner do not extend the line.
-function forecastLine(fix,road,track,cameras,options,states,local){
+function forecastLine(fix,road,track,cameras,options,states,local,preview){
  if(!road&&!track)return null;
  const hour=new Date(fix.timeMs).getHours();
  let target=null,limit=4200;
+ // Reuse the same filtered road hits for the spare buffer. The map line
+ // still ends at the first point, even when its banner is already visible.
+ let nextLimit=4200;
+ if(preview){preview.camera=null;preview.audio=false;}
  for(const c of cameras){
   if(c.warningEnabled===false||options.hours&&!inHours(c.mapcamHours,hour))continue;
   const width=Number.isFinite(c.mapcamAngleDeg)?c.mapcamAngleDeg:60;
@@ -20,6 +24,16 @@ function forecastLine(fix,road,track,cameras,options,states,local){
    hit=local.preview(c,fix,4200);
    if(hit&&road)hit=road.hit(c,70);
   }else hit=pointHit(c,fix,track?track.heading:fix.headingDeg,width,4200,4200,track,road);
+  if(preview&&preview.checkAudio){
+   // About ten seconds before entering the warning zone. Do not warm up for
+   // every point in the full 4.2 km search window.
+   if(!preview.audio&&hit&&hit.distanceM>0&&options.voiceEnabled(c)&&
+      hit.distanceM<=warningRange(c,options,fix.speedKmh)+fix.speedKmh*10/3.6)preview.audio=true;
+   if(!options.bannerEnabled(c))continue;
+  }
+  if(preview&&c.id!==preview.active&&hit&&hit.distanceM>0&&hit.distanceM<=nextLimit){
+   preview.camera=c;preview.distanceM=nextLimit=hit.distanceM;
+  }
   if(hit&&hit.distanceM>0&&hit.distanceM<=limit){
    target=c;limit=hit.distanceM;
   }

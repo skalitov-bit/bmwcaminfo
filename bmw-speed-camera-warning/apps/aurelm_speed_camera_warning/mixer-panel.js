@@ -1,10 +1,13 @@
 'use strict';
 const defaults={voice:100,beeper:100,duck:100,musicDuck:true};
+const retired=id=>id==='wav48-file'||id==='wav48-live';
 const ducks=[100,75,50,25,10],duckLabels=['НЕТ','ЛЁГКОЕ','СРЕДНЕЕ','СИЛЬНОЕ','МАКСИМАЛЬНОЕ'];
 function musicStatus(r){
  const d=r.musicDucking||{},state=d.state;
- if(state==='disabled')return 'МУЗЫКА: ПРИГЛУШЕНИЕ ВЫКЛЮЧЕНО.';
  if(d.recoveryPending)return 'МУЗЫКА: ВОССТАНОВЛЕНИЕ ГРОМКОСТИ НЕ ПОДТВЕРЖДЕНО; СМ. ОТЧЁТ.';
+ if(r.muted)return 'Звук выключен. Проба пропущена.';
+ if(r.voiceMuted)return 'Только бипер. Приглушение при речи не проверялось.';
+ if(state==='disabled')return 'МУЗЫКА: ПРИГЛУШЕНИЕ ВЫКЛЮЧЕНО.';
  if(d.apiConfirmed)return 'МУЗЫКА: КОМАНДА −6 дБ И ВОССТАНОВЛЕНИЕ ПРОВЕРЕНЫ; ОЦЕНИТЕ НА СЛУХ.';
  if(state==='no-music')return 'МУЗЫКА: АКТИВНЫЙ ИСТОЧНИК НЕ НАЙДЕН. ВКЛЮЧИТЕ МУЗЫКУ ДЛЯ ПРОБЫ.';
  if(['unavailable','unsupported','error'].includes(state))return 'МУЗЫКА: ПРИГЛУШЕНИЕ НЕДОСТУПНО НА ЭТОЙ MGU. ПОДРОБНОСТИ В ОТЧЁТЕ.';
@@ -15,6 +18,7 @@ class MixerPanel {
  async open(){const p=this.p;if(p.busy)return;p.screen='mixer';this.ready=false;this.message='ЗАГРУЗКА НАСТРОЕК…';await this.action('audio-mixer-get');}
  async action(action){
   const p=this.p;if(p.busy)return;if(action!=='audio-mixer-get'&&!this.ready)return;
+  if(action==='audio-mixer-listen'&&retired(this.backend))return;
   if(action==='audio-mixer-listen'&&p.moving()){this.message='Для прослушивания остановите автомобиль.';p.change();return;}
   const generation=++p.generation,values=Object.assign({},this.values);p.busy=true;p.testing=action==='audio-mixer-listen';this.message=action==='audio-mixer-listen'?'ПРОСЛУШИВАНИЕ: БИПЕР → ГОЛОС С БИПЕРОМ → БИПЕР…':action==='audio-mixer-save'?'СОХРАНЕНИЕ…':'ЗАГРУЗКА…';p.change();
   try{
@@ -25,7 +29,7 @@ class MixerPanel {
     if(!r.values||!['voice','beeper','duck'].every(k=>typeof r.values[k]==='number'))throw Error('Некорректный ответ микшера');
     this.values=Object.assign({},defaults,r.values);this.saved=Object.assign({},r.values);this.backend=r.backend;this.overlay=r.overlay;this.ready=true;
     this.message=action==='audio-mixer-save'?'Сохранено. Настройки действуют сейчас и после перезапуска.':r.loadError?'Файл настроек повреждён: используются исходные значения.':'Измените баланс и прослушайте. До сохранения настройки не применяются.';
-   }else this.message=(r.voiceOnly?'Проба M4A: только голос. ':'Проба завершена. ')+musicStatus(r)+' Настройки не сохранены.';
+   }else this.message=(r.voiceMuted?'':r.voiceOnly?'Проба M4A: только голос. ':'Проба завершена. ')+musicStatus(r)+' Настройки не сохранены.';
   }catch(e){if(generation===p.generation)this.message='ОШИБКА: '+e.message;}
   finally{if(generation===p.generation){p.busy=false;p.testing=false;p.change();}}
  }
@@ -35,8 +39,9 @@ class MixerPanel {
  draw(cv,style,target){
   const p=this.p,C=style.colors,txt=style.text,enabled=this.ready&&!p.busy;
   const button=(label,x,y,w,h,run,key,on)=>{cv.fillRect(x,y,w,h,C.panel);cv.strokeRoundRect(x,y,w,h,0,1,on?C.edge:'#343434');txt(cv,label,x+w/2,y+h/2+9,25,on?C.text:C.muted,{align:'center',maxWidth:w-18});if(on){p.buttons.push({x,y,w,h,run});target(cv,x,y,w,h,run,key);}};
-  const labels={file:'M4A',pulse:'PULSEAUDIO','pulse-clean':'PULSE CLEAN','wav48-file':'WAV 48 FILE','wav48-live':'WAV 48 LIVE',converter:'ALSA CONVERTER',alsa:'ALSA','converter-hold':'НЕПРЕРЫВНЫЙ ПОТОК','converter-reset':'ПОЛНЫЙ ПЕРЕЗАПУСК','converter-period':'ПО ГОТОВНОСТИ ALSA'};
-  txt(cv,'КАНАЛ: '+(labels[this.backend]||this.backend||'…')+(this.overlay?' + OVERLAY':''),286,style.expanded?35:91,24,C.text,{maxWidth:1270});
+  const labels={file:'M4A',pulse:'PULSEAUDIO','pulse-clean':'PULSE CLEAN','pulse-pro':'PULSE PRO',converter:'ALSA CONVERTER',alsa:'ALSA','converter-hold':'НЕПРЕРЫВНЫЙ ПОТОК','converter-reset':'ПОЛНЫЙ ПЕРЕЗАПУСК','converter-period':'ПО ГОТОВНОСТИ ALSA'};
+  const legacy=retired(this.backend);
+  txt(cv,legacy?'Действует прежний режим. Проверьте и сохраните новый режим.':'КАНАЛ: '+(labels[this.backend]||this.backend||'…')+(this.overlay?' + OVERLAY':''),286,style.expanded?35:91,24,legacy?C.yellow:C.text,{maxWidth:1270});
   txt(cv,this.backend==='file'?'M4A ВОСПРОИЗВОДИТ ТОЛЬКО ГОЛОС. ДЛЯ БИПЕРА ВЫБЕРИТЕ PULSEAUDIO.':'БАЛАНС ОТНОСИТЕЛЬНО ОБЩЕЙ ГРОМКОСТИ. ПРОБА ИСПОЛЬЗУЕТ СОХРАНЁННЫЙ КАНАЛ.',286,style.expanded?63:115,18,C.muted,{maxWidth:1270});
   [['voice','ГОЛОС'],['beeper','БИПЕР'],['duck','ПРИГЛУШЕНИЕ БИПЕРА ПРИ РЕЧИ']].forEach((row,i)=>{
    const key=row[0],y=style.expanded?78+i*80:132+i*62,extra=style.expanded?18:0;cv.fillRect(266,y,1314,56+extra,C.panel);txt(cv,row[1],286,y+42+extra/2,key==='duck'?23:29,C.text,{maxWidth:590});
@@ -48,11 +53,11 @@ class MixerPanel {
   cv.fillRect(266,318,1314,44,C.panel);txt(cv,'ПРИГЛУШАТЬ МУЗЫКУ ПРИ РЕЧИ',286,349,23,C.text,{maxWidth:700});
   button(this.musicDuckSupported?(this.values.musicDuck?'ВКЛЮЧЕНО':'ВЫКЛЮЧЕНО'):'ОБНОВИТЕ ЗВУКОВОЙ КОМПОНЕНТ',1010,318,550,44,()=>this.toggleMusic(),'mixer-music-duck',enabled&&this.musicDuckSupported);
   const lines=String(this.message).match(/.{1,108}(?:\s|$)|.{1,108}/g)||[];lines.slice(0,2).forEach((line,i)=>txt(cv,line.trim(),286,379+i*22,18,C.text,{maxWidth:1270}));
-  button('ПРОСЛУШАТЬ',266,425,318,58,()=>this.action('audio-mixer-listen'),'mixer-listen',enabled);
+  button('ПРОСЛУШАТЬ',266,425,318,58,()=>this.action('audio-mixer-listen'),'mixer-listen',enabled&&!legacy);
   button('СОХРАНИТЬ',598,425,318,58,()=>this.action('audio-mixer-save'),'mixer-save',enabled);
   button('СБРОСИТЬ',930,425,318,58,()=>this.reset(),'mixer-reset',enabled);
   button('НАЗАД',1262,425,318,58,()=>{p.stop();p.screen='channels';if(p.mixerBack)p.mixerBack();else p.change();},'mixer-back',true);
-  txt(cv,'МУЗЫКА: CARPLAY / BT / USB / РАДИО. ДОСТУПНОСТЬ ПРИГЛУШЕНИЯ ЗАВИСИТ ОТ MGU.',286,511,18,C.muted,{maxWidth:1270});
+  txt(cv,'При включённом Overlay сама MGU может приглушать музыку даже при снятой галочке.',286,511,18,C.muted,{maxWidth:1270});
  }
 }
 module.exports={MixerPanel,defaults,ducks,musicStatus};

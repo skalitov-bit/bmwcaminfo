@@ -2,6 +2,7 @@
 
 // Keep technical diagnostics in the log, not in the limited space on the map.
 function updateFailure(error){
+ const clock=require('./update-clock').failure(error);if(clock)return clock;
  const detail=String(error&&error.message||error||'');
  const code=String(error&&error.code||'')+' '+detail;
  const retained='ИСПОЛЬЗУЕТСЯ УСТАНОВЛЕННАЯ БАЗА';

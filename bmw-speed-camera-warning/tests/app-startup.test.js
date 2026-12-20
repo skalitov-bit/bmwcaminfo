@@ -74,7 +74,7 @@ class DiagnosticFixture extends appRequire('./audio-diagnostics').AudioDiagnosti
   if(r.test)this.fileTest=r.test;
   return {ok:true,fileProbeProtocol:1,record:{id:'demo',test:this.fileTest,playerAccepted:true,completed:true,hearing:r.hearing||'unknown'}};
  }
- if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'4'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:100,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse-clean',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
+ if(r.action.indexOf('beeper-sounds-')===0){if(r.action==='beeper-sounds-save')this.savedSound=r.id;return {ok:true,beeperSoundsProtocol:1,id:this.savedSound||'4'};}if(r.action.indexOf('audio-mixer-')===0){if(!this.savedMix)this.savedMix={voice:100,beeper:100,duck:100,musicDuck:true};if(r.action==='audio-mixer-save')this.savedMix=Object.assign({},r.values);return {ok:true,mixerProtocol:1,musicDuckProtocol:1,values:Object.assign({},this.savedMix),backend:'pulse-clean',overlay:true};}if(r.action==='audio-report')return {ok:true,audioReportProtocol:1,local:'/var/opt/bmwcaminfo-voice/reports/fixture.json',usb:'/media/TEST/SpeedCAM-Diagnostics/fixture.json',fileName:'fixture.json'};if(r.action==='audio-scan')return {ok:true,sinks:[{id:1024,name:'ТЕСТ: ВЫХОД 1'},{id:1025,name:'ТЕСТ: ВЫХОД 2'}],sources:[{id:1046,name:'OapGenericMedia'}],errors:{},alsa:{available:true},converter:{available:true}};if(r.action==='audio-current')return {ok:true,active:{backend:'file',overlay:false}};if(r.action==='audio-overlay-scan')return {ok:true,overlayProtocol:2,pulseProtocol:1,pulseProProtocol:1,converterProfilesProtocol:1,overlaySaveSupported:true,backend:r.backend,carplayConnected:true};if(r.action==='audio-overlay-test')return {ok:true,overlayProtocol:2,overlaySaveSupported:true,overlay:{backend:r.backend,kind:'both',accepted:true,sourceID:2048,sinkID:2049}};if(r.action==='audio-save')return {ok:true,saved:{backend:r.backend,sinkID:r.sinkID,sourceID:r.sourceID,overlay:r.overlay===true}};return {ok:true};}}
 const replacements={
  './runtime-recovery':{RuntimeRecovery:class extends appRequire('./runtime-recovery').RuntimeRecovery{constructor(o){super(Object.assign({},o,{now:()=>recoveryClock,setInterval:()=>0,clearInterval:()=>{}}));recoveryFixture=this;}}},
  './vehicle-speed':{VehicleSpeed:class extends appRequire('./vehicle-speed').VehicleSpeed{constructor(ctx){super(ctx,{now:()=>motionClock===null?Date.now():motionClock});vehicleFixture=this;}}},
@@ -742,10 +742,10 @@ async function run(){
       for(let i=0;i<10;i++)await press('nav-SETTINGS');
       await press('engineering-audio');assert(texts.includes('ПРОВЕРКА АУДИОКАНАЛОВ'));save('audio-channels-empty');
       assert(!pageTargets.some(t=>t.key.startsWith('action-')),'Audio page hides native actions');
-      assert.deepStrictEqual(pageTargets.filter(t=>t.key.startsWith('audio-')).map(t=>t.key),['audio-overlay','audio-force-notifications','audio-file','audio-pulse','audio-pulse-clean','audio-wav48-file','audio-wav48-live','audio-report-phone','audio-back','audio-mixer','audio-files']);
+      assert.deepStrictEqual(pageTargets.filter(t=>t.key.startsWith('audio-')).map(t=>t.key),['audio-overlay','audio-force-notifications','audio-file','audio-pulse','audio-pulse-clean','audio-pulse-pro','audio-report-phone','audio-back','audio-mixer','audio-files']);
       await press('audio-files');assert.equal(audioDiagnostic.screen,'files');save('overlay-files');
-      for(const id of ['m4a-installed','m4a-temp','wav24-installed','wav48-installed','wav48-temp'])assert(pageTargets.some(t=>t.key==='file-'+id));
-      await press('file-wav48-temp');assert.equal(audioRequests.slice(-1)[0].test,'wav48-temp');save('overlay-listening');
+      for(const id of ['m4a-installed','m4a-temp'])assert(pageTargets.some(t=>t.key==='file-'+id));
+      assert(!pageTargets.some(t=>t.key.startsWith('file-wav')));await press('file-m4a-temp');assert.equal(audioRequests.slice(-1)[0].test,'m4a-temp');save('overlay-listening');
       await press('file-silent');assert.equal(audioRequests.slice(-1)[0].hearing,'silent');save('overlay-silent');
       await press('file-back');assert.equal(audioDiagnostic.screen,'channels');
       await press('audio-mixer');assert.equal(audioDiagnostic.screen,'mixer');save('mixer-default');
@@ -755,8 +755,8 @@ async function run(){
       await press('mixer-save');assert.equal(audioDiagnostic.savedMix.voice,80);save('mixer-saved');await press('mixer-reset');assert.equal(audioDiagnostic.savedMix.voice,80);
       await press('mixer-back');assert.equal(audioDiagnostic.screen,'channels');
       focus('audio-file');
-      for(const key of ['audio-pulse','audio-pulse-clean','audio-wav48-file','audio-wav48-live','audio-report-phone','audio-back']){knob++;input();assert.equal(controller.focusKey,'tgt:'+key);}
-      for(const key of ['audio-report-phone','audio-wav48-live','audio-wav48-file','audio-pulse-clean','audio-pulse','audio-file']){knob--;input();assert.equal(controller.focusKey,'tgt:'+key);}
+      for(const key of ['audio-pulse','audio-pulse-clean','audio-pulse-pro','audio-report-phone','audio-back']){knob++;input();assert.equal(controller.focusKey,'tgt:'+key);}
+      for(const key of ['audio-report-phone','audio-pulse-pro','audio-pulse-clean','audio-pulse','audio-file']){knob--;input();assert.equal(controller.focusKey,'tgt:'+key);}
       save('audio-output-trials');
       const savedRoute=audioDiagnostic.backend;await press('audio-force-notifications');assert.equal(settings.audio_force_notifications,'on');assert.equal(audioDiagnostic.backend,savedRoute);save('audio-always');await press('audio-force-notifications');assert.equal(settings.audio_force_notifications,'off');
       focus('audio-overlay');knob++;input();assert.equal(controller.focusKey,'tgt:audio-force-notifications');knob++;input();assert.equal(controller.focusKey,'tgt:audio-file');
@@ -786,7 +786,7 @@ async function run(){
       await press('audio-pulse');await new Promise(resolve=>setImmediate(resolve));
       assert(audioDiagnostic.overlay&&audioDiagnostic.confirmable);
       assert.equal(audioRequests.slice(-1)[0].action,'audio-overlay-test');
-      for(const backend of ['wav48-file','wav48-live']){
+      for(const backend of ['pulse-clean','pulse-pro']){
        await press('audio-'+backend);await new Promise(resolve=>setImmediate(resolve));
        assert(audioDiagnostic.confirmable&&audioDiagnostic.overlay&&pageTargets.some(t=>t.key==='audio-save'));
        assert.equal(audioRequests.slice(-1)[0].backend,backend);save('audio-'+backend);
@@ -801,7 +801,7 @@ async function run(){
       assert(!pageTargets.some(t=>['engineering-carplay-duck','engineering-audio-wizard'].includes(t.key)));
       assert(pageTargets.some(t=>t.key==='engineering-displays'));save('engineering-current');
       await press('engineering-widget');
-      for(const key of ['icon','banner','cycle','back'])assert(pageTargets.some(t=>t.key==='widget-'+key));
+      for(const key of ['icon','banner','cycle','back'])assert(pageTargets.some(t=>t.key==='widget-'+key),JSON.stringify([key,pageTargets.map(t=>t.key),warnings.slice(-2)]));
       save('widget-tests');
       ctx.widget.ready=true;
       const parked=vehicleFixture.snapshot;
