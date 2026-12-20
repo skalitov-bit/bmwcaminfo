@@ -142,6 +142,7 @@ class ClusterRender extends EventEmitter {
         this.closed = true;
         this.backoff = 0;
         this.timer = null;
+        this.flow = {bytes:0,commandBytes:0,blocks:0};
         this.layers = new Map();     /* ref -> { kind, opts, uniforms, parts, binds, anims, image, dirty, whole } */
         this.nextRef = 1;
         this.pendingFrames = new Map();   /* ref -> frame message waiting for the socket */
@@ -255,7 +256,8 @@ class ClusterRender extends EventEmitter {
 
     _write(m) {
         if (!this.sock || !this.connected) return;
-        if (!this.sock.write(m)) this.blocked = true;
+        this.flow.commandBytes += m.length;
+        if (!this.sock.write(m)) { this.blocked = true; this.flow.blocks++; }
     }
 
     /* Writes frames while the socket takes them: image changes first, then
@@ -269,7 +271,9 @@ class ClusterRender extends EventEmitter {
             l.whole = false;
             l.dirty = [];
             l.dirtyBytes = 0;
-            if (!this.sock.write(packet)) this.blocked = true;
+            this.flow.bytes += packet.length;
+            if (!this.sock.write(packet)) { this.blocked = true; this.flow.blocks++; }
+            if (this.onStressImage) this.onStressImage(ref, rects);
         });
         for (const ref of Array.from(this.pendingFrames.keys())) {
             if (this.blocked) break;

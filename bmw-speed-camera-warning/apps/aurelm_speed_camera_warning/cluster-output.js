@@ -554,6 +554,16 @@ class CameraClusterOutput{
   if(this.cr&&this.backplate)this.cr.set(this.backplate,{visible:false});
   this._drawGpsStatus();
  }
+ // Only the parking test may recreate our idle image layers.
+ coldBanners(){
+  if(!this.cr||!this.cr.ready||this.current||this.closed)return false;
+  this._stopBlink();this._stopIntro();
+  for(const ref of [this.rings.hud,this.rings.map,this.layers.hud,this.layers.map,this.backplate])
+   if(ref)this.cr.drop(ref);
+  this.rings={};this.layers={};this.backplate=null;this.backplateLayout='';
+  this.frameKey=null;this.footerKey=null;this._makeLayers();
+  return true;
+ }
  setMode(mode){
   mode=String(mode||'kombi');if(['kombi','hud','both','off'].indexOf(mode)<0)return;
   if(mode===this.mode)return;this.clear();if(this.cr)this.cr.close();this.cr=null;this.layers={};this.rings={};this.backplate=null;this.backplateLayout='';this.mode=mode;

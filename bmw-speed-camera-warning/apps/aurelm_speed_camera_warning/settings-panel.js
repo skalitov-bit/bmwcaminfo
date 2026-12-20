@@ -3,7 +3,7 @@ const {TYPES,enabled}=require('./notification-types');
 const {donut}=require('./support-panel');
 const i18n=require('./i18n');
 const titles=require('./page-titles.json');
-const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',position:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING',layers:'ENGINEERING',widgets:'WIDGET_TESTS'};
+const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',position:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING',stress:'ENGINEERING',layers:'ENGINEERING',widgets:'WIDGET_TESTS'};
 const choices={range:'mapcam_distance',threshold:'mapcam_excess',voice:'mapcam_voice'};
 const displayNames={kombi:'Приборка',hud:'HUD',both:'Приборка + HUD',off:'Выключено'};
 const graphite=['#171b20','#0b0d10'];
@@ -34,7 +34,7 @@ class SettingsPanel{
  draw(cv,style,target,s,a){
   const page=this.page,C=style.colors,txt=style.text,top=style.expanded?14:74;
   this.buttons=[];
-  style.heading(cv,page==='layers'?'СЛОЙ ПРИБОРКИ':page==='eng'?'ИНЖЕНЕРНОЕ МЕНЮ':titles[this.title()][0].toUpperCase(),'');
+  style.heading(cv,page==='stress'?'СТРЕСС-ТЕСТ ГРАФИКИ':page==='layers'?'СЛОЙ ПРИБОРКИ':page==='eng'?'ИНЖЕНЕРНОЕ МЕНЮ':titles[this.title()][0].toUpperCase(),'');
   const hit=(key,x,y,w,h,run)=>{
    const item={x,y,w,h,run:()=>{if(a.active(page))run();}};this.buttons.push(item);
    target(cv,x,y,w,h,()=>{if(this.buttons.indexOf(item)>=0)item.run();},key);
@@ -123,6 +123,41 @@ class SettingsPanel{
    }
    return;
   }
+  if(page==='stress'){
+   const t=s.stress,r=t.report;
+   label((r&&r.launch!=='current'?i18n.t(r.launch==='cold'?'ХОЛОДНЫЙ СТАРТ':'ПОСЛЕ ПРОГРЕВА')+' · ':'')+i18n.t(t.message()),270,top+24,556,24,t.running?C.text:C.yellow);
+   center('SpeedCAM   /   HUD + KOMBI   /   0.9.141',1184,top+25,655,22);
+   label('HUD + KOMBI   ·   '+(t.running&&r&&r.speedKmh?r.speedKmh:'60 / 90 / 130 / 180')+' km/h',270,top+76,560,23);
+   label('Только на стоянке · P · 0 км/ч',270,top+116,560,21,C.muted);
+   const audio=r&&r.audio;
+   const status=audio&&(!audio.volume?'Звук выключен':audio.errors?'Ошибка звука · см. отчёт':
+    !t.running&&(!audio.voiceOk||!audio.beeperAcks)?'Нет подтверждения звука':null);
+   label(status||'Голос + динамический бипер',270,top+157,560,21,status?C.yellow:C.muted);
+   if(r){
+    label(Math.min(30,Math.floor(r.ms/1000))+' / 30 s     ·     '+r.alerts+' / 10',270,top+212,545,26);
+    label('MAX GAP   '+r.maxGapMs+' ms',270,top+254,545,23);
+    const digits=r.digits;
+    label(digits&&digits.hud&&digits.kombi?'HUD / KOMBI   ·   CMD Hz   '+(digits.hud.commandHz||0)+' / '+(digits.kombi.commandHz||0):
+     'HUD / KOMBI  ·  TICKS    '+r.hud+' / '+r.kombi,270,top+294,540,20);
+   }
+   if(t.running)t.paint(cv,842,top+60,720,276);
+   else{
+    cv.rampRect(842,top+60,720,276,0,graphite);
+    center(r?'GPU   '+r.gpu+'     PNG   '+r.png:'HUD  +  KOMBI',1202,top+130,690,30);
+    center(r?'Cluster Render   '+Math.round(r.bytes/1024)+' KB':'GPU  /  PNG  /  Cluster Render',1202,top+196,690,22,C.muted);
+    if(audio)center(i18n.t('Ответы сервиса')+'    '+i18n.t('Голос')+' '+audio.voiceOk+'/'+audio.voiceRequests+
+     '   ·   '+i18n.t('Бипер')+' '+audio.beeperAcks+'/'+audio.beeperUpdates,1202,top+260,690,21,C.muted);
+    else center('Используется выбранный микшер',1202,top+260,690,21,C.muted);
+   }
+   foot('stress-back',266,198,'НАЗАД',a.exitStress);
+   if(!t.running&&r)foot('stress-report',490,510,'ОТЧЁТ НА ТЕЛЕФОН',()=>{a.exitStress();a.phone();});
+   if(t.running)foot('stress-stop',1030,550,'ОСТАНОВИТЬ ПРОБУ',()=>t.stop(),undefined,true);
+   else{
+    foot('stress-cold',1020,270,'ХОЛОДНЫЙ СТАРТ',()=>t.start('cold'));
+    foot('stress-start',1300,280,'ПОСЛЕ ПРОГРЕВА',()=>t.start('warm'));
+   }
+   return;
+  }
   if(page==='eng'){
    grid([['motion-diagnostics','gps','GPS И СКОРОСТЬ','Навигация и датчик скорости',a.gps],
     ['engineering-system','system','СИСТЕМА И БАЗА',s.version,a.system],
@@ -132,7 +167,7 @@ class SettingsPanel{
     ['engineering-phone','phone','ОТЧЁТ НА ТЕЛЕФОН','Доступ по Wi-Fi',a.phone]]);
    foot('engineering-back',266,196,'НАЗАД',a.home);
    foot('engineering-widget',476,270,'МАЛЫЙ ВИДЖЕТ',a.widgets);
-   label(s.status||'Проверяйте на стоянке',760,487,306,18,C.muted);
+   foot('engineering-stress',760,306,'СТРЕСС-ТЕСТ ГРАФИКИ',a.stress);
    foot('engineering-test',1080,500,'ТЕСТ ГОЛОСА И ДИСПЛЕЕВ',a.test);return;
   }
   if(page==='close'){

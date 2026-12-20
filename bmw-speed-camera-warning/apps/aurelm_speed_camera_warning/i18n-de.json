@@ -1373,5 +1373,10 @@
   "0x103 НЕ ПОДТВЕРЖДЁН": "0x103 NICHT BESTÄTIGT",
   "Проверяем 0x103 и HUD...": "0x103 und HUD werden geprüft...",
   "Выбор 0x103 запустит проверку на стоянке и сохранит режим при успехе.": "0x103 im Stand wählen. Nach erfolgreicher Prüfung wird der Modus gespeichert.",
-  "Выбор 0x105 или 0x103 запустит проверку на стоянке и сохранит режим при успехе.": "0x105 oder 0x103 im Stand wählen. Nach erfolgreicher Prüfung wird die Auswahl gespeichert."
+  "Выбор 0x105 или 0x103 запустит проверку на стоянке и сохранит режим при успехе.": "0x105 oder 0x103 im Stand wählen. Nach erfolgreicher Prüfung wird die Auswahl gespeichert.",
+  "ХОЛОДНЫЙ СТАРТ": "KALTSTART",
+  "ПОСЛЕ ПРОГРЕВА": "WARMSTART",
+  "Загрузка графики HUD и приборки": "HUD und Kombiinstrument werden vorbereitet",
+  "Графика не готова за 8 секунд": "Grafik nach 8 Sekunden nicht bereit",
+  "СТРЕСС-ТЕСТ ГРАФИКИ": "GRAFIK-STRESSTEST"
 }

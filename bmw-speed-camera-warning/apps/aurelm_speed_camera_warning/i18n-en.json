@@ -1353,5 +1353,10 @@
   "0x103 НЕ ПОДТВЕРЖДЁН": "0x103 unconfirmed",
   "Проверяем 0x103 и HUD...": "Checking 0x103 and HUD...",
   "Выбор 0x103 запустит проверку на стоянке и сохранит режим при успехе.": "Select 0x103 while parked to test it and save it on success.",
-  "Выбор 0x105 или 0x103 запустит проверку на стоянке и сохранит режим при успехе.": "Select 0x105 or 0x103 while parked to test it and save it on success."
+  "Выбор 0x105 или 0x103 запустит проверку на стоянке и сохранит режим при успехе.": "Select 0x105 or 0x103 while parked to test it and save it on success.",
+  "ХОЛОДНЫЙ СТАРТ": "COLD START",
+  "ПОСЛЕ ПРОГРЕВА": "WARM START",
+  "Загрузка графики HUD и приборки": "Loading HUD and cluster graphics",
+  "Графика не готова за 8 секунд": "Graphics not ready after 8 seconds",
+  "СТРЕСС-ТЕСТ ГРАФИКИ": "GRAPHICS STRESS TEST"
 }

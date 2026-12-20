@@ -178,7 +178,27 @@ class AudioDiagnostics {
   this.message=this.overlay?'Выберите режим для проверки с Overlay.':'Без Overlay доступен M4A. Для остальных режимов Overlay включается автоматически.';
   this.change();
  }
- request(payload){payload=Object.assign({},payload,{language:require('./i18n').language()});return new Promise((resolve,reject)=>{
+ reportPayload(payload){
+  payload=Object.assign({},payload,{language:require('./i18n').language()});
+  if(!this.o.graphicsReport||!['audio-report','audio-report-share-start'].includes(payload.action))return payload;
+  const graphics=this.o.graphicsReport();if(!graphics)return payload;
+  // Service 0.1.59 already forwards the GPS envelope to USB and phone.
+  // Newer collectors lift the same snapshot to the root, without a second copy.
+  const gps=payload.gps&&Object.assign({},payload.gps,{graphicsPerformance:graphics});
+  if(gps&&gps.schema===1&&Buffer.byteLength(JSON.stringify(gps))<=24576)payload.gps=gps;
+  else payload.graphicsPerformance=graphics;
+  const bytes=()=>Buffer.byteLength(JSON.stringify(payload))+1;
+  if(bytes()>32768){
+   // Keep the latest sentence of each type, status and decision intact.
+   if(gps&&Array.isArray(gps.history)){
+    payload.gps=gps;delete payload.graphicsPerformance;
+    gps.history=gps.history.slice();
+    while(gps.history.length&&(bytes()>32768||Buffer.byteLength(JSON.stringify(gps))>24576))gps.history.shift();
+   }
+  }
+  return payload;
+ }
+ request(payload){payload=this.reportPayload(payload);return new Promise((resolve,reject)=>{
   let done=false,buffer='';const socket=this.net.createConnection('/run/bmwcaminfo-voice/ctl.sock');this.socket=socket;
   const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);socket.destroy();if(this.socket===socket)this.socket=null;error?reject(error):resolve(value);};
   const timer=setTimeout(()=>finish(Error('Нет ответа звукового сервиса')),70000);

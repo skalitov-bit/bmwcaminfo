@@ -1,6 +1,6 @@
 {
-  "version": "0.9.131",
-  "ru": "Стандартная подложка баннера на приборной панели стала симметричной. Верхние углы скруглены плавнее, основание расширено с 298 до 318 пикселей.",
-  "en": "The standard instrument cluster banner now has a symmetrical background with smoother upper corners. The base is 318 pixels wide, up from 298.",
-  "de": "Der Standardhintergrund des Warnbanners im Kombiinstrument ist jetzt symmetrisch. Die oberen Ecken sind sanfter abgerundet. Die Unterkante ist jetzt 318 statt 298 Pixel breit."
+  "version": "0.9.141",
+  "ru": "В инженерном меню появился 30-секундный стресс-тест HUD и приборки с голосом и бипером. Десять проездов, холодный старт и повтор после прогрева. Тестируйте только на стоянке в P.",
+  "en": "The engineering menu now includes a 30-second HUD and cluster test with voice and beeps. Compare ten approaches from a cold and a warm start. Test only while parked in P.",
+  "de": "Neuer 30-Sekunden-Test für HUD und Kombiinstrument im Technikmenü mit Sprache und Signaltönen. Zehn Anfahrten mit Kalt- und Warmstart. Nur im Stand in P testen."
 }
