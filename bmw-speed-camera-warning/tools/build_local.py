@@ -86,6 +86,7 @@ def build(out, cache):
     if hybrid:
         for filename in legacy_files:blobs.pop('source/javascript/'+filename,None)
     for p in APP.iterdir():
+        if p.name in ('radar-widget.js','map-widget.js','navigation-widget.js','widget-layout.js','widget-probe.js'):continue
         if p.is_file() and p.suffix in ('.js','.json','.jsonl','.bin') and p.name not in ('app.json','camera-db.json') and not (hybrid and p.name in legacy_files):
             blobs['source/javascript/'+('app.js' if p.name=='main.js' else p.name)]=p.read_bytes()
     blobs.pop('source/javascript/camera-db.json',None)
@@ -114,6 +115,18 @@ def build(out, cache):
     blobs['source/javascript/kit/controller-recovery.js']=(ROOT/'tools/controller-recovery.js').read_bytes()
     blobs['source/javascript/kit/canvas-performance.js']=(ROOT/'tools/canvas-performance.js').read_bytes()
     blobs['source/javascript/kit/canvas.js']+=b"\nrequire('./canvas-performance').install(Canvas);\n"
+    # Apply the verified Direct 30 and road cache changes to the pinned SDK.
+    for module, patch in json.loads((ROOT/'tools/direct-render.json').read_bytes()).items():
+        key='source/javascript/kit/'+module
+        if hashlib.sha256(blobs[key]).hexdigest()!=patch['base']:
+            raise ValueError('Unexpected SDK module: '+module)
+        lines=blobs[key].decode('utf-8').splitlines(True)
+        for start,end,text in reversed(patch['edits']):
+            lines[start:end]=[text]
+        blobs[key]=''.join(lines).encode('utf-8')
+        if hashlib.sha256(blobs[key]).hexdigest()!=patch['result']:
+            raise ValueError('Unexpected patched SDK module: '+module)
+    blobs['source/javascript/kit/road-render.js']=(ROOT/'tools/road-render.js').read_bytes()
     # Native recovery controls and built-in setting labels follow the app language too.
     blobs['source/javascript/kit/i18n.js']=b"'use strict'; const l=require('../i18n'); module.exports={t:l.t,dict:{},getLanguage:l.language};\n"
     rt={k:app.get(k) for k in ('id','title','version','screens','settings','config','startWidget','nativeHeader','responsiveMain')}

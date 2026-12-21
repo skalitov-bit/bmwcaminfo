@@ -1,0 +1,32 @@
+'use strict';
+const fs=require('fs'),os=require('os'),path=require('path'),assert=require('assert');
+const js=path.resolve(process.argv[2]);
+const spec=require(js+'/kit/app-spec.json'),pkg=require(js+'/../package.json');
+assert.equal(pkg.name,'aurelm_speed_camera_warning');
+assert.equal(pkg.mguAppStartType,'autostart');
+assert.equal(pkg.name,spec.id);
+assert(!spec.startWidget&&!fs.existsSync(js+'/../rhmiDataStartWidget'));
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'speedcam-upgrade-'));
+const cls=fs.readFileSync(js+'/kit/mgu.js','utf8').match(/class Settings[\s\S]*?\n}\n/)[0];
+const Settings=new Function('fs','path','DATA_DIR','log',cls+'\nreturn Settings;')(fs,path,tmp,{warn(){}});
+const file=path.join(tmp,'settings.json');
+try {
+ const fresh=new Settings(spec.settings);
+ const expected={ui_language:'ask',camera_display:'both',auto_monitor:'on',notification_sound:'on',mapcam_voice:'speeding',notification_beeper:'auto',notification_volume:'40',audio_force_notifications:'off',mapcam_excess:'0',mapcam_distance:'0',mapcam_repeat200:'off',city:'russia',kombi_target:'slot105',kombi_transparency:'40',kombi_shape:'classic'};
+ for(const k of Object.keys(expected))assert.strictEqual(fresh.get(k),expected[k],k);
+ const modes=require(js+'/metre-modes');
+ assert.deepStrictEqual(modes.normalize(fresh.get('metre_modes')),{hud:'direct',kombi:'direct'});
+ const plate=require(js+'/kombi-backplate').layout(null,fresh.get('kombi_target'));
+ assert.deepStrictEqual([plate.x,plate.y],[740,536]);
+ assert.deepStrictEqual(require(js+'/hud-position').normalize(),{x:190,y:182,banner:'full',stripe:true,scale:100});
+ const saved={ui_language:'de',camera_display:'off',auto_monitor:'off',mapcam_voice:'off',notification_beeper:'off',notification_volume:'80',mapcam_distance:'700',mapcam_excess:'18',mapcam_repeat200:'on',kombi_target:'slot103',kombi_manual_target:'slot103',kombi_positions:{slot103:{x:810,y:540}},kombi_shape:'rounded',kombi_transparency:'25',notification_voice_type_speed:'off',widget_fit:'medium'};
+ fs.writeFileSync(file,JSON.stringify(saved));
+ const upgrade=new Settings(spec.settings);
+ assert.equal(upgrade.get('notification_sound'),'on');
+ assert(require(js+'/notification-audio').muteReason(k=>upgrade.get(k)));
+ upgrade.set('notification_sound','off');
+ const loaded=new Settings(spec.settings);
+ for(const k of Object.keys(saved))assert.deepStrictEqual(loaded.get(k),saved[k],k);
+ assert.equal(loaded.get('notification_sound'),'off');
+ console.log('PASS stable identity, clean install, Direct 30, HUD geometry, upgrade and persisted silence');
+} finally {if(fs.existsSync(file))fs.unlinkSync(file);fs.rmdirSync(tmp);}

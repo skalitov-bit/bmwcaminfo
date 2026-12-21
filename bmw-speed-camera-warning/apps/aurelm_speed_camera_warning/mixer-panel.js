@@ -1,5 +1,5 @@
 'use strict';
-const defaults={voice:100,beeper:100,duck:100,musicDuck:true};
+const defaults={voice:100,beeper:100,duck:100,musicDuck:false};
 const retired=id=>id==='wav48-file'||id==='wav48-live';
 const ducks=[100,75,50,25,10],duckLabels=['НЕТ','ЛЁГКОЕ','СРЕДНЕЕ','СИЛЬНОЕ','МАКСИМАЛЬНОЕ'];
 function musicStatus(r){
@@ -27,6 +27,7 @@ class MixerPanel {
    this.musicDuckSupported=r.musicDuckProtocol===1;
    if(action!=='audio-mixer-listen'){
     if(!r.values||!['voice','beeper','duck'].every(k=>typeof r.values[k]==='number'))throw Error('Некорректный ответ микшера');
+    if(p.o.onMixer)p.o.onMixer(r.values);
     this.values=Object.assign({},defaults,r.values);this.saved=Object.assign({},r.values);this.backend=r.backend;this.overlay=r.overlay;this.ready=true;
     this.message=action==='audio-mixer-save'?'Сохранено. Настройки действуют сейчас и после перезапуска.':r.loadError?'Файл настроек повреждён: используются исходные значения.':'Измените баланс и прослушайте. До сохранения настройки не применяются.';
    }else this.message=(r.voiceMuted?'':r.voiceOnly?'Проба M4A: только голос. ':'Проба завершена. ')+musicStatus(r)+' Настройки не сохранены.';

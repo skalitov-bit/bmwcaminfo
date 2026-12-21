@@ -1,5 +1,6 @@
 'use strict';
 const slot=require('./kombi-slot');
+const routing=require('./kombi-routing');
 const { ClusterRender } = require('./cluster_render_client');
 const {hudLabels}=require('./camera-label');
 const {gpsMessage}=require('./gps-message');
@@ -42,6 +43,7 @@ const MODEL_WIDTH=118;
 const MODEL_SIZE=Math.min(FONT.model,18);
 const stripe=require('./hud-stripe');
 const controls=require('./control-intro');
+const BannerScene=require('./cluster-scene');
 const {policeKind,iconFor}=require('./point-kind');
 const noLimit=c=>!!policeKind(c)||!!require('./notification-types').hazardKind(c);
 const {PULSE,pulseOpacity,monotonicMs}=require('./ring-pulse');
@@ -52,11 +54,19 @@ function ringGeometry(target,banner,e){
  const cy=target==='map'?KOMBI_ICONS.y:short?compactHud.GEOMETRY.signY:FULL.signY;
  return {x:cx-RING_SIZE/2,y:cy-RING_SIZE/2,w:RING_SIZE,h:RING_SIZE};
 }
-function hudLayerGeometry(position,e){
+function hudLayerGeometry(position,e,targets){
  const card=position.banner==='short'?compactHud.GEOMETRY:{W,H,IW,IH},k=position.scale/100;
  const ring=ringGeometry('hud',position.banner,e);
- return {card:{x:position.x,y:position.y,w:card.W*k,h:card.H*k},
-  ring:{x:position.x+ring.x*k,y:position.y+ring.y*k,w:ring.w*k,h:ring.h*k}};
+ // Store preferences in the original coordinate space. Reproject only at
+ // the output boundary so the small display never changes saved settings.
+ const match=/(?:^|[,\s])hud:(\d+)x(\d+)/.exec(targets||'');
+ const w=match&&+match[1]||800,h=match&&+match[2]||480;
+ const scale=Math.min(k,w/card.W,h/card.H);
+ const axis=(v,old,len,extent)=>Math.round(v*(len-extent*scale)/(old-extent*k));
+ const x=w===800?position.x:axis(position.x,800,w,card.W);
+ const y=h===480?position.y:axis(position.y,480,h,card.H);
+ return {card:{x,y,w:card.W*scale,h:card.H*scale},
+  ring:{x:x+ring.x*scale,y:y+ring.y*scale,w:ring.w*scale,h:ring.h*scale}};
 }
 function shouldBlink(e){
  if(e&&e.estimated)return false;
@@ -145,23 +155,26 @@ function fullHudStripe(px,e){
  const g=hudGeometry(e);
  stripe.draw(px.slice(g.stripeLeft*S*4),IW,g.stripeWidth*S,5*S,e);
 }
-function makeFrame(e,centered,intro=false){
+function makeFrame(e,centered,intro=false,baseOnly=false,part,buffer){
  const layout=hudGeometry(e);
- const px=Buffer.alloc(IW*IH*4),white=rgba(245,249,252),muted=rgba(169,190,207);
+ const px=buffer||Buffer.alloc(IW*IH*4),white=rgba(245,249,252),muted=rgba(169,190,207);
  const label=(value,x,y,size,color,options)=>clusterText.draw(px,IW,IH,S,value,x,y,size,color,options);
  // Preserve transparency so OEM cluster information remains visible around the card.
- if(!centered)fullHudStripe(px,e);
- cameraIcon(px,e.camera,centered,intro);
+ if(!centered&&!baseOnly)fullHudStripe(px,e);
+ if(!part||part==='icon')cameraIcon(px,e.camera,centered,intro);
  const titles=hudLabels(e.camera);
  // The top row sits above the sign: use its full width without shrinking type.
  // Above the icons the cluster has 182 px clear between its shoulders.
  const center=centered?W/2:layout.titleCenter,titleWidth=centered?182:layout.stripeWidth;
- label(banner.title(titles.control,FONT.title,titleWidth),center,centered?8:11,FONT.title,white,fit(titleWidth));
- if(titles.model){
+ if(!part||part==='title')label(banner.title(titles.control,FONT.title,titleWidth),center,centered?8:11,FONT.title,white,fit(titleWidth));
+ if((!part||part==='model')&&titles.model){
   label(banner.model(titles.model,MODEL_SIZE,MODEL_WIDTH),center,centered?32:33,MODEL_SIZE,muted,fit(MODEL_WIDTH));
  }
- const r=centered?KOMBI_DISTANCE_RECT:layout.distanceRect,dp=distancePixels(e,null,centered);
- for(let row=0;row<r.h;row++)dp.copy(px,((r.y+row)*IW+r.x)*4,row*r.w*4,(row+1)*r.w*4);
+ if(!baseOnly){
+  const r=centered?KOMBI_DISTANCE_RECT:layout.distanceRect,dp=distancePixels(e,null,centered);
+  for(let row=0;row<r.h;row++)dp.copy(px,((r.y+row)*IW+r.x)*4,row*r.w*4,(row+1)*r.w*4);
+ }
+ if(part&&part!=='sign')return px;
  const limit=noLimit(e.camera)?NaN:Number(e.camera&&e.camera.limit);
  const signX=centered?KOMBI_ICONS.right:layout.signX,signY=centered?KOMBI_ICONS.y:FULL.signY;
  if(Number.isFinite(limit)&&limit>0){
@@ -171,6 +184,7 @@ function makeFrame(e,centered,intro=false){
   if(centered)label('ЛИМИТ Н/Д',signX,signY-clusterText.capHeight(FONT.unknown)/2,FONT.unknown,muted,fit(64));
   else compactHud.unknownLimit(px,IW,IH,signX,signY);
  }
+ if(baseOnly)return px;
  const patches=footerPatches(footer(e),null,centered);let offset=0;
  patches.rects.forEach(fr=>{for(let row=0;row<fr.h;row++){patches.pixels.copy(px,((fr.y+row)*IW+fr.x)*4,offset,offset+fr.w*4);offset+=fr.w*4;}});
  return px;
@@ -183,15 +197,20 @@ function makeGpsFrame(status,centered,stripeWidth){
 }
 class CameraClusterOutput{
  constructor(options){
-  const o=options||{};this.log=o.log||function(){};this.mode=o.mode||'kombi';this.cr=null;this.layers={};this.rings={};this.backplate=null;this.backplateLayout='';this.blinkTimer=null;this.blinkOn=false;this.current=null;this.hideTimer=null;this.missingTimer=null;this.closed=false;
-  this.onControlFrame=o.onControlFrame;
+  const o=options||{};this.metreModes=require('./metre-modes').normalize(o.metreModes);this.log=o.log||function(){};this.mode=o.mode||'kombi';this.cr=null;this.layers={};this.rings={};this.backplate=null;this.backplateLayout='';this.blinkTimer=null;this.blinkOn=false;this.current=null;this.hideTimer=null;this.missingTimer=null;this.closed=false;
   this.introEnabled=o.controlIntro!==false;this.intro=null;this.introTimer=null;this.introKey=null;
+
+  this.scene=null;this.sceneDisabled=o.scene===false;
+  this.canRecover=false;this.recoveredOnce=false;this.retryTimer=null;
+  this.sceneStats={mode:'pixels',builds:0,hits:0,params:0,animations:0,merged:0,fallbacks:0};
   this.now=o.now||monotonicMs;this.blinkStarted=0;this.blinkOpacity=-1;this.gpsStatus='';
+  this.timing=new (require('./banner-timing'))(this.now);
   this.frameKey=null;this.footerKey=null;
   this.kombiTransparency=kombiBackplate.normalizeTransparency(o.kombiTransparency);
   this.kombiShape=kombiBackplate.normalizeShape(o.kombiShape);
   this.kombiPositions=Object.assign({},o.kombiPositions);
   this.kombiTarget=slot.target(o.kombiTarget);this.panelUnavailable=false;
+  this.routeTimer=null;this.routePreview=false;this.route=null;this.lastRoute=null;
   this.hudPosition=normalizeHudPosition(o.hudPosition);this.clientName=o.clientName||'aurelm_speed_camera_warning';
   this.hudStripeWidth=Math.round(hudGeometry({distanceM:300}).stripeWidth);
   if(this.mode==='off')return;
@@ -200,51 +219,224 @@ class CameraClusterOutput{
  _connect(){
   this.slotVerified=false;
   try{
-   const cr=this.cr=new ClusterRender(this.clientName);
+   const cr=this.cr=new ClusterRender(this.clientName,undefined,this.now);
+   cr.timing=this.timing;
+   cr.pressure=()=>this.timing.pressure();
+   cr.phase=this.current?'alert':'idle';
    cr.on('ready',()=>{
     if(cr!==this.cr)return;
+    this.timing.connected(cr);
+    this.timing.session.hudSize=(/hud:(\d+x\d+)/.exec(cr.targets||'')||[])[1];
     this.log('CLUSTER_RENDER_READY backend='+cr.backend+' targets='+cr.targets);
-    this._checkRoute();this._makeLayers();
+    if(!this.sceneDisabled&&BannerScene.supported(cr)&&!this.scene){
+     this.scene=new BannerScene(cr,this.sceneStats,reason=>this._fallback(reason),this.metreModes);
+     this.sceneStats.mode='effects';
+    }
+    this._checkRoute();this._makeLayers();this._queueRecovery();
     if(this.current)this._draw(this.current);else this._drawGpsStatus();
    });
    cr.on('status',text=>{
-    if(cr!==this.cr||!cr.ready||!slot.custom(this.kombiTarget))return;
+    if(cr!==this.cr||!cr.ready||this.closed)return;
+    if(slot.adaptive(this.kombiTarget)){
+     if(this.routeTimer){
+      this.routeAt=this.now();
+      this._applyRoute(routing.select(this.kombiTarget,text,cr.targets));
+     }
+     return;
+    }
+    if(!slot.custom(this.kombiTarget))return;
     const route=slot.binding(text,this.kombiTarget);
     this.slotRoute=route;
     if(this.slotVerified===route.verified)return;
-    this.slotVerified=route.verified;
+    this.slotVerified=route.verified;this._queueRecovery();
     if(!this.slotVerified){this.panelUnavailable=true;this._dropKombi();return;}
     this._makeLayers();
     if(this.current)this._draw(this.current);else this._drawGpsStatus();
    });
-   this.cr.on('target',(name,state,holder,reason,guideDisabled,disabled)=>this.log('CLUSTER_RENDER_TARGET '+name+' '+state+(holder?' holder='+holder:'')+(reason?' '+reason:'')+' guide_disabled='+!!guideDisabled+' disabled='+!!disabled));
-   this.cr.on('layer',(ref,state,reason)=>this.log('CLUSTER_RENDER_LAYER '+ref+' '+state+(reason?' '+reason:'')));
-   this.cr.on('refused',(op,ref,reason)=>this.log('CLUSTER_RENDER_REFUSED '+op+' '+reason));
+   cr.on('budget',(cap,max,reason,floor)=>{
+    if(cr===this.cr)this.timing.budget(cap,max,reason,floor);
+   });
+   cr.on('quarantine',reason=>{
+    if(cr!==this.cr)return;
+    this.timing.session.quarantine=String(reason||'blocked').slice(0,72);
+    this.canRecover=false;this._cancelRecovery();
+   });
+   cr.on('target',(name,state,holder,reason,guideDisabled,disabled,rendering,retry)=>{
+    if(cr!==this.cr)return;
+    this.timing.targetState(name,state,holder,reason,rendering,retry);
+    this.log('CLUSTER_RENDER_TARGET '+name+' '+state+(holder?' holder='+holder:'')+(reason?' '+reason:'')+' guide_disabled='+!!guideDisabled+' disabled='+!!disabled);
+    if(cr!==this.cr||!this.routeTimer||!this.route||this.route.wire!==name)return;
+    // Drop immediately on a lost map, without waiting for the polling tick.
+    // PANEL can legitimately be acquiring its scene on first presentation.
+    if(disabled||holder==='stock'||holder==='foreign'||(name==='map'&&state!=='shown')||
+       state==='parked'||state==='unavailable'||state==='waiting')
+     this._applyRoute({wire:null,reason:name+'-'+state});
+   });
+   cr.on('uploaded',ref=>{
+    if(this.cr!==cr||this.scene||!this.current||!cr.layers)return;
+    const l=cr.layers.get(ref);
+    if(l&&l.opts.visible){
+     this.timing.trip.command(this._role(ref),this.now(),this.current.distanceM,true);
+     this._sentRaster(ref);
+    }
+   });
+   cr.on('layer',(ref,state,reason)=>{
+    if(this.cr===cr)this.timing.state(this._role(ref),ref,state);
+    if(this.cr===cr&&this.scene&&state==='shown'&&this._role(ref))this.confirmedSinceRetry=true;
+    this.log('CLUSTER_RENDER_LAYER '+ref+' '+state+(reason?' '+reason:''));
+    if(cr===this.cr&&this.scene)this.scene.state(ref,state,reason);
+   });
+   cr.on('refused',(op,ref,reason)=>{
+    if(cr!==this.cr)return;
+    this.log('CLUSTER_RENDER_REFUSED '+op+' '+reason);
+    this.timing.session.refused=(op+' '+reason).slice(0,80);
+    if(this.scene&&this.scene.sharedError(op,ref))return;
+    if(op==='set'&&/preload/i.test(reason)){
+     cr.preload=false;
+     const t=this.timing.session[this._role(ref)];
+     if(t)t.requested=false;
+     return;
+    }
+    if(cr===this.cr&&this.scene&&(this.scene.owns(ref)||(!ref&&['layer','asset','bind','uniform','animate','stop','frame'].includes(op))))
+     this._fallback(op+' '+reason);
+   });
    cr.on('disconnected',()=>{
     if(cr!==this.cr)return;
-    this.log('CLUSTER_RENDER_DISCONNECTED');
+    this.timing.reset();this.log('CLUSTER_RENDER_DISCONNECTED');
+    this._cancelRecovery();this._stopPrime();this._stopIntro();this.introKey=null;
+    if(this.scene)this._fallback('disconnected');
+    // Do not let the generic client's eager replay publish a previous
+    // warning, or reuse its geometry, before the next hello / slot check.
+    this._dropRaster();
     // The client replays cached layers BEFORE the next ready event.
-    if(slot.custom(this.kombiTarget)){this._dropKombi();this._checkRoute();}
+    if(slot.custom(this.kombiTarget)||slot.adaptive(this.kombiTarget)){this._dropKombi();this._checkRoute();}
    });
    cr.connect();
   }catch(e){this.log('CLUSTER_RENDER_INIT_FAILED '+String(e&&e.message||e));this.cr=null;}
  }
+ _dropRaster(){
+  if(!this.cr||this.scene)return;
+  for(const ref of [this.rings.hud,this.rings.map,this.layers.hud,this.layers.map,this.backplate])
+   if(ref)this.cr.drop(ref);
+  this.rings={};this.layers={};this.backplate=null;this.backplateLayout='';
+  this.frameKey=null;this.footerKey=null;this.kombiProgress=null;
+ }
+ _cancelRecovery(){
+  if(this.retryTimer!=null)clearTimeout(this.retryTimer);
+  this.retryTimer=null;
+ }
+ _queueRecovery(){
+  const cr=this.cr;
+  if(!this.canRecover||this.closed||this.scene||this.current||this.gpsStatus||this.retryTimer!=null||
+     !cr||!cr.ready||!BannerScene.supported(cr)||this.timing.session.quarantine)return;
+  if(this.mode!=='hud'&&slot.custom(this.kombiTarget)&&!this.slotVerified)return;
+  this.retryTimer=setTimeout(()=>{
+   this.retryTimer=null;
+   if(this.cr!==cr||!cr.ready||!this.canRecover||this.current||this.gpsStatus||this.closed||
+      this.scene||this.timing.session.quarantine)return;
+   if(this.mode!=='hud'&&slot.custom(this.kombiTarget)&&!this.slotVerified)return;
+   if(cr.blocked){this._queueRecovery();return;}
+   this.canRecover=false;this.recoveredOnce=true;this.restoredAt=this.now();this.confirmedSinceRetry=false;this._stopPrime();
+   this._dropRaster();
+   this.sceneDisabled=false;
+   this.scene=new BannerScene(cr,this.sceneStats,reason=>this._fallback(reason),this.metreModes);
+   this.sceneStats.mode='effects';this.timing.session.retry='attempt';
+   this._makeLayers();
+   if(this.scene){this._drawGpsStatus();this.log('CLUSTER_SCENE_RESTORED');}
+   this.timing.session.retry=this.scene?'restored':'failed';
+  },600);
+ }
+ _role(ref){
+  return ref===this.layers.hud?'hud':ref===this.layers.map?'kombi':null;
+ }
+ _sentRaster(ref){
+  const name=this._role(ref);
+  if(!name||!this.current||!this.cr.ready||this.cr.waiting&&this.cr.waiting(ref))return;
+  this.timing.sent(name,ref,this.timing.states.get(ref)==='shown');
+ }
+ _releaseScene(){
+  if(!this.scene)return;
+  this.predict(null);this.scene.close();this.scene=null;this.sceneStats.mode='pixels';
+  this.layers={};this.rings={};this.backplate=null;this.backplateLayout='';
+  this.frameKey=null;this.footerKey=null;this.kombiProgress=null;
+ }
+ _fallback(reason){
+  if(!this.scene)return;
+  // One recovery per outage. Only re-arm after a healthy period with a
+  // completed card. A flapping connection must not keep rebuilding scenes.
+  if(this.recoveredOnce&&this.now()-this.restoredAt>=10000&&this.confirmedSinceRetry)
+   this.recoveredOnce=false;
+  this.canRecover=reason==='disconnected'&&!this.recoveredOnce&&!this.timing.session.quarantine;
+  if(this.recoveredOnce)this.timing.session.retry='failed';
+  this.sceneDisabled=true;this.sceneStats.fallbacks++;
+  this.sceneStats.reason=String(reason).slice(0,72);
+  this.log('CLUSTER_SCENE_FALLBACK '+this.sceneStats.reason);
+  this._releaseScene();
+  if(!this.closed&&this.cr&&this.cr.ready){
+   if(this.current)this._draw(this.current);else this._drawGpsStatus();
+  }
+ }
  _checkRoute(){
+  this._stopRouting();
   this.slotRoute=null;this.slotVerified=false;
   this.panelUnavailable=slot.custom(this.kombiTarget);
   if(this.panelUnavailable&&this.cr&&this.cr.ready)this.cr.status();
  }
+ _stopRouting(){
+  if(this.routeTimer)clearInterval(this.routeTimer);
+  this.routeTimer=null;this.route=null;
+ }
+ _watchRouting(){
+  if(!slot.adaptive(this.kombiTarget))return;
+  if(this.closed||!this.cr||!this.cr.ready||this.mode==='hud'||this.mode==='off'||
+     !(this.current||this.gpsStatus||this.routePreview)){
+   this._stopRouting();
+   if(this.layers.map||this.backplate||this.rings.map)this._dropKombi();
+   return;
+  }
+  if(this.routeTimer)return;
+  const cr=this.cr;
+  this.routeAt=this.now();
+  this.routeTimer=setInterval(()=>{
+   if(this.cr!==cr||!cr.ready||this.closed){this._stopRouting();return;}
+   if(this.now()-this.routeAt>=1000)this._applyRoute({wire:null,reason:'status-timeout'});
+   cr.status();
+  },500);
+  cr.status();
+ }
+ previewRoute(active){
+  if(this.routePreview===active)return;
+  this.routePreview=active;this._watchRouting();
+ }
+ _applyRoute(next){
+  const previous=this.route;
+  this.route=next;
+  if(!previous||previous.reason!==next.reason||previous.wire!==next.wire){
+   this.log('KOMBI_ROUTE '+this.kombiTarget+' '+(next.wire||'paused')+' '+next.reason);
+  }
+  this.lastRoute=Object.assign({mode:this.kombiTarget,at:Date.now()},next);
+  this.panelUnavailable=!next.wire;
+  if((previous&&previous.wire)===next.wire)return;
+  this._dropKombi();
+  if(!next.wire)return;
+  if(this.current)this._draw(this.current);else this._drawGpsStatus();
+ }
+ positionTarget(){
+  if(!slot.adaptive(this.kombiTarget))return this.kombiTarget;
+  return this.route&&this.route.wire||(this.kombiTarget==='overlay'?'map':'panel');
+ }
  _dropKombi(){
-  if(this.cr)for(const ref of [this.rings.map,this.layers.map,this.backplate])if(ref)this.cr.drop(ref);
+  if(this.cr)for(const ref of [this.rings.map,this.layers.map,this.backplate])if(ref)(this.scene||this.cr).drop(ref);
   delete this.rings.map;delete this.layers.map;this.backplate=null;this.backplateLayout='';
   this.frameKey=null;this.footerKey=null;
  }
  kombiLayout(){
-  return kombiBackplate.layout(this.cr&&this.cr.targets,this.kombiTarget,this.kombiPositions[this.kombiTarget]);
+  const target=this.positionTarget();
+  return kombiBackplate.layout(this.cr&&this.cr.targets,target,this.kombiPositions[target]);
  }
  setKombiPosition(target,position){
   this.kombiPositions[target]=position;
-  if(target===this.kombiTarget&&this.cr&&this.cr.ready)this._makeLayers();
+  if(target===this.positionTarget()&&this.cr&&this.cr.ready)this._makeLayers();
  }
  setKombiTarget(value){
   const next=slot.target(value);
@@ -252,14 +444,74 @@ class CameraClusterOutput{
   this._dropKombi();this.kombiTarget=next;this._checkRoute();
   if(this.current)this._draw(this.current);else this._drawGpsStatus();
  }
+ setMetreModes(value){
+  if(this.current||this.closed)return false;
+  const next=require('./metre-modes').normalize(value);
+  if(next.hud===this.metreModes.hud&&next.kombi===this.metreModes.kombi)return true;
+  const previous=this.metreModes;
+  this.metreModes=next;
+  if(this.scene&&this.cr&&this.cr.ready){
+   // Legacy and Direct use identical shaders, links and static textures.
+   // An explicit cold stress run still rebuilds both scenes.
+   const compatible=['hud','kombi'].every(k=>previous[k]===next[k]||
+    [previous[k],next[k]].every(m=>m==='legacy'||m==='direct'));
+   if(compatible){
+    this.scene.modes=next;
+    for(const item of this.scene.items.values())
+     item.mode=require('./metre-modes').modeFor(next,item.kind);
+    this.scene.cadence=new (require('./metre-track').Cadence)();
+    return true;
+   }
+   this.coldBanners();
+   this._drawGpsStatus();
+  }
+  return true;
+ }
+ // Recreate only our own hidden layers for a cold parking test. Keep BMW
+ // slot ownership checks, other clients and the transport connection intact.
+ coldBanners(){
+  if(!this.scene||this.current||this.closed||!this.cr||!this.cr.ready)return false;
+  this._releaseScene();
+  this.scene=new BannerScene(this.cr,this.sceneStats,reason=>this._fallback(reason),this.metreModes);
+  this.sceneStats.mode='effects';
+  this._makeLayers();
+  return !!this.scene;
+ }
  _makeLayers(){
+  if(!this.scene)return this._createLayers();
+  try{this._createLayers();}catch(e){this._fallback(e.message);}
+ }
+ _watchCard(role,ref,wire){
+  const watched=this.timing.routes[role];
+  if(!ref||watched&&watched.ref===ref)return;
+  const preload=!!(this.cr.preload&&this.cr.loadHidden(ref));
+  this.timing.watch(role,ref,wire,preload);
+ }
+ _layer(opts,kind){
+  if(!this.scene)return this.cr.image(opts,kind==='ring'?undefined:kind);
+  const short=kind==='hud'&&this.hudPosition.banner==='short',map=kind==='kombi';
+
+  const ref=this.scene.create(opts,kind,{
+   layout:map?'map':short?'short':'hud',
+   rect:map?KOMBI_DISTANCE_RECT:short?compactHud.DISTANCE:DISTANCE_RECT,
+   font:short?FONT.shortDistance:FONT.distance,maxWidth:short?156:HUD_LAYOUT.textWidth,
+   center:short?compactHud.GEOMETRY.cameraCenter:FULL.center,
+   stripeWidth:short?compactHud.GEOMETRY.stripeWidth:FULL.stripeWidth
+  },kind==='hud'||kind==='kombi'?id=>this._watchCard(kind,id,opts.target):null);
+  return ref;
+ }
+ _createLayers(){
   if(!this.cr||!this.cr.ready)return;
-  const targets=this.mode==='both'?(this.kombiTarget!=='map'?['hud','map']:['map','hud']):[this.mode==='hud'?'hud':'map'];
+  this._watchRouting();
+  const hudFirst=(this.scene&&this.cr.preload)||this.kombiTarget!=='map';
+  const targets=this.mode==='both'?(hudFirst?['hud','map']:['map','hud']):[this.mode==='hud'?'hud':'map'];
   targets.forEach(target=>{
    // 'map' remains the logical KOMBI key for dirty updates. Only the wire
    // target changes. The HUD keeps its original references and pulse clock.
    if(target==='map'&&slot.custom(this.kombiTarget)&&!this.slotVerified)return;
-   const wire=target==='map'?(this.kombiTarget==='map'?'map':'panel'):'hud';
+   const adaptive=target==='map'&&slot.adaptive(this.kombiTarget);
+   if(adaptive&&!(this.route&&this.route.wire))return;
+   const wire=target==='hud'?'hud':adaptive?this.route.wire:this.kombiTarget==='map'?'map':'panel';
    const backing=target==='map'?this.kombiLayout():null;
    if(wire==='panel'&&!backing.reported){
     if(!this.panelUnavailable)this.log('KOMBI_PANEL_UNAVAILABLE targets='+this.cr.targets);
@@ -267,26 +519,30 @@ class CameraClusterOutput{
     return;
    }
    if(backing)this.panelUnavailable=false;
-   const opts=wire==='map'?MAP_LAYER:ALERT_LAYER;
+   const opts=adaptive?routing.layer(wire,1):wire==='map'?MAP_LAYER:ALERT_LAYER;
    const pos=target==='hud'?this.hudPosition:{x:backing.contentX,y:backing.contentY};
    const card=target==='hud'&&this.hudPosition.banner==='short'?compactHud.GEOMETRY:{W,H,IW,IH},ring=ringGeometry(target,this.hudPosition.banner,this.current);
-   const hud=target==='hud'?hudLayerGeometry(this.hudPosition,this.current):null;
+   const hud=target==='hud'?hudLayerGeometry(this.hudPosition,this.current,this.cr.targets):null;
    if(backing&&!this.backplate){
-    this.backplate=this.cr.image(Object.assign({},opts,{target:wire,x:backing.x,y:backing.y,w:backing.w,h:backing.h,iw:backing.iw,ih:backing.ih,sampling:'bilinear',visible:false,opacity:1}));
+    this.backplate=this._layer(Object.assign({},adaptive?routing.layer(wire,0):opts,{target:wire,x:backing.x,y:backing.y,w:backing.w,h:backing.h,iw:backing.iw,ih:backing.ih,sampling:'bilinear',visible:false,opacity:1}),'plate');
     if(this.backplate){
      this.kombiProgress=this.current?stripe.fraction(this.current):0;
      this.kombiColor=stripe.color(this.current);
-     this.cr.pixels(this.backplate,null,this._backplatePixels());
+     this._refreshBackplate();
     }
    }
    if(!this.layers[target]){
    this.frameKey=null;
-   const ref=this.cr.image(Object.assign({},opts,{target:wire,x:pos.x,y:pos.y,w:card.W,h:card.H,iw:card.IW,ih:card.IH,sampling:'bilinear',visible:false,opacity:1},hud?hud.card:{}));
-   if(ref){this.layers[target]=ref;this.log('CLUSTER_RENDER_LAYER_CREATED target='+wire+' ref='+ref+' x='+pos.x+' y='+pos.y+' size='+card.W+'x'+card.H+' class=alert z=1000 exclusive=0 contend='+Number(opts.contend)+' yield='+Number(opts.yield)+' guide_hold=0');}else this.log('CLUSTER_RENDER_LAYER_CREATE_FAILED target='+wire);
+   const ref=this._layer(Object.assign({},opts,{target:wire,x:pos.x,y:pos.y,w:card.W,h:card.H,iw:card.IW,ih:card.IH,sampling:'bilinear',visible:false,opacity:1},hud?hud.card:{}),target==='hud'?'hud':'kombi');
+   if(ref){this.layers[target]=ref;this.log('CLUSTER_RENDER_LAYER_CREATED target='+wire+' ref='+ref+' x='+pos.x+' y='+pos.y+' size='+card.W+'x'+card.H+' class='+opts.klass+' z='+opts.z+' exclusive=0 contend='+Number(opts.contend)+' yield='+Number(opts.yield)+' guide_hold=0');}else this.log('CLUSTER_RENDER_LAYER_CREATE_FAILED target='+wire);
    }
+   // One hidden card keeps the entire target loaded. Never prewarm or
+   // force a slot. Adaptive routes exist only while independently verified.
+   const ref=this.layers[target],role=target==='hud'?'hud':'kombi';
+   if(!this.scene)this._watchCard(role,ref,wire);
    if(this.layers[target]&&!this.rings[target]){
-    const ref=this.cr.image(Object.assign({},opts,{target:wire,x:pos.x+ring.x,y:pos.y+ring.y,w:ring.w,h:ring.h,iw:RING_PIXELS,ih:RING_PIXELS,sampling:'bilinear',visible:false,opacity:0},hud?hud.ring:{}));
-    if(ref){this.rings[target]=ref;this.cr.pixels(ref,null,makeRing());}
+    const ref=this._layer(Object.assign({},adaptive?routing.layer(wire,2):opts,{target:wire,x:pos.x+ring.x,y:pos.y+ring.y,w:ring.w,h:ring.h,iw:RING_PIXELS,ih:RING_PIXELS,sampling:'bilinear',visible:false,opacity:this.scene?1:0},hud?hud.ring:{}),'ring');
+    if(ref){this.rings[target]=ref;if(!this.scene)this.cr.pixels(ref,null,makeRing());}
    }
    if(backing){
     const key=[backing.width,backing.height,backing.x,backing.y].join('/');
@@ -299,6 +555,7 @@ class CameraClusterOutput{
     }
    }
   });
+  if(!this.closed&&!this.scene&&!this.current&&!this.gpsStatus)this._primeRaster(this.cr);
  }
  _stopIntro(){
   if(this.introTimer!==null)clearTimeout(this.introTimer);
@@ -306,6 +563,7 @@ class CameraClusterOutput{
  }
  _prepareIntro(e){
   if(!this.introEnabled)return;
+  if(this.timing.level>=2){this._stopIntro();this.introKey=null;return;}
   const bits=controls.mask(e.camera),key=e.camera.id+':'+bits;
   if(this.introKey===key)return;
   this.introKey=key;
@@ -317,23 +575,117 @@ class CameraClusterOutput{
   const tick=()=>{
    if(this.intro!==intro||this.closed||!this.current)return;
    const elapsed=this.now()-intro.started;
-   if(elapsed>=intro.end){
-    this._stopIntro();this.frameKey=null;
-    this._draw(this.current);
-    if(this.onControlFrame)this.onControlFrame();
-    return;
-   }
-   if(this.cr&&this.cr.ready)intro.update(elapsed,(target,rect,data)=>{
+   const ready=this.cr&&this.cr.ready;
+   // The final sprite uses the same geometry as the static camera. Finish
+   // with the last dirty rectangle, not two full supersampled cards.
+   if(ready)intro.update(Math.min(elapsed,intro.end),(target,rect,data)=>{
     if(this.layers[target])this.cr.pixels(this.layers[target],[rect],data);
    });
+   if(elapsed>=intro.end){
+    this._stopIntro();
+    if(!ready)this.frameKey=null;
+    return;
+   }
    this.introTimer=setTimeout(tick,Math.min(controls.FRAME,intro.end-elapsed));
-   if(this.onControlFrame)this.onControlFrame();
   };
   this.introTimer=setTimeout(tick,Math.min(controls.FRAME,intro.end-sample.ms));
+ }
+ _faceKey(c,lang){
+  return JSON.stringify([lang,hudLabels(c),noLimit(c),c.limit,policeKind(c),require('./notification-types').hazardKind(c)]);
+ }
+ _cardOptions(target,e,lang,key){
+  return {key,id:e.camera.id,red:e.type==='speeding'&&!noLimit(e.camera),
+   stripe:target==='hud'&&this.hudPosition.stripe,camera:e.camera,lang,caption:footer(e)};
+ }
+ // A renderer may leave a new image uninitialised. Prime hidden raster
+ // cards once after an idle interval, even if route prediction is unavailable.
+ // Never put speculative camera data on a live raster layer.
+ _stopPrime(){
+  if(this.primeTimer)clearTimeout(this.primeTimer);
+  this.primeTimer=null;
+ }
+ _primeRaster(cr){
+  if(this.primeTimer||!cr.layers||typeof cr.layers.get!=='function')return;
+  const next=()=>['hud','map'].map(k=>this.layers[k]).find(ref=>{
+   const l=cr.layers.get(ref);
+   return l&&l.rasterDiff&&!l.have&&!l.opts.visible;
+  });
+  const until=this.now()+3000;
+  const warm=()=>{
+   this.primeTimer=null;
+   if(this.closed||this.cr!==cr||this.current||this.gpsStatus||this.scene||!cr.ready)return;
+   const ref=next();
+   if(!ref)return;
+   if(!cr.blocked&&this.timing.level<2){
+    const l=cr.layers.get(ref);
+    cr.pixels(ref,null,l.image,'startup');
+   }
+   if(this.now()<until&&next())this.primeTimer=setTimeout(warm,100);
+  };
+  if(next())this.primeTimer=setTimeout(warm,1200);
+ }
+ predict(camera,distanceM){
+  const scene=this.scene,cr=this.cr;
+  if(!scene||!cr||!cr.ready||this.closed||this.gpsStatus||camera&&this.current&&this.current.camera.id===camera.id)camera=null;
+  const lang=require('./i18n').language();
+  const key=camera&&this._faceKey(camera,lang);
+  const old=this.prediction;
+  if(old&&(!camera||old.id!==camera.id||old.key!==key||old.scene!==scene)){
+   clearTimeout(old.timer);this.prediction=null;
+   old.scene.forget();
+  }
+  if(!camera)return;
+  // Delay speculative work past GPS processing. A new forecast invalidates
+  // both callbacks. At most one spare texture per target is ever filled.
+  const job=this.prediction||(this.prediction={id:camera.id,key,scene});
+  job.distanceM=distanceM;
+  if(job.timer)return;
+  const pending=['hud','map'].filter(target=>{
+   const item=scene.items.get(this.layers[target]);
+   return item&&!item.next;
+  });
+  const until=this.now()+2200;
+  const run=()=>{
+   job.timer=null;
+   if(job!==this.prediction||scene!==this.scene||!cr.ready||this.closed)return;
+   if(lang!==require('./i18n').language()){this.predict(null);return;}
+   const target=pending.shift(),ref=this.layers[target];
+   if(ref){
+    try{
+     const e={camera,type:'speeding',phase:'point'};
+     // Defer distant candidates first. The next nearby warning should still
+     // use the cheaper prebuilt dual-colour card when the socket can drain.
+     const level=this.timing.pressure();
+     const defer=level>0&&job.distanceM>(level>=2?900:1800);
+     if((cr.blocked||defer||!scene.prepare(ref,camera.id,this._cardOptions(target,e,lang,key)))&&this.now()<until)
+      pending.push(target);
+    }catch(err){
+     this.sceneStats.predictErrors=(this.sceneStats.predictErrors||0)+1;
+     this.log('CLUSTER_PREPARE_FAILED '+String(err.message||err));
+    }
+   }
+   if(pending.length)job.timer=setTimeout(run,cr.blocked?160:60);
+   else scene.predicting=false;
+  };
+  if(pending.length){scene.predicting=true;job.timer=setTimeout(run,120);}
+ }
+ _drawScene(e){
+  const lang=require('./i18n').language(),key=this._faceKey(e.camera,lang);
+  const now=this.now();
+  for(const target of Object.keys(this.layers)){
+   this.scene.card(this.layers[target],e,now,this._cardOptions(target,e,lang,key));
+  }
+  this.frameKey=key;this.sceneLanguage=lang;
+  this.scene.distance(Math.max(0,Math.round(e.distanceM||0)),stripe.fraction(e),stripe.color(e)===stripe.RED?1:0,lang==='ru');
+  this.scene.blink(shouldBlink(e));
  }
  _draw(e){
   if(!this.cr||!this.cr.ready)return;
   this._makeLayers();
+  if(this.scene){
+   try{this._drawScene(e);}catch(err){this._fallback(err.message);}
+   return;
+  }
   this._prepareIntro(e);
   const key=staticFrameKey(e)+this.hudPosition.banner,status=footer(e),statusKey=JSON.stringify(status);
   if(this.frameKey!==key){
@@ -348,7 +700,7 @@ class CameraClusterOutput{
     if(frame)intro.attach('hud',short?'short':'hud',frame,short?compactHud.GEOMETRY.IW:IW,elapsed);
     if(map)intro.attach('map','map',map,IW,elapsed);
    }
-   if(this.rings.hud)this.cr.set(this.rings.hud,hudLayerGeometry(this.hudPosition,e).ring);
+   if(this.rings.hud)this.cr.set(this.rings.hud,hudLayerGeometry(this.hudPosition,e,this.cr.targets).ring);
    this._sendFrames(frame,true,map);
    this.frameKey=key;
   }else{
@@ -376,23 +728,33 @@ class CameraClusterOutput{
   if(this.layers.hud){
    if(frame)this.cr.pixels(this.layers.hud,null,frame);
    this.cr.set(this.layers.hud,{visible:!!visible});
+   if(visible)this._sentRaster(this.layers.hud);
   }
   if(this.backplate)this.cr.set(this.backplate,{visible:!!visible&&!!this.layers.map&&!withoutBackplate});
   if(this.layers.map){
    if(mapFrame)this.cr.pixels(this.layers.map,null,mapFrame);
    this.cr.set(this.layers.map,{visible:!!visible});
+   if(visible)this._sentRaster(this.layers.map);
   }
  }
  setGpsStatus(status){
   status=['searching','lost','reserve','unreliable','degraded'].indexOf(status)>=0?status:'';
   if(status===this.gpsStatus)return;
+  if(status)this.predict(null);
   this.gpsStatus=status;
+  if(!status)this._queueRecovery();
   if(!this.current)this._drawGpsStatus();
  }
  _drawGpsStatus(){
   if(this.closed||this.current||!this.cr||!this.cr.ready)return;
   this.frameKey=null;this.footerKey=null;
   this._makeLayers();this._stopBlink();
+  if(this.scene){
+   try{
+    this.scene.idle(this.gpsStatus);
+   }catch(err){this._fallback(err.message);}
+   return;
+  }
   const frame=this.gpsStatus?(this.hudPosition.banner==='short'?compactHud.gps(this.gpsStatus):makeGpsFrame(this.gpsStatus,false,this.hudStripeWidth)):null;
   const mapFrame=this.gpsStatus&&this.layers.map?makeGpsFrame(this.gpsStatus,true):null;
   this._sendFrames(frame,!!frame,mapFrame,true);
@@ -403,18 +765,23 @@ class CameraClusterOutput{
   const p=this.hudPosition;
   if(previousBanner!==p.banner&&this.cr){
    // Image backing dimensions are immutable: replace only the HUD layers.
-   ['layers','rings'].forEach(group=>{if(this[group].hud){this.cr.drop(this[group].hud);delete this[group].hud;}});
+   ['layers','rings'].forEach(group=>{if(this[group].hud){(this.scene||this.cr).drop(this[group].hud);delete this[group].hud;}});
    this.frameKey=null;this.footerKey=null;this.distanceBuffer=null;this._makeLayers();
   }
-  if(this.cr){const layout=hudLayerGeometry(p,this.current);if(this.layers.hud)this.cr.set(this.layers.hud,layout.card);if(this.rings.hud)this.cr.set(this.rings.hud,layout.ring);}
+  if(this.cr){const layout=hudLayerGeometry(p,this.current,this.cr.targets);if(this.layers.hud)this.cr.set(this.layers.hud,layout.card);if(this.rings.hud)this.cr.set(this.rings.hud,layout.ring);}
   if(previousStripe!==p.stripe||previousBanner!==p.banner){this.frameKey=null;if(this.current)this._draw(this.current);else this._drawGpsStatus();}
  }
- updateDistance(distanceM,estimated){
+ updateDistance(distanceM,estimated,motion){
   if(!this.current||!Number.isFinite(distanceM))return;
+  if(this.scene&&motion&&motion.validMs>0&&Number.isFinite(motion.bannerM))distanceM=motion.bannerM;
   const distance=Math.max(0,Math.round(distanceM)),changed=!!this.current.estimated!==!!estimated;
   this.current.distanceM=distance;this.current.estimated=!!estimated;
+  const e=this.current;
+  const fix=motion&&{at:motion.sampledAt,metres:distanceM,start:e.stripeStartM,
+   validMs:motion.validMs,rate:!estimated&&!e.accuracyDegraded&&e.phase!=='rear'?motion.closingMps:0};
+  this.timing.trip.sample(fix,motion,!this.scene);
   if(changed){this._draw(this.current);return;}
-  this._uploadDistance(distance);
+  this._uploadDistance(distance,fix);
  }
  setKombiTransparency(value){
   const level=kombiBackplate.normalizeTransparency(value);
@@ -432,6 +799,11 @@ class CameraClusterOutput{
   return kombiBackplate.makePixels(this.kombiProgress,this.kombiColor,this.kombiTransparency,this.kombiShape);
  }
  _refreshBackplate(){
+  if(this.scene&&this.backplate){
+   try{this.scene.backing(this.backplate,this.kombiTransparency,this.kombiShape);}
+   catch(err){this._fallback(err.message);}
+   return;
+  }
   if(this.cr&&this.backplate)this.cr.pixels(this.backplate,null,this._backplatePixels());
  }
  _updateKombiStripe(progress){
@@ -443,9 +815,16 @@ class CameraClusterOutput{
   this.cr.pixels(this.backplate,[patch.rect],patch.px);
   this.kombiProgress=progress;this.kombiColor=color;
  }
- _uploadDistance(distance){
+ _uploadDistance(distance,fix){
   if(!this.cr||!this.cr.ready)return;
   const progress=stripe.fraction(this.current);
+  if(this.scene){
+   const lang=require('./i18n').language();
+   if(!this.frameKey||lang!==this.sceneLanguage)return this._draw(this.current);
+   try{this.scene.distance(distance,progress,stripe.color(this.current)===stripe.RED?1:0,lang==='ru',true,fix);}
+   catch(err){this._fallback(err.message);}
+   return;
+  }
   const stripeChanged=this.layers.hud&&this.hudPosition.stripe&&progress!==this.lastStripe;
   // Phase changes (section start or rear hold) can change progress without
   // changing a digit. KOMBI also works in isolation or with the HUD stripe off.
@@ -484,9 +863,14 @@ class CameraClusterOutput{
   if(this.cr)Object.keys(this.rings).forEach(target=>this.cr.set(this.rings[target],{visible:this.blinkOn,opacity}));
  }
  _stopBlink(){
+  if(this.scene){this.scene.blink(false);return;}
   if(this.blinkTimer!==null)clearInterval(this.blinkTimer);this.blinkTimer=null;this._setBlink(0);this.blinkStarted=0;
  }
  _syncBlink(e){
+  if(this.scene){
+   try{this.scene.blink(shouldBlink(e));}catch(err){this._fallback(err.message);}
+   return;
+  }
   if(!shouldBlink(e)){this._stopBlink();return;}
   if(this.blinkTimer!==null){this._setBlink(pulseOpacity(this.now()-this.blinkStarted),true);return;}
   this.blinkStarted=this.now();this._setBlink(0,true);
@@ -496,17 +880,20 @@ class CameraClusterOutput{
    if(this.cr&&this.cr.ready)this._setBlink(pulseOpacity(this.now()-this.blinkStarted));
   },PULSE.frameMs);
  }
- show(event){
+ show(event,requestedAt,road=false){
   if(!event||!event.camera||this.closed)return;
+  this._stopPrime();
+  this._cancelRecovery();this.timing.begin(this.mode,requestedAt);
+  if(road)this.timing.trip.begin(this.mode,this.metreModes);
+  if(this.cr)this.cr.phase='alert';
   if(slot.custom(this.kombiTarget)&&!this.slotVerified&&this.cr&&this.cr.ready)this.cr.status();
-  // Start the shared animation even when the HUD/KOMBI renderer is off or connecting.
+  // Keep the original start time if the renderer connects during an alert.
   const controlStartedAt=this.introEnabled?controls.start(event,this.current,this.now()):null;
   this.current=Object.assign({},event,{controlStartedAt,stripeStartM:stripe.start(event,this.current)});
   if(this.hideTimer)clearTimeout(this.hideTimer);
   if(this.missingTimer)clearTimeout(this.missingTimer);this.missingTimer=null;
-  // Drive the centre display and widgets even without a cluster connection.
-  if(this.onControlFrame)this._prepareIntro(this.current);
   this._draw(this.current);
+  if(this.prediction)this.predict(null);
   // Failsafe: clear stale alerts if GPS stops updating or the vehicle leaves the monitored segment.
   this.hideTimer=setTimeout(()=>this.clear(),45000);
  }
@@ -545,32 +932,29 @@ class CameraClusterOutput{
   this.hideTimer=setTimeout(()=>this.clear(),5000);
  }
  clear(){
+  this._stopPrime();
+  this.predict(null);
+  this.timing.end();
+  if(this.cr)this.cr.phase='idle';
   this._stopIntro();this.introKey=null;
   this.frameKey=null;this.footerKey=null;
   this._stopBlink();
   if(this.hideTimer)clearTimeout(this.hideTimer);this.hideTimer=null;
   if(this.missingTimer)clearTimeout(this.missingTimer);this.missingTimer=null;this.current=null;
-  if(this.cr)Object.keys(this.layers).forEach(target=>this.cr.set(this.layers[target],{visible:false}));
-  if(this.cr&&this.backplate)this.cr.set(this.backplate,{visible:false});
-  this._drawGpsStatus();
- }
- // Only the parking test may recreate our idle image layers.
- coldBanners(){
-  if(!this.cr||!this.cr.ready||this.current||this.closed)return false;
-  this._stopBlink();this._stopIntro();
-  for(const ref of [this.rings.hud,this.rings.map,this.layers.hud,this.layers.map,this.backplate])
-   if(ref)this.cr.drop(ref);
-  this.rings={};this.layers={};this.backplate=null;this.backplateLayout='';
-  this.frameKey=null;this.footerKey=null;this._makeLayers();
-  return true;
+  if(this.scene)this.scene.idle(null);
+  else if(this.cr){
+   Object.keys(this.layers).forEach(target=>this.cr.set(this.layers[target],{visible:false}));
+   if(this.backplate)this.cr.set(this.backplate,{visible:false});
+  }
+  this._drawGpsStatus();this._queueRecovery();
  }
  setMode(mode){
   mode=String(mode||'kombi');if(['kombi','hud','both','off'].indexOf(mode)<0)return;
-  if(mode===this.mode)return;this.clear();if(this.cr)this.cr.close();this.cr=null;this.layers={};this.rings={};this.backplate=null;this.backplateLayout='';this.mode=mode;
-  this.slotVerified=false;this.slotRoute=null;
+  if(mode===this.mode)return;this.clear();this._cancelRecovery();this._releaseScene();if(this.cr)this.cr.close();this.cr=null;this.layers={};this.rings={};this.backplate=null;this.backplateLayout='';this.mode=mode;
+  this.timing.reset();this._stopRouting();this.slotVerified=false;this.slotRoute=null;
   if(mode!=='off')this._connect();
  }
- close(){this.closed=true;this.clear();if(this.cr)this.cr.close();this.cr=null;}
+ close(){this._cancelRecovery();this.closed=true;this._stopRouting();this.clear();this._releaseScene();if(this.cr)this.cr.close();this.cr=null;}
 }
 const fullHud={IW,H,S,layout:FULL,frame:makeFrame,distanceRect:DISTANCE_RECT,distancePixels,drawStripe:fullHudStripe,shouldBlink};
 module.exports={CameraClusterOutput,footer,staticFrameKey,fullHud};

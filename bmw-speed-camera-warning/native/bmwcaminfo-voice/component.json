@@ -1,7 +1,7 @@
 {
   "id": "bmwcaminfo-voice",
   "kind": "tool",
-  "version": "0.1.62",
+  "version": "0.1.64",
   "license": "MIT AND GPL-2.0-or-later AND LGPL-2.1-or-later",
   "title": "BMW Camera Voice Service",
   "description": "SpeedCAM voice alerts and dynamic beeper with M4A, PulseAudio, Pulse Clean and Pulse Pro support",

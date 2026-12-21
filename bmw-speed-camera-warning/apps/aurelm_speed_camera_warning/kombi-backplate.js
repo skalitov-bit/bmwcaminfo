@@ -144,4 +144,28 @@ function makePixels(progress=1,color=RED,transparency,shape){
  }
  return pixels;
 }
-module.exports={W,H,S,IW,IH,INSET_X,INSET_Y,layout,makePixels,stripePatch,normalizeTransparency,normalizeShape,plateBounds};
+// The first row is outside both contours. Store the top edge in its RGB
+// channels (8.8 fixed point) for the stripe shader, even at 100% transparency.
+function scenePixels(level,shape){
+ const px=makePixels(0,RED,level,shape);
+ for(let i=0;i<accent.top.length;i++){
+  const y=Math.round((accent.rect.y+accent.top[i])*256),off=(accent.rect.x+i)*4;
+  px[off]=y>>8;px[off+1]=y&255;
+ }
+ return px;
+}
+// The plate is symmetric about its own centre. Send one shoulder, a
+// transparent gutter and a sample of the flat middle at each height.
+// The unused top rows carry the original stripe heights, four rows at most.
+const PACK_X=138,PACK_W=128;
+function packedScene(level,shape){
+ const src=scenePixels(level,shape),pitch=PACK_W*4;
+ const dst=Buffer.alloc(pitch*IH);
+ for(let y=5;y<IH;y++){
+  const start=(y*IW+PACK_X)*4;
+  src.copy(dst,y*pitch,start,start+pitch);
+ }
+ src.copy(dst,0,(IW/2-HALF)*4,(IW/2+HALF)*4);
+ return dst;
+}
+module.exports={PACK_X,PACK_W,packedScene,W,H,S,IW,IH,INSET_X,INSET_Y,layout,makePixels,stripePatch,normalizeTransparency,normalizeShape,plateBounds,scenePixels,HALF,FADE,EDGE};

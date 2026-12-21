@@ -1,7 +1,12 @@
 'use strict';
 function custom(value){return value==='slot103'||value==='slot105';}
-function target(value){return value==='panel'||value==='map'||custom(value)?value:'slot105';}
-function label(value){return custom(value)?'0x'+value.slice(4):value.toUpperCase();}
+const modes=require('./kombi-modes.json').options;
+function adaptive(value){return modes.some(pair=>pair[0]===value);}
+function target(value){return value==='panel'||value==='map'||custom(value)||adaptive(value)?value:'slot105';}
+function label(value){
+ const option=modes.find(pair=>pair[0]===value);
+ return option?option[1]:custom(value)?'0x'+value.slice(4):value.toUpperCase();
+}
 function binding(text,value='slot105'){
  const id=value==='slot103'?0x103:0x105,routes={},rows=[];
  let duplicate=false,lists103=false;
@@ -31,4 +36,4 @@ function binding(text,value='slot105'){
   (ours||(id===0x105&&!rows.length&&!lists103)));
  return {id,reported:!!slot,unavailable,panel,hud,free,conflict,verified};
 }
-module.exports={target,binding,custom,label};
+module.exports={target,binding,custom,label,adaptive};

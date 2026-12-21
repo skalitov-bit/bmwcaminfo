@@ -23,7 +23,8 @@ function install(ctx){
   if(pending||!d._shown())return;
   // A routine socket reconnect needs its own grace period. App uptime must
   // not open a native menu over PNG and prevent the GPU from returning.
-  const unavailable=d.recoveryLocked||disconnectedSince!==null&&now-disconnectedSince>=10000||
+  const usablePng=d.spec&&d.spec.id==='aurelm_speed_camera_warning'&&d.softDone&&!d.recoveryLocked;
+  const unavailable=d.recoveryLocked||!usablePng&&disconnectedSince!==null&&now-disconnectedSince>=10000||
    d.rendererSuspended&&d.suspendedAt&&now-d.suspendedAt>=15000;
   if(!unavailable)return;
   pending=true;
@@ -36,7 +37,7 @@ function install(ctx){
   disconnectedSince=Date.now();d.recoveryLocked=null;d.recoveryAttempts=0;d.recoveryT=0;d.suspensions=[];
   d.controllerRetryAttempts=0;d.controllerRetryAt=null;d.controllerMissingAt=null;d.controllerRecoveryStatus=null;
   d.softDone=false;d.rendererSuspended=false;d.blocked=false;d.ownDown=null;d.downAt=null;d.ccuLast=null;
-  if(d.gpu){const old=d.gpu;d.gpu=null;old.claim([]);old.show(false);old.close();}
+  if(d.gpu){const old=d.gpu;d.gpu=null;old.claim([]);old.show(false);old.close('manual_retry');}
   d.place=null;d.bgShown=null;d.lastWords=null;d._mode();
   return ui.open('MAIN');
  });

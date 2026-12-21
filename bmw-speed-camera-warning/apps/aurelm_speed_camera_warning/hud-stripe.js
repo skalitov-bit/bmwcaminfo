@@ -40,4 +40,4 @@ function preview(cv,x,y,width,scale,color){
  const stops=Array.from({length:11},(_,i)=>color.concat(Math.round(255*coverage(i-5,5))));
  cv.rampRect(center-radius,y,2*radius,5*scale,0,stops);
 }
-module.exports={start,fraction,color,draw,preview};
+module.exports={start,fraction,color,draw,preview,RED};

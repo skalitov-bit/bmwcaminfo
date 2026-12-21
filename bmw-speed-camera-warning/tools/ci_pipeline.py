@@ -172,7 +172,7 @@ def build(lock, out, cache, node, node8, result):
                  'render-recovery', 'responsive-display', 'lifecycle-bridge'):
         run([node, 'tests/' + test + '.test.js', js], result, 'built-' + test)
     for test in ('city-map-overlap', 'city-map-scroll', 'city-map-hdd-dialog',
-                 'navigation-widget', 'widget-probe', 'controls-displays'):
+                 'release-defaults', 'notification-audio', 'trip-direct', 'controls-displays'):
         run([node8, 'tests/' + test + '.test.js', js], result, 'built-' + test)
     env_before = os.environ.get('BMW_GPU_WIRE')
     try:

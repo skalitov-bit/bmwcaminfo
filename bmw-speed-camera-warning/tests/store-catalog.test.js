@@ -49,7 +49,7 @@ function planner(have,list=all,providers=[]){
  return {u,rows,plan:()=>u.installPlan(rows.get(app),[]).map(s=>s.id)};
 }
 const deploy={'mgu-deploy':'0.8.16','mgu-updater':'0.8.42'};
-const graphics=Object.assign({},deploy,{[renderer]:'2.1.18',[gate]:'1.1.0'});
+const graphics=Object.assign({},deploy,{[renderer]:'2.1.20',[gate]:'1.3.0'});
 const voiceVersion=require('../native/bmwcaminfo-voice/component.json').version;
 const helper='speedcam-cluster',helperVersion=require('../native/speedcam-cluster/component.json').version;
 const oldInstall=Object.assign({},graphics,{[voice]:voiceVersion});
@@ -62,7 +62,7 @@ check('upgrade from SpeedCAM 0.9.117 installs German audio before the applicatio
 });
 check('catalog has app, voice and cluster service; exact external requirements',()=>{
  assert.deepStrictEqual(entries.map(e=>e.id),[app,voice,helper]);
- assert.deepStrictEqual(entries.find(e=>e.id===app).requires,{[renderer]:'2.1.18',[gate]:'1.1.0',[cluster]:'0.5.7',[uplink]:'0.7.11',[voice]:voiceVersion,[helper]:helperVersion});
+ assert.deepStrictEqual(entries.find(e=>e.id===app).requires,{[renderer]:'2.1.20',[gate]:'1.3.0',[cluster]:'0.5.7',[uplink]:'0.7.11',[voice]:voiceVersion,[helper]:helperVersion});
  assert.equal(entries.find(e=>e.id===voice).kind,'tool');
 });
 check('upgrade from 0.9.119 updates voice and adds the cluster service before SpeedCAM',()=>{
@@ -97,7 +97,7 @@ check('missing updater blocks a new uplink',()=>{
 });
 check('matching dependencies reused',()=>assert.deepStrictEqual(planner(ready).plan(),[app]));
 check('newer graphics/voice not downgraded',()=>{
- assert.deepStrictEqual(planner(Object.assign({},ready,{[renderer]:'2.2.0',[gate]:'1.2.0',[voice]:'9.0.0',[cluster]:'0.9.7',[uplink]:'0.7.29'})).plan(),[app]);
+ assert.deepStrictEqual(planner(Object.assign({},ready,{[renderer]:'2.2.0',[gate]:'1.4.0',[voice]:'9.0.0',[cluster]:'0.9.7',[uplink]:'0.7.29'})).plan(),[app]);
 });
 check('old renderer upgraded',()=>{
  assert.deepStrictEqual(planner(Object.assign({},ready,{[renderer]:'1.9.0'})).plan(),[renderer,app]);
@@ -120,7 +120,7 @@ check('older installed engine with missing upstream source fails clearly',()=>{
 check('old Store renderer is not a substitute for idrive7 or a new dependency',()=>{
  const p=planner(Object.assign({},deploy,{'mgu-render':'0.6.21'}),all,['mgu-render']);
  assert.deepStrictEqual(p.plan(),[renderer,gate,cluster,uplink,voice,helper,app]);
- assert.equal(p.u.requirementMet(renderer,'2.1.18'),false);
+ assert.equal(p.u.requirementMet(renderer,'2.1.20'),false);
 });
 check('missing gate fails explicitly',()=>assert.throws(()=>planner(deploy,all.filter(e=>e.id!==gate)).plan(),/needs mgu-inputgate .*no source has/));
 check('missing voice fails explicitly',()=>assert.throws(()=>planner(graphics,all.filter(e=>e.id!==voice)).plan(),/needs bmwcaminfo-voice .*no source has/));

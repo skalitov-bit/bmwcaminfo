@@ -14,7 +14,7 @@ async function run(){
  try{
   const opts={file,mixerFile:path.join(dir,'mix.json'),beeperFile:path.join(dir,'tone.json'),root:native};
   const fresh=startup(),d=new ChannelDiagnostics(fresh,opts);
-  assert.equal(fresh.beeperSound,'4');assert.equal(fresh.audioMix.duck,100);assert.equal(fresh.audioMix.musicDuck,true);
+  assert.equal(fresh.beeperSound,'4');assert.equal(fresh.audioMix.duck,100);assert.equal(fresh.audioMix.musicDuck,false);
   const current=await d.handle({action:'audio-current'});
   assert.equal(current.active.backend,'pulse-clean');assert.equal(current.active.overlay,true);assert(!current.saved);assert(!fresh.fileFallback);
   const mixer=new AudioOutput(fresh,{root:native});assert.strictEqual(mixer.current,mixer.pulseClean);

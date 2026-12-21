@@ -3,7 +3,7 @@ const {TYPES,enabled}=require('./notification-types');
 const {donut}=require('./support-panel');
 const i18n=require('./i18n');
 const titles=require('./page-titles.json');
-const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',position:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING',stress:'ENGINEERING',layers:'ENGINEERING',widgets:'WIDGET_TESTS'};
+const names={home:'SETTINGS',alerts:'WARNINGS',sound:'SOUND',screens:'DISPLAYS',position:'DISPLAYS',range:'DISTANCE',threshold:'THRESHOLD',voice:'VOICE_MODE',close:'CLOSE_APP',eng:'ENGINEERING',metres:'ENGINEERING',stress:'ENGINEERING',layers:'ENGINEERING'};
 const choices={range:'mapcam_distance',threshold:'mapcam_excess',voice:'mapcam_voice'};
 const displayNames={kombi:'Приборка',hud:'HUD',both:'Приборка + HUD',off:'Выключено'};
 const graphite=['#171b20','#0b0d10'];
@@ -34,7 +34,7 @@ class SettingsPanel{
  draw(cv,style,target,s,a){
   const page=this.page,C=style.colors,txt=style.text,top=style.expanded?14:74;
   this.buttons=[];
-  style.heading(cv,page==='stress'?'СТРЕСС-ТЕСТ ГРАФИКИ':page==='layers'?'СЛОЙ ПРИБОРКИ':page==='eng'?'ИНЖЕНЕРНОЕ МЕНЮ':titles[this.title()][0].toUpperCase(),'');
+  style.heading(cv,page==='metres'?'ОТСЧЁТ МЕТРАЖА':page==='stress'?'СТРЕСС-ТЕСТ ГРАФИКИ':page==='layers'?'СЛОЙ ПРИБОРКИ':page==='eng'?'ИНЖЕНЕРНОЕ МЕНЮ':titles[this.title()][0].toUpperCase(),'');
   const hit=(key,x,y,w,h,run)=>{
    const item={x,y,w,h,run:()=>{if(a.active(page))run();}};this.buttons.push(item);
    target(cv,x,y,w,h,()=>{if(this.buttons.indexOf(item)>=0)item.run();},key);
@@ -70,51 +70,35 @@ class SettingsPanel{
   };
   if(page==='home'){
    grid([['settings-alerts','alerts','УВЕДОМЛЕНИЯ','Типы точек и дистанция',goto('alerts')],
-    ['settings-sound','sound','ЗВУК','Голос, бипер и микшер',goto('sound')],
+    ['settings-sound','sound','ЗВУК',s.muteReason||'Голос, бипер и микшер',goto('sound')],
     ['settings-displays','screens','ДИСПЛЕИ',displayNames[s.display],goto('screens')],
     ['settings-city-maps','maps','КАРТЫ','Загрузка и хранение',a.maps],
     ['settings-language','language','ЯЗЫК / LANGUAGE',{en:'English',de:'Deutsch',ru:'Русский'}[i18n.language()],a.language],
     ['settings-support','support','ПОДДЕРЖАТЬ ПРОЕКТ','CloudTips / Buy Me a Coffee',a.support]]);
-   label(s.health[0],270,486,640,19,C.muted);
+   label(s.health[0],270,486,280,17,C.muted);
+   foot('warning-setting-notification_sound',560,358,'Звуковые уведомления',toggle('notification_sound'),on('notification_sound'));
    foot('warning-setting-auto_monitor',930,322,'Автозапуск контроля',toggle('auto_monitor'),on('auto_monitor'));
    foot('settings-close',1264,316,'ЗАКРЫТЬ ПРОГРАММУ',goto('close'));return;
   }
-  if(page==='widgets'){
-   const t=s.widgetTest;
-   label('Добавьте малый виджет SpeedCAM на главный экран BMW.',270,top+22,1300,25);
-   label('На стоянке выберите пробу и нажмите HOME. Через 30 секунд вернутся обычные показания.',270,top+61,1300,22,C.muted);
-   const y=top+100;
-   [['icon','ЗНАЧОК КАМЕРЫ','GraphicReplacement'],['banner','БАННЕР','Map'],['cycle','СМЕНА ЗНАКОВ','40 / 60 / 90']].forEach(([mode,title,detail],i)=>{
-    const x=266+i*442;
-    cv.rampRect(x,y,430,122,0,t.mode===mode?['#861a28','#281014']:graphite);
-    center(title,x+215,y+43,390,28);center(detail,x+215,y+86,394,22,C.muted);
-    hit('widget-'+mode,x,y,430,122,()=>a.startWidget(mode));
-   });
-   label(t.message,270,y+172,1140,26,C.yellow);
-   if(t.seconds)right(t.seconds+' s',1560,y+172,132,27);
-   if(t.confirm){
-    label('Вернитесь в SpeedCAM и отметьте, было ли видно изображение.',270,y+226,1300,22,C.muted);
-    foot('widget-yes',636,288,'БЫЛО ВИДНО',()=>a.confirmWidget(true),t.visible===true);
-    foot('widget-no',936,288,'НЕ БЫЛО ВИДНО',()=>a.confirmWidget(false),t.visible===false);
-   }
-   foot('widget-back',266,228,'НАЗАД',a.backWidgets);
-   if(t.seconds)foot('widget-stop',1250,330,'ОСТАНОВИТЬ ПРОБУ',a.stopWidget);
-   return;
-  }
   if(page==='layers'){
-   const y=top+54;
+   const y=top+44;
    label('Выберите режим вывода',270,top+22,900,23,C.muted);
-   ['map','panel','slot105','slot103'].forEach((value,i)=>{
-    const x=266+i*331,selected=s.savedLayer===value;
-    cv.rampRect(x,y,319,112,0,selected?['#861a28','#281014']:graphite);
-    mark(x+38,y+56,selected);
-    center(['MAP','PANEL','SLOT 0x105','SLOT 0x103'][i],x+175,y+56,246,28);
-    hit('kombi-'+value,x,y,319,112,()=>a.chooseLayer(value));
+   const modes=require('./kombi-modes.json');
+   const buttons=[['map','MAP'],['panel','PANEL'],['slot105','SLOT 0x105'],['slot103','SLOT 0x103']].concat(modes.options);
+   buttons.forEach(([value,title],i)=>{
+    const second=i>=4,w=second?430:319,by=y+(second?83:0);
+    const x=266+(second?i-4:i)*(w+12),selected=s.savedLayer===value;
+    cv.rampRect(x,by,w,73,0,selected?['#861a28','#281014']:graphite);
+    mark(x+36,by+36,selected);
+    center(title,x+w/2+17,by+36,w-72,27);
+    hit('kombi-'+value,x,by,w,73,()=>a.chooseLayer(value));
    });
-   label(s.layerMessage||'Выбор 0x105 или 0x103 запустит проверку на стоянке и сохранит режим при успехе.',270,y+153,1300,24,C.yellow);
-   label('Кнопка «Проба» покажет Стрелку на приборке и HUD без сохранения.',270,y+205,1300,21);
-   label('При смене слота SpeedCAM Cluster Service перезапустит графический сервис.',270,y+245,1300,21,C.muted);
-   label('Временная проба завершится автоматически. Возможен перерыв в работе других приложений.',270,y+281,1300,21,C.muted);
+   const selected=modes.options.findIndex(pair=>pair[0]===s.savedLayer);
+   const hint=selected>=0?modes.notes[selected].ru:'Выбор 0x105 или 0x103 запустит проверку на стоянке и сохранит режим при успехе.';
+   label(s.layerMessage||hint,270,y+183,1300,23,C.yellow);
+   label('Кнопка «Проба» покажет Стрелку на приборке и HUD без сохранения.',270,y+224,1300,21);
+   label('При смене слота SpeedCAM Cluster Service перезапустит графический сервис.',270,y+265,1300,21,C.muted);
+   label('Временная проба завершится автоматически. Возможен перерыв в работе других приложений.',270,y+306,1300,21,C.muted);
    foot('kombi-back',266,230,'НАЗАД',a.backLayer);
    if(s.layerBusy)foot('kombi-trial',1030,550,'ОСТАНОВИТЬ ПРОБУ',()=>a.trySlot(false));
    else{
@@ -123,16 +107,41 @@ class SettingsPanel{
    }
    return;
   }
+  if(page==='metres'){
+   const choices=require('./metre-modes').options;
+   const modes=s.metreDraft||s.metreModes;
+   for(const [row,key] of ['hud','kombi'].entries()){
+    const y=top+row*143;
+    label(key==='hud'?'HUD':'KOMBI',270,y+20,380,25);
+    choices.forEach(([mode,title],i)=>{
+     const x=266+i*332,on=modes[key]===mode;
+     cv.rampRect(x,y+47,318,80,0,on?['#861a28','#281014']:graphite);
+     mark(x+33,y+87,on);center(title,x+178,y+87,239,24);
+     hit('metres-'+key+'-'+mode,x,y+47,318,80,()=>a.pickMetre(key,mode));
+    });
+   }
+   label(s.metreError||'0.9.139 — прежний режим. Часы Native и Forced работают в Cluster Render.',270,top+312,1300,22,s.metreError?C.yellow:C.muted);
+   label('Direct передаёт метраж и полосу из SpeedCAM до 30 раз в секунду.',270,top+349,1300,22,C.muted);
+   foot('metres-back',266,270,'НАЗАД',a.exitMetres);
+   foot('metres-save',1070,510,'СОХРАНИТЬ',a.saveMetres);
+   return;
+  }
   if(page==='stress'){
    const t=s.stress,r=t.report;
    label((r&&r.launch!=='current'?i18n.t(r.launch==='cold'?'ХОЛОДНЫЙ СТАРТ':'ПОСЛЕ ПРОГРЕВА')+' · ':'')+i18n.t(t.message()),270,top+24,556,24,t.running?C.text:C.yellow);
-   center('SpeedCAM   /   HUD + KOMBI   /   0.9.141',1184,top+25,655,22);
+   const modes=s.metreModes||require('./metre-modes').normalize();
+   const title=k=>require('./metre-modes').options.find(v=>v[0]===modes[k])[1];
+   if(!t.running&&a.metres){
+    cv.rampRect(842,top,720,51,0,graphite);arrow(1532,top+25);
+    hit('stress-metres',842,top,720,51,a.metres);
+   }
+   center('HUD   '+title('hud')+'    /    KOMBI   '+title('kombi'),1184,top+25,655,22);
    label('HUD + KOMBI   ·   '+(t.running&&r&&r.speedKmh?r.speedKmh:'60 / 90 / 130 / 180')+' km/h',270,top+76,560,23);
    label('Только на стоянке · P · 0 км/ч',270,top+116,560,21,C.muted);
    const audio=r&&r.audio;
    const status=audio&&(!audio.volume?'Звук выключен':audio.errors?'Ошибка звука · см. отчёт':
     !t.running&&(!audio.voiceOk||!audio.beeperAcks)?'Нет подтверждения звука':null);
-   label(status||'Голос + динамический бипер',270,top+157,560,21,status?C.yellow:C.muted);
+   label(s.muteReason||status||'Голос + динамический бипер',270,top+157,560,21,s.muteReason||status?C.yellow:C.muted);
    if(r){
     label(Math.min(30,Math.floor(r.ms/1000))+' / 30 s     ·     '+r.alerts+' / 10',270,top+212,545,26);
     label('MAX GAP   '+r.maxGapMs+' ms',270,top+254,545,23);
@@ -160,15 +169,15 @@ class SettingsPanel{
   }
   if(page==='eng'){
    grid([['motion-diagnostics','gps','GPS И СКОРОСТЬ','Навигация и датчик скорости',a.gps],
-    ['engineering-system','system','СИСТЕМА И БАЗА',s.version,a.system],
+    ['engineering-system','system','СИСТЕМА И БАЗА',s.status||s.version,a.system],
     ['engineering-audio','sound','КАНАЛЫ ЗВУКА',s.health[1],a.audio],
     ['engineering-displays','screens','ЛОГ HUD + ПРИБОРКА','Совместный вывод',a.log],
     ['engineering-kombi-target','layer','СЛОЙ ПРИБОРКИ',s.layer,a.layer],
     ['engineering-phone','phone','ОТЧЁТ НА ТЕЛЕФОН','Доступ по Wi-Fi',a.phone]]);
    foot('engineering-back',266,196,'НАЗАД',a.home);
-   foot('engineering-widget',476,270,'МАЛЫЙ ВИДЖЕТ',a.widgets);
-   foot('engineering-stress',760,306,'СТРЕСС-ТЕСТ ГРАФИКИ',a.stress);
-   foot('engineering-test',1080,500,'ТЕСТ ГОЛОСА И ДИСПЛЕЕВ',a.test);return;
+   foot('engineering-metres',476,286,'ОТСЧЁТ МЕТРАЖА',a.metres);
+   foot('engineering-stress',776,365,'СТРЕСС-ТЕСТ ГРАФИКИ',a.stress);
+   foot('engineering-test',1155,425,'ТЕСТ ГОЛОСА И ДИСПЛЕЕВ',a.test);return;
   }
   if(page==='close'){
    cv.rampRect(266,top,1314,440-top,0,graphite);icon(cv,'power',923,top+80,C.text);
@@ -213,13 +222,10 @@ class SettingsPanel{
    label('HUD',964,top+21,95,22,C.muted);
    label(i18n.t(s.hud.banner==='short'?'Сокращённый':'Полный')+' / '+s.hud.scale+'%',1040,top+21,490,25);
    label(s.hud.stripe?'Полоса включена':'Полоса выключена',964,top+55,555,21,C.muted);
-   const fit=require('./widget-layout').layout(s.get('widget_fit'));
    const controls=[
     ['settings-cluster-layer','СЛОЙ ПРИБОРКИ',require('./kombi-slot').label(s.savedLayer),a.layer],
     ['settings-kombi-position','Положение баннера',null,goto('position')],
-    ['settings-hud-position','Настроить HUD',null,a.hud],
-    ['settings-large-widget','Большой виджет',s.get('large_widget')==='radar'?'РАДАР':'КАРТА',a.toggleWidget],
-    ['settings-widget-fit','Размер графики',fit.label,a.resizeWidget]
+    ['settings-hud-position','Настроить HUD',null,a.hud]
    ];
    controls.forEach(([key,title,detail,run],i)=>{
     const step=Math.floor((448-top-hudHeight)/controls.length),y=top+hudHeight+i*step,cy=y+Math.round((step-6)/2);
@@ -273,7 +279,11 @@ class SettingsPanel{
   }
   back(choice?page==='voice'?'sound':'alerts':'home');
   if(page==='alerts'){label('Баннеры и голос настраиваются отдельно',470,487,730,19,C.muted);foot('settings-sound',1230,350,'ЗВУК',goto('sound'));}
-  if(page==='sound'){label(s.health[1],470,487,605,17,C.muted);foot('warning-setting-voice_types',1090,490,'Типы голосовых уведомлений',()=>a.types('voice'));}
+  if(page==='sound'){
+   foot('warning-setting-notification_sound',454,378,'Звуковые уведомления',toggle('notification_sound'),on('notification_sound'));
+   label(s.muteReason||s.health[1],848,487,297,16,C.muted);
+   foot('warning-setting-voice_types',1160,420,'Типы голосовых уведомлений',()=>a.types('voice'));
+  }
  }
 }
 module.exports={SettingsPanel};

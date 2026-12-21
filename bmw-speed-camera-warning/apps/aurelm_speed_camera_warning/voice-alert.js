@@ -65,7 +65,7 @@ class CameraVoiceAlerts {
     return this._send('average-end.m4a', relevant, null, true);
   }
 
-  cancel() { this.generation++;for(const cancel of this.activeRequests)cancel(); }
+  cancel(stopPlaying) { this.generation++;for(const cancel of this.activeRequests)cancel(stopPlaying===true); }
 
   _send(file, relevant, fallback, detailed) {
     const output=r=>detailed?r:r.ok===true;
@@ -116,7 +116,7 @@ class CameraVoiceAlerts {
       let settled = false;
       let buffer = '';let sent=false,started=false,watch=null;
       const id=Date.now().toString(36)+'-'+(++this.serial);
-      const cancel=()=>{if(!started)finish(null,{ok:false,skipped:true});};
+      const cancel=stopPlaying=>{if(!started||stopPlaying)finish(null,{ok:false,skipped:true});};
       const socket = this.net.createConnection(SOCKET);
       const finish = (error, result) => {
         if (settled) return;
@@ -134,7 +134,7 @@ class CameraVoiceAlerts {
         // Older services ignore extra fields on play. A separate action prevents
         // them from playing at full volume when a quieter level was requested.
         if(settled)return;
-        sent=true;socket.write(JSON.stringify({action:'play-v3',id,file,volume,ttlMs:8000,language}) + '\n');
+        sent=true;socket.write(JSON.stringify({action:'play-v3',id,file,volume,ttlMs:8000,language,stopOnDisconnect:true}) + '\n');
       });
       socket.on('data', (chunk) => {
         buffer += chunk;

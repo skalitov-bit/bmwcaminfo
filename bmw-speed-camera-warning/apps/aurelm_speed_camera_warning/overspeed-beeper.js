@@ -51,6 +51,15 @@ class OverspeedBeeper {
    this.sent++;
   }
  }
- stop(){const socket=this.socket;this.socket=null;this.connected=false;this.latest=null;if(socket)socket.destroy();}
+ stop(mute){
+  const socket=this.socket,connected=this.connected;
+  this.socket=null;this.connected=false;this.latest=null;
+  if(!socket)return;
+  // Only an explicit mute truncates the last beep. Normal passes keep their fade.
+  if(mute&&connected&&socket.end&&!socket.destroyed){
+   socket.end('{"action":"beeper-stop"}\n');return;
+  }
+  socket.destroy();
+ }
 }
 module.exports={OverspeedBeeper,beepState,approachBeep,intervalFor};

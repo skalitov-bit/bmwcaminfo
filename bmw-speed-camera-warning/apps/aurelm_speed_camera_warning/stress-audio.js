@@ -53,9 +53,9 @@ class StressAudio {
  }
  stop(){
   this.camera=null;
-  this.beep.stop();
+  this.beep.stop(true);
   this.counters();
-  this.voice.cancel();
+  this.voice.cancel(true);
  }
 }
 module.exports={StressAudio};

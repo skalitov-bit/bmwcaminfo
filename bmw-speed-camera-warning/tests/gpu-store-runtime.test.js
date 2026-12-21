@@ -47,11 +47,17 @@ async function run(){
  g.ready=true;g.emit('ready');assert(d.active('MAIN'));
  shown=false;d._syncVisible();assert(!g.visible);assert(!d.active('MAIN'));assert(!g.grabbing);
  shown=true;d._syncVisible();assert(g.visible);assert(d.active('MAIN'));
+ d.spec.id='aurelm_speed_camera_warning';
+ const before=uploads;
+ g.emit('rendererError','unified layer placement');await flush();
+ assert(uploads>before&&!g.visible&&!g.grabbing&&d.softDone&&!d.active('MAIN'));
+ g.emit('tick');assert(!d.active('MAIN'),'no false recovery after placement error');
+ g.emit('ready');assert(d.active('MAIN'));
  mode='software';d._mode();assert.equal(d.gpu,null);assert(!d.poll);assert(!d.active('MAIN'));
  mode='auto';d._mode();assert(d.gpu,'auto can be restored without restarting app');
  const client=fs.readFileSync(root+'/kit/renderd.js','utf8');
- assert(client.includes("['/run/mgu-renderd/renderd.sock']"),'use the shared idrive7 service');
- assert(!client.includes("'/run/mgu-render/render.sock'"),'do not silently choose another renderer');
- console.log('PASS GPU runtime: auto discovery, real PNG fallback, GPU command path, stall/input release, reconnect, foreground, explicit software override, idrive7 socket. Vehicle/GPU not tested.');
+ assert(client.includes("['/run/mgu-renderd/renderd.sock']"),'use the shared renderer');
+ assert(!client.includes('speedcam-beta-gpu') && !client.includes("'/run/mgu-render/render.sock'"),'do not silently choose another renderer');
+ console.log('PASS GPU runtime: auto discovery, real PNG fallback, GPU command path, stall/input release, reconnect, foreground, explicit software override, shared ID7 socket. Vehicle/GPU not tested.');
 }
 run().catch(e=>{console.error(e.stack);process.exitCode=1;});

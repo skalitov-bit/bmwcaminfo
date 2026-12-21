@@ -52,7 +52,7 @@ function badges(cv,layout,camera,sample,x,y,k){
   else draw(cv,id+1,cx,cy,p.w*k/2);
  });
 }
-// The central banner and map widget align the visible rim with the limit sign. The
+// The central banner aligns the visible rim with the limit sign. The
 // source artwork has four transparent pixels per side in a 400 px square.
 function controlSign(cv,id,cx,cy,diameter){
  draw(cv,id+1,cx,cy,diameter*400/392);
@@ -67,4 +67,4 @@ function radarSigns(cv,c,cx,cy,caption){
  });
  return ids.length;
 }
-module.exports={housing,badges,controlSign,radarSigns};
+module.exports={atlas,housing,badges,controlSign,radarSigns};

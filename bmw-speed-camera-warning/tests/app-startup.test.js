@@ -15,13 +15,11 @@ const previewDir=process.env.BMW_PREVIEW_DIR;
 const Canvas=previewDir?appRequire('./kit/canvas').Canvas:null;
 const native=process.env.BMW_NATIVE_PREVIEW==='1'?appRequire('./kit/record'):null;
 if(previewDir)fs.mkdirSync(previewDir,{recursive:true});
-const ctx={dataDir:tmp,canvas:()=>native?new native.Recorder(1600,520):previewDir?new Canvas(1600,520):cv,onTap:fn=>{tapHandler=fn;},loop:(name,ms,fn)=>{loopHandler=fn;},
+const ctx={inlineGraphics:!process.env.BMW_GRAPHICS_PROCESS,dataDir:tmp,canvas:()=>native?new native.Recorder(1600,520):previewDir?new Canvas(1600,520):cv,onTap:fn=>{tapHandler=fn;},loop:(name,ms,fn)=>{loopHandler=fn;},
     log:{info:()=>{},warn:s=>warnings.push(String(s))},
     settings:{get:k=>settings[k],set:(k,v)=>{settings[k]=v;},onChange:fn=>{changeHandler=fn;}},
     ui:{visible:(id,on)=>{nativeButtonState[id]=on;},enabled:()=>{},image:(id,image)=>{images++;pageTargets=image.targets||[];lastCanvas=native?native.play(image.words(),new Canvas(1600,520)):image;},onClick:(k,fn)=>{buttons[k]=fn;},isVisible:()=>true,onVisible:fn=>{visibleHandler=fn;}}};
-const widgetWrites=[];
-ctx.widget={ready:false,image:()=>{},instances:()=>[{spawnId:33,big:false,visible:true}],set:()=>{},
- comp:{setValue:(...args)=>{widgetWrites.push(args);return Promise.resolve();}}};
+Object.defineProperty(ctx,'widget',{get(){throw Error('Unexpected home-screen access');}});
 const titleWrites=[];
 if(process.env.BMW_TITLE_TEST)ctx.ui.comp=name=>name==='MAIN_TITLE'?{setValue(row,cell,id,type){
  assert.deepStrictEqual([row,cell,type],[0,'Text','StringId']);titleWrites.push(id);return Promise.resolve(true);
@@ -94,9 +92,42 @@ const replacements={
 let hddFixture;
 if(process.env.BMW_HDD_DIALOG_TEST){const Base=appRequire('./city-map-store').CityMapStore;replacements['./city-map-store']={CityMapStore:class extends Base{constructor(dir,o){assert(o.requireHddNotice,'Production enables HDD notices');const share=path.join(dir,'simulated-hdd');fs.mkdirSync(share);super(dir,Object.assign({},o,{storage:{share,mounted:()=>true,freeBytes:async()=>1e10}}));hddFixture=this;}}};}
 vm.runInNewContext(fs.readFileSync(file,'utf8'),{require:n=>replacements[n]||appRequire(n),
-    __dirname:path.dirname(path.resolve(file)),console,Buffer,process,setTimeout:fn=>setTimeout(fn,0),setInterval:(fn,ms)=>{if(ms===250)backgroundTick=fn;if(ms===100)motionTick=fn;return 0;}}, {filename:file});
+    __dirname:path.dirname(path.resolve(file)),console,Buffer,process,setImmediate,setTimeout:fn=>setTimeout(fn,0),setInterval:(fn,ms)=>{if(ms===250)backgroundTick=fn;if(ms===100)motionTick=fn;return 0;}}, {filename:file});
 async function run(){
     await startPromise;await activeStore.pending;await new Promise(resolve=>setTimeout(resolve,30));
+    if(process.env.BMW_GRAPHICS_PROCESS){
+      assert(wire);
+      const page=wire.d.speedcamPage,worker=page.worker;
+      const wait=async ready=>{
+       for(let i=0;i<200;i++){
+        wire.ack();if(ready())return;
+        await new Promise(resolve=>setTimeout(resolve,20));
+       }
+       throw Error(JSON.stringify([warnings,worker.report()]));
+      };
+      await wait(()=>page.last&&page.shown);
+      assert(worker.child.pid!==process.pid);
+      assert(wire.d.pageTargets.some(t=>t.id==='map-control'||t.key==='map-control'||t.name==='map-control')||wire.d.pageTargets.length>=5);
+      const first=page.key;
+      wire.tap(1068,470);
+      await wait(()=>page.key&&first!==page.key&&page.last);
+      wire.d.softDone=true;loopHandler();
+      await wait(()=>worker.stats.png>0);
+      visibleHandler('MAIN',false);
+      assert(!page.last);
+      await wait(()=>!worker.job&&!worker.pending.size);
+      const submitted=worker.seq;
+      for(let i=0;i<5;i++){
+       gpsHandler({state:'fix',fix:{lat:55+i/10000,lon:37,accuracyM:5,speedKmh:40,headingDeg:0,timeMs:Date.now()}});
+       backgroundTick();motionTick();
+       await new Promise(resolve=>setImmediate(resolve));
+      }
+      assert.equal(worker.seq,submitted,'Hidden GPS ticks must not enqueue graphics');
+      assert.strictEqual(worker.stats.errors,0);
+      assert(!warnings.some(w=>/UI_RENDER_FAILED|GRAPHICS_WORKER|ReferenceError|TypeError/.test(w)),warnings.join('\\n'));
+      console.log('PASS production fork, map zoom, packaged GPU and PNG fallback');
+      return;
+    }
     if(process.env.BMW_EXCLUSION_TEST){
       const settle=()=>new Promise(resolve=>setTimeout(resolve,90));
       const save=name=>{if(previewDir&&!wire)fs.writeFileSync(path.join(previewDir,name+'.png'),lastCanvas.png());};
@@ -251,9 +282,7 @@ async function run(){
       await button('kombi-transparency-minus');assert.strictEqual(clusterFixture.kombiTransparency,0);
       settings.kombi_transparency='35';changeHandler('kombi_transparency');
       await button('kombi-transparency-plus');assert.strictEqual(settings.kombi_transparency,'40');
-      for(const size of ['large','small','medium']){
-       await button('settings-widget-fit');assert.equal(settings.widget_fit,size);
-      }
+      assert(!pageTargets.some(t=>t.key.includes('widget')));
       assert.strictEqual(clusterFixture.kombiTarget,'slot105');
       await button('settings-kombi-position');
       await button('position-up');await button('position-left');await button('position-save');
@@ -723,9 +752,7 @@ async function run(){
       await press('kombi-transparency-minus');assert.strictEqual(settings.kombi_transparency,'40');
       await press('settings-cluster-layer');assert(pageTargets.some(t=>t.key==='kombi-slot105'));assert(pageTargets.some(t=>t.key==='kombi-slot103'));save('displays-layer');
       await press('kombi-back');assert(pageTargets.some(t=>t.key==='settings-cluster-layer'));
-      await press('settings-widget-fit');assert.equal(settings.widget_fit,'large');
-      await press('settings-widget-fit');assert.equal(settings.widget_fit,'small');
-      await press('settings-widget-fit');assert.equal(settings.widget_fit,'medium');
+      assert(!pageTargets.some(t=>t.key.includes('widget')));
       await press('settings-hud-position');assert(texts.includes('ПОЛОЖЕНИЕ HUD'));
       const hudKeys=['hud-left','hud-right','hud-up','hud-down','hud-test','hud-stripe','hud-full','hud-short','hud-smaller','hud-larger','hud-save','hud-reset','hud-back'];
       for(const key of hudKeys)assert(pageTargets.some(t=>t.key===key),'Focusable HUD control: '+key);
@@ -800,26 +827,10 @@ async function run(){
       await press('audio-back');assert(texts.includes('ИНЖЕНЕРНОЕ МЕНЮ'));
       assert(!pageTargets.some(t=>['engineering-carplay-duck','engineering-audio-wizard'].includes(t.key)));
       assert(pageTargets.some(t=>t.key==='engineering-displays'));save('engineering-current');
-      await press('engineering-widget');
-      for(const key of ['icon','banner','cycle','back'])assert(pageTargets.some(t=>t.key==='widget-'+key),JSON.stringify([key,pageTargets.map(t=>t.key),warnings.slice(-2)]));
-      save('widget-tests');
-      ctx.widget.ready=true;
-      const parked=vehicleFixture.snapshot;
-      vehicleFixture.snapshot=()=>({valid:true,speedKmh:0});gpsHandler({state:'lost',fix:null});
-      await press('widget-cycle');
-      visibleHandler('MAIN',false);await settle();visibleHandler('MAIN',true);await settle();
-      assert.deepStrictEqual(widgetWrites[0],[33,'GraphicReplacement','sc-40.png','ResourceId']);
-      assert(pageTargets.some(t=>t.key==='widget-stop'));
-      save('widget-running');await press('widget-yes');
-      assert(!pageTargets.some(t=>t.key==='widget-stop'));
-      assert.equal(widgetWrites[widgetWrites.length-1][2],'sc-empty.png');
-      const widgetReport=await audioDiagnostic.o.storageReport();
-      assert.equal(widgetReport.schema,1);
-      assert.strictEqual(widgetReport.widgetTests.cycle.visible,true);
-      assert(widgetReport.widgetTests.cycle.sent.Map>0);
-      assert(widgetReport.widgetTests.cycle.sent.GraphicReplacement>0);
-      ctx.widget.ready=false;vehicleFixture.snapshot=parked;
-      await press('widget-back');
+      assert(!pageTargets.some(t=>t.key.includes('widget')));
+      const storage=await audioDiagnostic.o.storageReport();
+      assert.equal(storage.schema,1);
+      assert(!Object.keys(storage).some(k=>/widget/i.test(k)));
       assert.equal(clusterFixture.kombiTarget,'slot105');
       await press('engineering-kombi-target');assert(pageTargets.some(t=>t.key==='kombi-slot105'));save('engineering-layers');
       assert.equal(clusterFixture.kombiTarget,'slot105');
@@ -1002,4 +1013,4 @@ async function run(){
     assert(!warnings.some(w=>/UI_RENDER_FAILED|render:|ReferenceError|TypeError/.test(w)),warnings.join('\n'));
     console.log('App startup/render smoke test passed; images:',images,'RSS MiB:',Math.round(process.memoryUsage().rss/1048576));
 }
-run().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{if(activeStore)activeStore.close();fs.rmSync(tmp,{recursive:true,force:true});});
+run().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{if(ctx.display&&ctx.display.speedcamPage)ctx.display.speedcamPage.worker.close();if(activeStore)activeStore.close();fs.rmSync(tmp,{recursive:true,force:true});});

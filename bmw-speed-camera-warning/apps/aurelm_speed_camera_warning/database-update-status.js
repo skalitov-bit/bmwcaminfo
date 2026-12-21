@@ -6,6 +6,8 @@ function updateFailure(error){
  const detail=String(error&&error.message||error||'');
  const code=String(error&&error.code||'')+' '+detail;
  const retained='ИСПОЛЬЗУЕТСЯ УСТАНОВЛЕННАЯ БАЗА';
+ const network=require('./uplink').failure(error);
+ if(network)return {title:'НЕТ СВЯЗИ С СЕРВЕРОМ',lines:[network,retained]};
  if(/\b(?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|EPIPE|ERR_NETWORK|CAMERA_DB_TIMEOUT|CAMERA_DB_TOTAL_TIMEOUT|CAMERA_DB_DOWNLOAD_ABORTED|CAMERA_DB_DOWNLOAD_INTERRUPTED)\b/i.test(code)){
   return {title:'НЕТ СВЯЗИ С СЕРВЕРОМ',lines:['ПРОВЕРЬТЕ ПОДКЛЮЧЕНИЕ К ИНТЕРНЕТУ',retained]};
  }

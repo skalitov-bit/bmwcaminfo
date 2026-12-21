@@ -3,7 +3,8 @@
 function createFont(atlas){
 const alpha=require('zlib').inflateSync(Buffer.from(atlas.alpha,'base64'));
 function glyph(ch){return atlas.glyphs[ch]||atlas.glyphs['?'];}
-function upper(value,options){const text=require('./i18n').t(value);return options&&options.preserveCase?text:text.toUpperCase();}
+const i18n=require('./i18n');
+function upper(value,options){const text=i18n.t(value);return options&&options.preserveCase?text:text.toUpperCase();}
 function width(value,size,options){let units=0;for(const ch of upper(value,options))units+=glyph(ch)[5];return units*size/atlas.size;}
 function fittedSize(value,size,maxWidth,options){const w=width(value,size,options);return maxWidth&&w>maxWidth?size*maxWidth/w:size;}
 function topInset(value,size,options){let top=0;for(const ch of upper(value,options))top=Math.min(top,atlas.capHeight+glyph(ch)[4]);return Math.ceil(-top*size/atlas.size);}
@@ -40,7 +41,8 @@ function draw(px,iw,ih,scale,value,x,y,size,color,options){
  }
  return size;
 }
-return {draw,width,fittedSize,topInset,capHeight:size=>atlas.capHeight*size/atlas.size,hasGlyph:ch=>!!atlas.glyphs[ch]};
+function raster(ch){const g=glyph(ch);return {alpha:alpha.slice(g[0],g[0]+g[1]*g[2]),w:g[1],h:g[2],x:g[3],y:atlas.capHeight+g[4],advance:g[5],size:atlas.size};}
+return {draw,width,fittedSize,topInset,raster,capHeight:size=>atlas.capHeight*size/atlas.size,hasGlyph:ch=>!!atlas.glyphs[ch]};
 
 }
 module.exports=createFont(require('./cluster-font.json'));

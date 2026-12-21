@@ -10,8 +10,7 @@ const layouts={
  hud:{cx:79.5,cy:68.5},
  map:{cx:111.5,cy:57.5},
  short:{cx:60,cy:70.5},
- central:{cx:93,cy:87,scale:140/60,staticSigns:true},
- widget:{cx:38,cy:34,scale:.9,staticSigns:true}
+ central:{cx:93,cy:87,scale:140/60,staticSigns:true}
 };
 // Original lens centres and the travel beyond each lens, in logical pixels.
 const slots=[[-15,10],[-15,-10],[5,0]];
@@ -72,7 +71,7 @@ function position(g,id,ms){
  const scale=g.scale||1;
  const first=2*Math.round(3*scale),last=g.staticSigns?2*Math.round(32*scale):Math.round(2*DIAMETER*scale);
  const width=first+Math.floor((last-first)*u);
- // Interpolate between pixel-aligned endpoints so even fractional widget
+ // Interpolate between pixel-aligned endpoints so even fractional
  // scales cannot leave a one-pixel tail outside the final update rectangle.
  const edge=(center,axis)=>{
   const start=Math.round(2*(center+slots[id][axis]*scale));

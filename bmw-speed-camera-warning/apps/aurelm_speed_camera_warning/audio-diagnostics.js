@@ -119,6 +119,7 @@ class AudioDiagnostics {
  forceAudio(){return !!(this.o.getForceAudio&&this.o.getForceAudio());}
  toggleForceAudio(){
   if(this.busy||!this.o.setForceAudio)return;
+  if(this.o.muteReason&&this.o.muteReason()){this.message=this.o.muteReason();this.change();return;}
   try{this.o.setForceAudio(!this.forceAudio());this.message=this.forceAudio()?'Сохранено: голос и бипер для каждой камеры на пути. M4A — только голос.':'Диагностический режим выключен. Обычные правила звука восстановлены.';}
   catch(e){this.message='Настройка не сохранена: '+e.message;}
   this.change();
@@ -179,7 +180,7 @@ class AudioDiagnostics {
  reportPayload(payload){
   payload=Object.assign({},payload,{language:require('./i18n').language()});
   if(!this.o.graphicsReport||!['audio-report','audio-report-share-start'].includes(payload.action))return payload;
-  const graphics=this.o.graphicsReport();if(!graphics)return payload;
+  const graphics=this.o.graphicsReport();
   // Service 0.1.59 already forwards the GPS envelope to USB and phone.
   // Newer collectors lift the same snapshot to the root, without a second copy.
   const gps=payload.gps&&Object.assign({},payload.gps,{graphicsPerformance:graphics});
@@ -196,7 +197,12 @@ class AudioDiagnostics {
   }
   return payload;
  }
- request(payload){payload=this.reportPayload(payload);return new Promise((resolve,reject)=>{
+ request(payload){
+  if(this.o.muteReason&&require('./notification-audio').playsAudio(payload.action)){
+   const reason=this.o.muteReason();
+   if(reason)return Promise.reject(Error(reason));
+  }
+  payload=this.reportPayload(payload);return new Promise((resolve,reject)=>{
   let done=false,buffer='';const socket=this.net.createConnection('/run/bmwcaminfo-voice/ctl.sock');this.socket=socket;
   const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);socket.destroy();if(this.socket===socket)this.socket=null;error?reject(error):resolve(value);};
   const timer=setTimeout(()=>finish(Error('Нет ответа звукового сервиса')),70000);
@@ -205,6 +211,7 @@ class AudioDiagnostics {
   socket.on('error',e=>finish(e));socket.on('close',()=>{if(!done)finish(Error('Проверка прервана'));});
  });}
  async testMode(backend){
+  if(this.o.muteReason&&this.o.muteReason()){this.message=this.o.muteReason();this.change();return;}
   if(this.busy||!CHOICES.some(m=>m[0]===backend))return;
   if(this.moving()){this.message='Для проверки звука остановите автомобиль.';this.change();return;}
   if(isProfile(backend)||pulse(backend))this.overlay=true;

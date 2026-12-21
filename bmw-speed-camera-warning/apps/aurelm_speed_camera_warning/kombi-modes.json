@@ -1,0 +1,8 @@
+{
+  "options": [["metrics","PANEL METRICS"],["overlay","MAP OVERLAY"],["auto","AUTO"]],
+  "notes": [
+    {"ru":"PANEL METRICS — слой 0x203. Правый виджет может временно исчезнуть.","en":"PANEL METRICS uses 0x203. The right widget may disappear briefly.","de":"PANEL METRICS nutzt 0x203. Das rechte Widget kann kurz verschwinden."},
+    {"ru":"MAP OVERLAY — только поверх активной карты Waze on Cluster.","en":"MAP OVERLAY requires a visible Waze on Cluster map.","de":"MAP OVERLAY benötigt eine sichtbare Karte von Waze on Cluster."},
+    {"ru":"AUTO — карта Waze или PANEL. При подсказке CarPlay баннер скрывается.","en":"AUTO uses Waze or PANEL and hides the banner during CarPlay turns.","de":"AUTO nutzt Waze oder PANEL und pausiert bei CarPlay-Abbiegehinweisen."}
+  ]
+}

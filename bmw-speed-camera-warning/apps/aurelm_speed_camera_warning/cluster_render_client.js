@@ -49,6 +49,29 @@ const JSON_T = 0x4a;    /* 'J' */
 const FRAME_T = 0x46;   /* 'F' */
 const MESH_T = 0x4d;    /* 'M' */
 const MAX_DIRTY = 16;
+// Leave room for the frame header and up to 16 rectangle descriptors.
+// Keep pixel writes short enough for control commands to pass between them.
+const CHUNK = 48 * 1024;
+function pending(l) { return l.whole || l.dirty.length || l.tailBytes; }
+function takeRects(l) {
+    if (!l.tailBytes) {
+        l.tail = l.whole ? [{x:0,y:0,w:l.iw,h:l.ih}] : l.dirty;
+        l.tailBytes = l.whole ? l.image.length : l.dirtyBytes;
+        l.whole = false; l.dirty = []; l.dirtyBytes = 0;
+    }
+    const rects = [];
+    let left = CHUNK - 19 - MAX_DIRTY * 8;
+    while (l.tail.length) {
+        const r = l.tail[0], row = r.w * l.bpp;
+        const h = Math.min(r.h, Math.floor(left / row));
+        if (!h) break;
+        rects.push({x:r.x,y:r.y,w:r.w,h});
+        left -= row * h; l.tailBytes -= row * h;
+        if (h === r.h) l.tail.shift();
+        else { r.y += h; r.h -= h; }
+    }
+    return rects;
+}
 const BACKOFF_MS = [250, 500, 1000, 2000];
 const SET_KEYS = ['klass', 'z', 'x', 'y', 'w', 'h', 'visible', 'exclusive', 'prewarm', 'contend', 'guide_hold', 'yield',
     'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];
@@ -132,8 +155,64 @@ function meshMessage(ref, part, g) {
 
 function flag(v) { return v ? 1 : 0; }
 
+// l.image holds the latest pixels. Keep only the regions that need reading.
+// A large raster update often changes just the speed, caption and icons.
+// Compare against the latest queued image. Record the union of edits, then
+// read their newest bytes when the socket drains. Never split a live frame.
+function rasterChanges(l,rect,px,off,stats){
+    const row=rect.w*4;
+    const cols=rect.w>440?4:1, rows=rect.h>108?4:1;
+    const dx=Math.ceil(rect.w/cols),dy=Math.ceil(rect.h/rows);
+    for(let y=0;y<rect.h;y+=dy)for(let x=0;x<rect.w;x+=dx){
+        const w=Math.min(rect.w-x,dx),h=Math.min(rect.h-y,dy);
+        let x0=w,x1=0,y0=h,y1=0;
+        for(let j=0;j<h;j++){
+            const src=off+(y+j)*row+x*4;
+            const dst=((rect.y+y+j)*l.iw+rect.x+x)*4;
+            if(!l.image.compare(px,src,src+w*4,dst,dst+w*4))continue;
+            y0=Math.min(y0,j);y1=j+1;
+            let a=0,b=w*4;
+            while(a<x0*4&&px[src+a]===l.image[dst+a])a++;
+            while(b>x1*4&&px[src+b-1]===l.image[dst+b-1])b--;
+            x0=Math.min(x0,a>>2);x1=Math.max(x1,(b+3)>>2);
+        }
+        if(y1>y0)markDirty(l,{x:rect.x+x+x0,y:rect.y+y+y0,w:x1-x0,h:y1-y0},stats);
+        if(l.whole)return;
+    }
+}
+// When the rectangle list fills during an animation, combine the pair
+// with least additional area instead of promoting the entire layer.
+function compact(l,stats){
+    let best=Infinity,first,second,box;
+    for(let i=0;i<l.dirty.length;i++)for(let j=0;j<i;j++){
+        const a=l.dirty[i],b=l.dirty[j],x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);
+        const w=Math.max(a.x+a.w,b.x+b.w)-x,h=Math.max(a.y+a.h,b.y+b.h)-y;
+        const extra=w*h-a.w*a.h-b.w*b.h;
+        if(extra<best){best=extra;first=i;second=j;box={x,y,w,h};}
+    }
+    l.dirty.splice(first,1);l.dirty[second]=box;
+    l.dirtyBytes+=best*l.bpp;stats.merged++;
+}
+function markDirty(l, r, stats) {
+    let area = r.w * r.h;
+    for (let i = 0; i < l.dirty.length;) {
+        const q = l.dirty[i], x = Math.min(q.x, r.x), y = Math.min(q.y, r.y);
+        const w = Math.max(q.x + q.w, r.x + r.w) - x, h = Math.max(q.y + q.h, r.y + r.h) - y;
+        if (w * h > area + q.w * q.h) { i++; continue; }
+        l.dirtyBytes -= q.w * q.h * l.bpp;
+        l.dirty.splice(i, 1);
+        stats.merged++;
+        r = {x, y, w, h}; area = w * h; i = 0;
+    }
+    if(l.rasterDiff&&l.dirty.length===MAX_DIRTY)compact(l,stats);
+    l.dirtyBytes += area * l.bpp;
+    if (l.dirty.length >= MAX_DIRTY || l.dirtyBytes + 8 * (l.dirty.length + 1) >= l.image.length) {
+        l.whole = true; l.dirty = []; l.dirtyBytes = 0; stats.promoted++;
+    } else l.dirty.push({x:r.x, y:r.y, w:r.w, h:r.h});
+}
+
 class ClusterRender extends EventEmitter {
-    constructor(app, socketPath) {
+    constructor(app, socketPath, now) {
         super();
         this.app = app;
         this.path = socketPath || DEFAULT_PATH;
@@ -142,9 +221,13 @@ class ClusterRender extends EventEmitter {
         this.closed = true;
         this.backoff = 0;
         this.timer = null;
-        this.flow = {bytes:0,commandBytes:0,blocks:0};
         this.layers = new Map();     /* ref -> { kind, opts, uniforms, parts, binds, anims, image, dirty, whole } */
         this.nextRef = 1;
+        this.now = now || Date.now;
+        this.flow = {blocks:0, maxDrainMs:0, merged:0, promoted:0, full:0, bytes:0};
+        this.waitStart = null;
+        this.cursor = 0;
+        this.deferUpload = setImmediate;
         this.pendingFrames = new Map();   /* ref -> frame message waiting for the socket */
         this.blocked = false;
         this.inbuf = Buffer.alloc(0);
@@ -159,6 +242,8 @@ class ClusterRender extends EventEmitter {
 
     close() {
         this.closed = true;
+        this.scheduled = null;
+        this._unblock();
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
         if (this.sock) this.sock.destroy();
@@ -188,7 +273,7 @@ class ClusterRender extends EventEmitter {
                     if (p.transform) this._send(p.transform);
                 });
                 Object.keys(l.uniforms).forEach((k) => this._send(l.uniforms[k]));
-                if ((l.kind === 'image' || l.kind === 'asset') && l.have) { l.whole = true; l.dirty = []; l.dirtyBytes = 0; }
+                if ((l.kind === 'image' || l.kind === 'asset') && l.have) { l.tail = null; l.tailBytes = 0; l.whole = true; l.dirty = []; l.dirtyBytes = 0; }
             }));
             this.layers.forEach((l) => Object.keys(l.binds).forEach((k) => this._send(l.binds[k].msg)));
             this.layers.forEach((l) => l.anims.forEach((m) => this._send(m)));
@@ -196,16 +281,28 @@ class ClusterRender extends EventEmitter {
         /* A socket close() let go is not this.sock any more: its late events
          * are ignored. */
         sock.on('data', (d) => { if (this.sock === sock) this._data(d); });
-        sock.on('drain', () => { if (this.sock === sock) { this.blocked = false; this._pump(); } });
+        sock.on('drain', () => {
+            if (this.sock !== sock) return;
+            this._unblock();
+            // Flush the latest distance/animation commands before another
+            // strip can occupy the socket. Never queue older GPS samples.
+            if (this.ready) this.emit('writable');
+            this._pump();
+        });
         sock.on('error', () => {});
         sock.on('close', () => {
             if (this.sock !== sock) return;
             const wasReady = this.ready;
+            this._unblock();
+            this.cursor = 0; this.scheduled = null;
+            this.layers.forEach(l => { l.queuedAt = null; });
             this.sock = null;
             this.ready = false;
             this.connected = false;
             this.pendingFrames.clear();
+            this.preload = this.values = false;
             if (wasReady) this.emit('disconnected');
+            this.layers.forEach((l, ref) => { if (l.kind === 'value') this.layers.delete(ref); });
             if (this.closed) return;
             const ms = BACKOFF_MS[Math.min(this.backoff, BACKOFF_MS.length - 1)];
             this.backoff++;
@@ -234,6 +331,10 @@ class ClusterRender extends EventEmitter {
     _event(ev) {
         if (ev.ev === 'hello') {
             this.backend = ev.backend;
+            // Protocol v1 spans multiple releases. Never guess from a package
+            // version, and never replay optional commands before a new hello.
+            this.preload = ev.backend === 'id7' && ev.preload === 1;
+            this.values = ev.backend === 'id7' && ev.values === 1;
             this.targets = ev.targets;
             this.ready = true;
             this.backoff = 0;
@@ -242,9 +343,11 @@ class ClusterRender extends EventEmitter {
         } else if (ev.ev === 'layer') {
             this.emit('layer', ev.ref, ev.state, ev.reason);
         } else if (ev.ev === 'target') {
-            this.emit('target', ev.target, ev.state, ev.holder, ev.reason, ev.guide_disabled === 1, ev.disabled === 1);
+            this.emit('target', ev.target, ev.state, ev.holder, ev.reason, ev.guide_disabled === 1, ev.disabled === 1, ev.rendering, ev.retry_in_ms);
         } else if (ev.ev === 'budget') {
-            this.emit('budget', ev.cap_kb_per_s, ev.max_kb_per_s, ev.reason);
+            this.emit('budget', ev.cap_kb_per_s, ev.max_kb_per_s, ev.reason, ev.floor_kb_per_s);
+        } else if (ev.ev === 'quarantine') {
+            this.emit('quarantine', ev.reason);
         } else if (ev.ev === 'error') {
             this.emit('refused', ev.op, ev.ref, ev.reason);
         } else if (ev.ev === 'status') {
@@ -254,32 +357,123 @@ class ClusterRender extends EventEmitter {
 
     _send(obj) { this._write(jsonMessage(obj)); }
 
-    _write(m) {
+    _write(m, stats) {
         if (!this.sock || !this.connected) return;
-        this.flow.commandBytes += m.length;
-        if (!this.sock.write(m)) { this.blocked = true; this.flow.blocks++; }
+        if (m[4] === JSON_T) this.flow.commandBytes = (this.flow.commandBytes || 0) + m.length;
+        if (!this.sock.write(m) && !this.blocked) {
+            this.blocked = true; this.waitStart = this.now(); this.flow.blocks++;
+            if(this.timing)this.timing.drainingAt=this.waitStart;
+            this.blockStats = stats || (this.timing && this.timing.transfer[this.phase || 'idle']);
+            if (this.blockStats) this.blockStats.blocks++;
+        }
     }
 
-    /* Writes frames while the socket takes them: image changes first, then
-     * the newest video frame of each layer. */
-    _pump() {
-        if (!this.sock || !this.ready) return;
-        this.layers.forEach((l, ref) => {
-            if (this.blocked || (l.kind !== 'image' && l.kind !== 'asset') || !(l.whole || l.dirty.length)) return;
-            const rects = l.whole ? [] : l.dirty;
-            const packet = imageMessage(ref, rects, l.image, l.iw, l.bpp);
-            l.whole = false;
-            l.dirty = [];
-            l.dirtyBytes = 0;
-            this.flow.bytes += packet.length;
-            if (!this.sock.write(packet)) { this.blocked = true; this.flow.blocks++; }
-            if (this.onStressImage) this.onStressImage(ref, rects);
+    _unblock() {
+        if (this.waitStart != null) {
+            const ms = Math.round(this.now() - this.waitStart);
+            this.flow.maxDrainMs = Math.max(this.flow.maxDrainMs, ms);
+            if(this.timing&&this.timing.drain)this.timing.drain(ms);
+            if (this.blockStats) this.blockStats.maxDrainMs = Math.max(this.blockStats.maxDrainMs, ms);
+        }
+        this.blockStats = null;
+        this.waitStart = null; this.blocked = false;
+    }
+
+    queueReport() {
+        const now = this.now(), q = Object.assign({}, this.flow, {ready:this.ready, pending:0, pendingBytes:0,
+            drainMs:this.waitStart == null ? 0 : Math.round(now - this.waitStart)});
+        for (const role of ['hud','kombi','plate']) if (q[role]) q[role] = Object.assign({}, q[role]);
+        this.layers.forEach(l => {
+            if (!pending(l)) return;
+            q.pending++; q.pendingBytes += l.whole ? l.image.length : l.dirtyBytes + (l.tailBytes || 0);
+            if (l.role) q[l.role].waitMs = l.queuedAt == null ? 0 : Math.round(now - l.queuedAt);
         });
+        return q;
+    }
+
+    waiting(ref) {
+        const l = this.layers.get(ref);
+        return !!(l && pending(l));
+    }
+
+    _pump() {
+        if (!this.sock || !this.ready || this.blocked || this.scheduled) return;
+        // Only slice private banner assets. Raster fallback images are live
+        // layers and must continue to be uploaded atomically.
+        const cursor = this.cursor;
+        const send = (l, ref) => {
+            if (this.blocked || !pending(l)) return;
+            const size = l.whole ? l.image.length : l.dirtyBytes;
+            const slice = l.kind === 'asset' && l.role && (l.tailBytes || size + 19 + MAX_DIRTY * 8 > CHUNK);
+            const full = l.whole;
+            const rects = slice ? takeRects(l) : full ? [] : l.dirty;
+            const packet = imageMessage(ref, rects, l.image, l.iw, l.bpp);
+            if (!slice) { l.whole = false; l.dirty = []; l.dirtyBytes = 0; }
+            const more = !!pending(l);
+            this.cursor = ref;
+            this.hudBurst = l.kind === 'asset' && l.role === 'hud' && l.phase === 'startup'
+                ? Math.min(2, (this.hudBurst || 0) + 1) : 0;
+            this.flow.bytes += packet.length;
+            if (full) this.flow.full++;
+            const ms = l.queuedAt == null ? 0 : Math.round(this.now() - l.queuedAt);
+            const stats = this.timing && this.timing.transfer[l.phase || 'idle'];
+            if (stats) {
+                stats.bytes += packet.length; stats.packets++;
+                stats.maxWaitMs = Math.max(stats.maxWaitMs, ms);
+                stats.maxPacket = Math.max(stats.maxPacket, packet.length);
+            }
+            if (l.nextPhase && !l.tailBytes) {
+                l.phase = l.nextPhase; l.nextPhase = null;
+                l.queuedAt = this.now();
+            }
+            if (!more) {
+                if (l.role) {
+                    const stat = this.flow[l.role];
+                    stat.sent++;
+                    stat.maxWaitMs = Math.max(stat.maxWaitMs, ms);
+                }
+                l.queuedAt = null;
+            }
+            this._write(packet, stats);
+            if (!more && l.role) this.emit('uploaded', ref);
+            // Returning false from write means accepted, resume on drain.
+            if (slice && !this.blocked) {
+                const token = this.scheduled = {};
+                this.deferUpload(() => {
+                    if (this.scheduled !== token) return;
+                    this.scheduled = null;
+                    this._pump();
+                });
+            }
+        };
+        // Round-robin within a priority. Active textures precede speculative
+        // warm-up, without starving the second display of the same warning.
+        const todo = [];
+        this.layers.forEach((l,ref) => { if (pending(l)) todo.push({l,ref}); });
+        const rank = v => (v.l.urgent ? 0 : v.l.background ? 4 : 2) + (v.ref <= cursor ? 1 : 0);
+        todo.sort((a,b) => rank(a) - rank(b));
+        // HUD has the longer first activation on ID7. Give it two atlas
+        // strips per KOMBI strip, only within the same startup priority.
+        // Never delay an active upload for a background texture.
+        if (todo.length > 1) {
+            const head = todo[0].l;
+            if (head.kind === 'asset' && head.phase === 'startup') {
+                const preferHud = !(this.hudBurst >= 2);
+                const i = todo.findIndex(({l}) => l.kind === 'asset' && l.phase === 'startup' &&
+                    !!l.urgent === !!head.urgent && !!l.background === !!head.background && (l.role === 'hud') === preferHud);
+                if (i > 0) todo.unshift(todo.splice(i, 1)[0]);
+            }
+        }
+        for (const item of todo) {
+            if (this.blocked || this.scheduled) return;
+            send(item.l,item.ref);
+        }
+        if (this.scheduled) return;
         for (const ref of Array.from(this.pendingFrames.keys())) {
             if (this.blocked) break;
             const m = this.pendingFrames.get(ref);
             this.pendingFrames.delete(ref);
-            if (!this.sock.write(m)) this.blocked = true;
+            this._write(m);
         }
     }
 
@@ -356,12 +550,53 @@ class ClusterRender extends EventEmitter {
      * cry, crz (degrees, right-handed). Returns the layer's ref, 0 when
      * refused. */
     video(opts) { return this._add('video', opts); }
-    image(opts) { return this._add('image', opts); }
+    image(opts, role) {
+        const ref = this._add('image', opts);
+        if (ref && (role === 'hud' || role === 'kombi' || role === 'plate')) {
+            const layer=this.layers.get(ref);
+            layer.role = role;
+            layer.rasterDiff = layer.iw >= 400;
+            if (!this.flow[role]) this.flow[role] = {sent:0, maxWaitMs:0};
+        }
+        return ref;
+    }
     effect(opts) { return this._add('effect', opts); }
     mesh(opts) { return this._add('mesh', opts); }
     /* opts: target, format ('rgba8', 'r8'), w, h (up to 2048), sampling
      * ('nearest', 'bilinear'), wrap ('clamp', 'repeat'). */
-    asset(opts) { return this._add('asset', opts); }
+    asset(opts) {
+        const ref = this._add('asset', opts);
+        if (ref && ['hud','kombi','plate'].includes(opts.role)) {
+            this.layers.get(ref).role = opts.role;
+            if (!this.flow[opts.role]) this.flow[opts.role] = {sent:0, maxWaitMs:0};
+        }
+        return ref;
+    }
+
+    // Connection-scoped options. A disconnected SpeedCAM drops the effects
+    // and their values. Replayed raster cards opt in again only after hello.
+    loadHidden(ref) {
+        const l = this.layers.get(ref);
+        if (!this.ready || !this.preload || !l || l.opts.visible) return false;
+        this._send({ op:'set', ref, preload:1 });
+        return true;
+    }
+
+    sharedValue(target, v) {
+        if (!this.ready || !this.values) return 0;
+        const ref = this.nextRef++;
+        this.layers.set(ref, {kind:'value', opts:{target}, dirty:[], binds:{}, anims:new Map(), nextAnim:1});
+        this._send({op:'value', ref, target, type:v.length===1?'float':'vec'+v.length, v:v.join(' ')});
+        return ref;
+    }
+    setValue(ref, v) {
+        this._send({op:'value', ref, v:v.join(' ')});
+    }
+    link(ref, name, value) {
+        const layer=this.layers.get(ref), source=this.layers.get(value);
+        if (!layer || !source || layer.opts.target!==source.opts.target) throw Error('value target');
+        this._send({op:'link', ref, name, value});
+    }
 
     set(ref, opts) {
         const l = this.layers.get(ref);
@@ -460,7 +695,9 @@ class ClusterRender extends EventEmitter {
         if (!l || !opts.property || !opts.keys) return 0;
         const keys = typeof opts.keys === 'string' ? opts.keys
             : opts.keys.map((k) => k[0] + ':' + k.slice(1).join(',')).join(' ');
-        const anim = l.nextAnim++;
+        // The protocol replaces a running track with the same id atomically.
+        // Only reuse an id that is still live on this particular layer.
+        const anim = opts.replace && l.anims.has(opts.replace) ? opts.replace : l.nextAnim++;
         const m = { op: 'animate', ref: ref, anim: anim, property: opts.property, keys: keys,
             loop: flag(opts.loop), interp: opts.interp || 'linear' };
         if (opts.part) m.part = opts.part;
@@ -482,7 +719,7 @@ class ClusterRender extends EventEmitter {
         if (!this.layers.has(ref)) return;
         let sampled = false;
         this.layers.forEach((l) => Object.keys(l.binds).forEach((k) => { sampled = sampled || l.binds[k].asset === ref; }));
-        if (!sampled) this.layers.delete(ref);
+        if (!sampled) { this.layers.delete(ref); if (this.timing) this.timing.drop(ref); }
         this.pendingFrames.delete(ref);
         this._send({ op: 'drop', ref: ref });
     }
@@ -509,16 +746,21 @@ class ClusterRender extends EventEmitter {
     /* An image or asset update: rects ([{x, y, w, h}]) with their rows
      * packed one rect after another in px, or no rects (null) and the whole
      * image. */
-    pixels(ref, rects, px) {
+    pixels(ref, rects, px, phase) {
         const l = this.layers.get(ref);
         if (!l || !l.image) return false;
         const iw = l.iw, ih = l.ih, bpp = l.bpp;
+        const diff=l.rasterDiff&&l.have&&!l.whole;
         if (!rects || !rects.length) {
             if (px.length !== l.image.length) return false;
+            if(diff)rasterChanges(l,{x:0,y:0,w:iw,h:ih},px,0,this.flow);
+            else{
+                l.tail = null; l.tailBytes = 0; l.nextPhase = null;
+                l.whole = true;
+                l.dirty = [];
+                l.dirtyBytes = 0;
+            }
             px.copy(l.image);
-            l.whole = true;
-            l.dirty = [];
-            l.dirtyBytes = 0;
         } else {
             let need = 0;
             for (const r of rects) {
@@ -528,23 +770,23 @@ class ClusterRender extends EventEmitter {
             if (need !== px.length) return false;
             let off = 0;
             for (const r of rects) {
+                if(diff&&!l.whole)rasterChanges(l,r,px,off,this.flow);
                 for (let y = 0; y < r.h; y++) {
                     px.copy(l.image, ((r.y + y) * iw + r.x) * bpp, off, off + r.w * bpp);
                     off += r.w * bpp;
                 }
-                if (l.whole) continue;
-                /* An update of rects (8 bytes of header each) never outgrows
-                 * the whole image, which is within the service's message
-                 * limit. */
-                l.dirtyBytes += r.w * r.h * bpp;
-                if (l.dirty.length >= MAX_DIRTY || l.dirtyBytes + 8 * (l.dirty.length + 1) >= l.image.length) {
-                    l.whole = true;
-                    l.dirty = [];
-                    l.dirtyBytes = 0;
-                } else l.dirty.push(r);
+                if (l.whole) { this.flow.merged++; continue; }
+                if(!diff)markDirty(l, r, this.flow);
             }
         }
         l.have = true;
+        if(!pending(l))return true;
+        // Keep the remaining part of a cold upload in its original phase.
+        // Changes to rows already queued are sent after the last strip.
+        if (l.tailBytes) l.nextPhase = phase || this.phase || 'idle';
+        else l.phase = phase || this.phase || 'idle';
+        l.background = l.phase === 'startup' || l.phase === 'prediction';
+        if (l.queuedAt == null) l.queuedAt = this.now();
         this._pump();
         return true;
     }

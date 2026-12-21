@@ -23,7 +23,6 @@
  "HDD":["Хранилище карт","Map storage","Kartenspeicher"],
  "ENGINEERING":["Диагностика","Diagnostics","Diagnose"],
  "MOTION_DIAGNOSTICS":["GPS и скорость","GPS and speed","GPS und Tempo"],
- "WIDGET_TESTS":["Малый виджет","Small widget","Kleines Widget"],
  "AUDIO_CHANNELS":["Каналы звука","Audio channels","Audiokanäle"],
  "OVERLAY_FILES":["M4A + Overlay","M4A + Overlay","M4A + Overlay"],
  "MIXER":["Микшер","Mixer","Mixer"],

@@ -1,49 +1,10 @@
 {
   "id": "aurelm_speed_camera_warning",
   "title": "SpeedCAM",
-  "startWidget": {
-    "name": "SpeedCAM",
-    "layout": "LT_Table_MapWidget",
-    "image": "Map",
-    "size": [
-      384,
-      266
-    ],
-    "cells": {
-      "GraphicReplacementVisible": [
-        false,
-        "Bool"
-      ],
-      "NorthIndicatorVisible": [
-        false,
-        "Bool"
-      ],
-      "MapScaleVisible_ASIA": [
-        false,
-        "Bool"
-      ],
-      "MapScaleVisible_ECEUS": [
-        false,
-        "Bool"
-      ],
-      "ScaleVisible": [
-        false,
-        "Bool"
-      ],
-      "TextTitle": [
-        "",
-        "Text"
-      ],
-      "TextInfo": [
-        "",
-        "Text"
-      ]
-    }
-  },
   "nativeHeader": true,
   "responsiveMain": true,
   "description": "База камер по России: компактная база, названия комплексов и предупреждения KOMBI/HUD.",
-  "version": "0.9.142",
+  "version": "0.9.145",
   "vendor": "Andrug05",
   "loggingId": "SCAM",
   "iconGlyph": "camera",
@@ -147,7 +108,7 @@
       "key": "camera_display",
       "label": "Вывод предупреждений",
       "type": "choice",
-      "default": "kombi",
+      "default": "both",
       "options": [
         [
           "kombi",
@@ -164,42 +125,6 @@
         [
           "off",
           "Выкл."
-        ]
-      ]
-    },
-    {
-      "key": "widget_fit",
-      "label": "Размер графики",
-      "type": "choice",
-      "default": "medium",
-      "options": [
-        [
-          "small",
-          "Малый"
-        ],
-        [
-          "medium",
-          "Средний"
-        ],
-        [
-          "large",
-          "Крупный"
-        ]
-      ]
-    },
-    {
-      "key": "large_widget",
-      "label": "Большой виджет",
-      "type": "choice",
-      "default": "map",
-      "options": [
-        [
-          "map",
-          "Карта"
-        ],
-        [
-          "radar",
-          "Радар"
         ]
       ]
     },
@@ -332,6 +257,34 @@
         [
           "slot103",
           "SLOT 0x103"
+        ],
+        [
+          "metrics",
+          "PANEL METRICS"
+        ],
+        [
+          "overlay",
+          "MAP OVERLAY"
+        ],
+        [
+          "auto",
+          "AUTO"
+        ]
+      ]
+    },
+    {
+      "key": "notification_sound",
+      "label": "Звуковые уведомления",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        [
+          "on",
+          "Включены"
+        ],
+        [
+          "off",
+          "Выключены"
         ]
       ]
     },

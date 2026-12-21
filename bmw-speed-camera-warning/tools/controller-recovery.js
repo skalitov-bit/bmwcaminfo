@@ -45,7 +45,7 @@ function check(d,now){
   d.controllerRecoveryStatus='reconnecting';d.softDone=true;d.ccuLast=null;
   g.claim([]);g.grab(false);g.show(false);
   d.log.info('DISPLAY_CONTROLLER_RETRY '+d.controllerRetryAttempts+'/'+LIMIT+' PNG ready');
-  return g.recover();
+  return g.recover('controller_retry');
  }).catch(e=>{
   if(d.controllerRetryToken===token)d.controllerRecoveryStatus='fallback-failed';
   d.log.warn('DISPLAY_CONTROLLER_RETRY_FAILED '+String(e));return false;

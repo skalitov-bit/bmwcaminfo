@@ -1,0 +1,241 @@
+{
+  "display.js": {
+    "base": "2cec0baadcfd3d955a83b800a78da1cd4cf0c710813d2991fd1a4e39ad30cc6b",
+    "result": "3b75d085a3326e6944276d9c49ccbf9155adedfb77a3ea47d229c4b8d5d68b89",
+    "edits": [
+      [
+        158,
+        159,
+        "        const who = this.gpu.native ? (this.gpu.roadTexture ? 'GPU Renderer + SCM1' : 'GPU Renderer (vector)') : 'renderer ' + (this.gpu.path || '');\n"
+      ],
+      [
+        167,
+        168,
+        "            if (this.gpu) { this.gpu.show(false); this.gpu.close('software_mode'); this.gpu = null; this.place = null; this._lost(); }\n"
+      ],
+      [
+        174,
+        175,
+        "        this.log.info('display: no shared renderer socket - software rendering until it appears');\n"
+      ],
+      [
+        180,
+        180,
+        "    _speedcamRecovery() { return !!this.spec && this.spec.id === 'aurelm_speed_camera_warning'; }\n\n"
+      ],
+      [
+        184,
+        184,
+        "        require('./road-render')(gpu, undefined, this.roadTotals || (this.roadTotals = {}));\n"
+      ],
+      [
+        189,
+        190,
+        "            this.softStallT = 0; this.healthySince = 0;\n"
+      ],
+      [
+        207,
+        208,
+        "            const now = Date.now();\n            if (this._speedcamRecovery() && !this.softDone && !this.controllerRetryBusy) {\n                if (this.softPending && !this.controllerRetryBusy) {\n                    // Invalidate both the asynchronous PNG upload and its completion.\n                    this.softEpoch = (this.softEpoch || 0) + 1;\n                    this.softPending = false;\n                    this.cancelledPng = (this.cancelledPng || 0) + 1;\n                    this.lastWords = null;\n                    this._layoutChanged();\n                }\n                if (!this._shown() || this.blocked || this.rendererSuspended || this.rendererFront === false) this.healthySince = 0;\n                else {\n                    if (!this.healthySince || now - this.tickT >= 3000) this.healthySince = now;\n                    if ((this.recoveryAttempts || gpu.retryDelay) && now - this.healthySince >= 15000) {\n                        this.recoveryAttempts = 0;\n                        gpu.retryDelay = 3000;\n                    }\n                }\n            }\n            this.tickT = now;\n"
+      ],
+      [
+        212,
+        212,
+        "        gpu.on('rendererError', reason => {\n            if (this.gpu !== gpu || !this._speedcamRecovery() || this.softDone ||\n                !/^(?:unified layer placement|surface$|embed: not available)/.test(reason)) return;\n            // A compositor placement failure can still produce TICKs. The\n            // layer never reached the screen, so do not wait for a timeout.\n            this.softDone = true;\n            this.rendererSuspended = false;\n            this.softEpoch = (this.softEpoch || 0) + 1;\n            this.softPending = false;\n            gpu.claim([]); gpu.show(false); this._grab();\n            this.log.warn('DISPLAY_UNIFIED_PLACEMENT_FAILED');\n            this._lost();\n            this.softStallT = Date.now();\n        });\n        gpu.on('connectFailed', () => {\n            if (this.gpu !== gpu || !this._speedcamRecovery()) return;\n            gpu.retryDelay = gpu.retryDelay >= 5000 ? 10000 : gpu.retryDelay ? 5000 : 3000;\n        });\n"
+      ],
+      [
+        250,
+        251,
+        "                this.log.warn('display: the renderer does not have this app in front while its screen shows - drawing in the HMI (journalctl -u idrive7-renderd says why)');\n"
+      ],
+      [
+        259,
+        260,
+        "            this.ccuEvents = (this.ccuEvents || 0) + 1; this.lastCcuAt = Date.now();\n"
+      ],
+      [
+        589,
+        592,
+        "            if (this._speedcamRecovery() && this.softDone && this.softStallT) {\n                // Already accepted by RHMI. Do not replay an old GPU frame over\n                // the live PNG menu while the background connection is rebuilt.\n            } else if (!plain && this.speedcamPage && this.speedcamPage.key) {\n                this.speedcamPage.software(page||Object.assign({w:L.w,h:L.h},L.frame),this.gpu&&this.gpu.screen,\n                    png=>L.softImage(L.name,png),()=>!this.active()).catch(()=>{});\n            } else {\n                const cv = new Canvas(page ? page.w : L.w, page ? page.h : L.h);\n                if (plain) cv.clear(this.theme().bg); else play(page ? page.words : L.frame.words(), cv);\n                Promise.resolve(L.softImage(L.name, cv)).catch(() => {});\n            }\n"
+      ],
+      [
+        684,
+        685,
+        "        if (!this._shown()) { this.healthySince = 0; this.softEpoch = (this.softEpoch || 0) + 1; this.softPending = false; }\n"
+      ],
+      [
+        776,
+        776,
+        "        if (this.speedcamPage && this.speedcamPage.key && !this.speedcamPage.minimal) {\n            const valid=()=>!this.active() && this.ui.isVisible(this.screen.name);\n            this.speedcamPage.software(r,this.gpu&&this.gpu.screen,png=>softImage(name,png),valid)\n                .catch(e=>this.log.warn('MAP_PNG '+String(e)));\n            return Promise.resolve();\n        }\n"
+      ],
+      [
+        790,
+        791,
+        "        \n"
+      ],
+      [
+        793,
+        793,
+        "        const kept = this.last.frame.words();\n        this.lastWords = Buffer.from(kept.buffer, kept.byteOffset, kept.byteLength);\n"
+      ],
+      [
+        844,
+        845,
+        "        if (idle < (this._speedcamRecovery() ? 3000 : 2000)) return;\n        this.healthySince = 0;\n        // In BETA, present() keeps the current page live after handoff.\n        // Replaying the saved frame here could overwrite a later menu action.\n        if (this._speedcamRecovery() && this.softDone) return this._recoverStalled(g);\n"
+      ],
+      [
+        857,
+        857,
+        "                if (this.speedcamPage && this.speedcamPage.key) {\n                    return this.speedcamPage.software(page||Object.assign({w:current.w,h:current.h},current.frame),\n                        g.screen,png=>current.softImage(current.name,png),valid);\n                }\n"
+      ],
+      [
+        892,
+        893,
+        "            if (this._speedcamRecovery()) {\n                // Keep the accepted HMI image and native navigation while the\n                // private client reconnects. Never restart the shared service.\n                const n = this.recoveryAttempts || 0;\n                g.retryDelay = [3000, 5000, 10000][Math.min(n, 2)];\n                if (g.recover('frame_timeout')) {\n                    this.recoveryAttempts = n + 1;\n                    this.recoveryT = now;\n                    this.recoveryTotal = (this.recoveryTotal || 0) + 1;\n                    this.log.warn('DISPLAY_RETRY attempt=' + (n+1) + ' retryMs=' + g.retryDelay);\n                }\n            } else if (this.recoveryAttempts >= 1) {\n"
+      ],
+      [
+        896,
+        897,
+        "            } else if (g.recover('frame_timeout')) {\n"
+      ]
+    ]
+  },
+  "mgu.js": {
+    "base": "9fca2e3247659b261e6433ad7fce9843f9732f3c74b8da0ec4d32156ecc07f12",
+    "result": "3dbeb1ff297e5355030f96ce623909ae8e5c24a7114970172479bbf404aab0be",
+    "edits": [
+      [
+        269,
+        426,
+        ""
+      ],
+      [
+        468,
+        474,
+        ""
+      ],
+      [
+        511,
+        517,
+        ""
+      ],
+      [
+        532,
+        533,
+        "        app, ui, settings, log, spec: SPEC, dataDir: DATA_DIR, display,\n"
+      ],
+      [
+        682,
+        684,
+        ""
+      ]
+    ]
+  },
+  "record.js": {
+    "base": "c0764f55676a99e33a614780ffb972c37371331b69e17e9200e6df627d107b31",
+    "result": "4a737738c2e261625b4e3c5acb15d7ad2516656662d88eb1845277cfcf3bd7ad",
+    "edits": [
+      [
+        354,
+        354,
+        "        case 0x53434d31: i += 7; break;\n"
+      ]
+    ]
+  },
+  "renderd.js": {
+    "base": "fe3f483745f2b09fc2ac012a0fe0cb2435ab5daefe4a13b596a89cd008ea991f",
+    "result": "b016a446f8127c2685db51a540968e6c6bb1e1679ba0e06c18303bf1176ad6d1",
+    "edits": [
+      [
+        24,
+        27,
+        "// Use the shared ID7 renderer. SCM1 is negotiated per connection.\n// Keep the explicit emulator override. Without this socket Display uses PNG.\n"
+      ],
+      [
+        92,
+        92,
+        "        this.closeReason = null; this.socketCode = null;\n        this.drainPending = false; this.nextFrame = null;\n        s.on('end', () => { if (this.sock === s && !this.closeReason) this.closeReason = 'peer_eof'; });\n"
+      ],
+      [
+        109,
+        109,
+        "            this.socketCode = String(e.code || 'UNKNOWN').slice(0, 24);\n"
+      ],
+      [
+        116,
+        118,
+        "            this.drainPending = false; this.nextFrame = null;\n            const cause = this.socketCode ? 'socket_error' : this.closeReason || 'socket_closed';\n            if (was) {\n                this.log.warn('renderd: connection closed ' + cause);\n                this.emit('close', cause, this.socketCode);\n            } else if ((!this.closeReason || this.closeReason === 'peer_eof') && !this.closed)\n                this.emit('connectFailed', cause, this.socketCode);\n            if (!this.closed) this.retry = setTimeout(() => { this.retry = null; this.connect(); }, this.retryDelay || 3000);\n"
+      ],
+      [
+        162,
+        163,
+        "    recover(reason) {\n"
+      ],
+      [
+        166,
+        166,
+        "        this.closeReason = reason || 'client_retry';\n        this.drainPending = false; this.nextFrame = null;\n"
+      ],
+      [
+        167,
+        168,
+        "        this.emit('close', this.closeReason);\n"
+      ],
+      [
+        170,
+        171,
+        "    close(reason) {\n        this.closeReason = reason || 'client_close';\n        this.drainPending = false; this.nextFrame = null;\n"
+      ],
+      [
+        174,
+        175,
+        "        if (this.sock) {\n            const was = this.ready;\n            this.ready = false;\n            this.sock.destroy();\n            if (was) this.emit('close', this.closeReason);\n        }\n"
+      ],
+      [
+        196,
+        196,
+        "                this.roadTexture = p.length >= 20 && p.readUInt32LE(16) === 0x53434d31;\n"
+      ],
+      [
+        226,
+        227,
+        "                this.nextFrame = null; this.emit('closed');\n"
+      ],
+      [
+        237,
+        238,
+        "                this.roadTexture = false; this.emit('rendererError', p.toString()); this.log.warn('renderd error: ' + p.toString());\n"
+      ],
+      [
+        250,
+        251,
+        "        this.emit(\"replacePlacement\"); this.nextFrame = null; this.placement = Object.assign({}, pl);\n"
+      ],
+      [
+        262,
+        262,
+        "        if (!on) { this.nextFrame = null; this.emit('hidden'); }\n"
+      ],
+      [
+        275,
+        275,
+        "        this.emit('atlasUpload', 20 + f.alpha.length);\n"
+      ],
+      [
+        313,
+        313,
+        "        if (id >= 0x50000000) this.emit('roadUpload', 20 + L.words.byteLength);\n"
+      ],
+      [
+        321,
+        321,
+        "        if (r.layersUsed) for (const id of r.layersUsed) {\n            if (id >= 0x50000000 && (!this.roadTexture || !rec.layerById.has(id))) return false;\n        }\n"
+      ],
+      [
+        323,
+        324,
+        "        const packet = msg(M.FRAME, words(r.words()));\n        // Store only the newest complete snapshot until the socket drains.\n        // Control messages and resource uploads remain in order.\n        if (this.drainPending) {\n            this.emit('frameDeferred', !!this.nextFrame);\n            this.nextFrame = packet;\n            return false;\n        }\n        return this._sendPacket(packet);\n    }\n    _sendPacket(packet) {\n        const accepted = this._write(packet);\n        this.emit('frameSent', packet.length, accepted);\n        if (!accepted && this.sock && this.connected && this.sock.once) {\n            const socket = this.sock;\n            this.drainPending = true;\n            socket.once('drain', () => {\n                if (this.sock !== socket || !this.drainPending) return;\n                this.drainPending = false;\n                const latest = this.nextFrame;\n                this.nextFrame = null;\n                this.emit('frameDrain');\n                if (latest && this.ready && this.connected && !this.closed) this._sendPacket(latest);\n            });\n        }\n        return accepted;\n"
+      ]
+    ]
+  }
+}

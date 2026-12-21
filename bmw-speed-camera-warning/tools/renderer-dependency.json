@@ -1,11 +1,11 @@
 {
   "source": "https://github.com/cauliflowermossgrape/idrive7-apps",
   "requires": {
-    "idrive7-renderd": "2.1.18",
-    "mgu-inputgate": "1.1.0"
+    "idrive7-renderd": "2.1.20",
+    "mgu-inputgate": "1.3.0"
   },
   "socket": "/run/mgu-renderd/renderd.sock",
   "protocol": "mgu-render/1",
   "fallback": "PNG",
-  "checkedOn": "2026-11-15"
+  "commit": "c0b018570222122963b47cca233d986aff9bc319"
 }

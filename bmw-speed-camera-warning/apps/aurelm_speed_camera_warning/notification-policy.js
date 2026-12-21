@@ -3,7 +3,7 @@
 class NotificationPolicy {
  constructor(get, visible) { this.get=get;this.visible=!!visible;this.opened=!!visible;this.view='MAP'; }
  setVisible(on) { this.visible=!!on;if(on)this.opened=true; }
- monitoring() { return this.get('auto_monitor')!=='off'||this.opened; }
+ monitoring() { return this.get('auto_monitor')!=='off'||this.visible; }
  destination() {
   if(!this.monitoring())return 'none';
   // The central banner belongs to the visible Map page only.

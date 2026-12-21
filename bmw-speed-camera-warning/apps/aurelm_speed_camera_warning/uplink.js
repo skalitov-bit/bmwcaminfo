@@ -30,7 +30,7 @@ const SYSTEM_LEASE = '/run/mgu-uplink/lease.json';
 let initialized = false;
 let appDataDir = null;
 const origLookup = dns.lookup;
-let resolver = null, resolverKey = '';
+let resolverKey = '', route='unknown', binding='default', lastError=null, generation=0;
 const cache = new Map();             // hostname|family -> { list: [{address, family}], expires }
 let leaseMemo = null, leaseMemoAt = 0;
 
@@ -46,9 +46,11 @@ function getOwnLease() {
 /** Any lease (own first, then the system-wide one), memoised for 2 s. */
 function getLease() {
     const now = Date.now();
-    if (now - leaseMemoAt < 2000) return leaseMemo;
+    if (leaseMemoAt && now>=leaseMemoAt && now - leaseMemoAt < 2000) return leaseMemo;
     leaseMemoAt = now;
-    leaseMemo = getOwnLease() || readJson(SYSTEM_LEASE);
+    const own=getOwnLease();
+    leaseMemo = own || readJson(SYSTEM_LEASE);
+    route=own&&own.ip?'routed':leaseMemo&&leaseMemo.ip?'no_app_route':'offline';
     return leaseMemo;
 }
 
@@ -59,22 +61,32 @@ function getActiveDnsServers() {
     PUBLIC_DNS.forEach((ip) => { if (out.indexOf(ip) < 0) out.push(ip); });
     return out;
 }
-
-/** A resolver on the current servers; a server change (new network) also drops the cache. */
-function getResolver() {
-    if (typeof dns.Resolver !== 'function') return null;
-    const servers = getActiveDnsServers();
-    const key = servers.join(',');
-    if (!resolver || key !== resolverKey) {
-        try {
-            const r = new dns.Resolver();
-            r.setServers(servers);
-            resolver = r;
-            if (resolverKey) cache.clear();
-            resolverKey = key;
-        } catch (e) { /* keep the previous one */ }
-    }
-    return resolver;
+// Separate c-ares channels: cancel() applies to every pending lookup
+// on a resolver, not only to the request that reached its deadline.
+function network(){
+    const lease=getLease()||{}, servers=getActiveDnsServers();
+    const source=net.isIPv4(lease.dnsSource)&&lease.dnsSource===lease.ip?lease.dnsSource:null;
+    const key=JSON.stringify([route,lease.interface,lease.ip,source,servers]);
+    if(key!==resolverKey){cache.clear();resolverKey=key;generation++;lastError=null;binding='default';}
+    return {servers,source,epoch:generation};
+}
+function resolveOne(link,family,hostname,cb){
+    let r;
+    try{
+        r=new dns.Resolver();
+        r.setServers(link.servers);
+        if(link.source&&typeof r.setLocalAddress==='function'){
+            r.setLocalAddress(link.source);
+            binding='native';
+        }
+    }catch(e){return process.nextTick(()=>cb(e));}
+    const normal=()=>resolveWithTimeout(r,family,hostname,cb);
+    if(!link.source||typeof r.setLocalAddress==='function'||!net.isIPv4(link.servers[0]))return normal();
+    require('./uplink-dns').lookup(link.source,link.servers[0],hostname,family,list=>{
+        if(link.epoch===generation)binding=list?'bound':'fallback';
+        if(list)return cb(null,list);
+        normal();
+    });
 }
 
 /** resolve4/resolve6 with a deadline; cb(err, addresses). */
@@ -129,14 +141,16 @@ function patchedLookup(hostname, options, callback) {
     if (!hostname || typeof hostname !== 'string' || hostname === 'localhost' || /\.local$/i.test(hostname)) {
         return origLookup(hostname, opts, cb);
     }
-    const r = getResolver();
-    if (!r) return origLookup(hostname, opts, cb);
+    const link=network();
+    if(typeof dns.Resolver!=='function')return origLookup(hostname,opts,cb);
 
     const key = hostname.toLowerCase() + '|' + family;
     const hit = cache.get(key);
     if (hit && hit.expires > Date.now()) return process.nextTick(() => answer(hit.list, opts, cb));
 
     const fallback = (cause) => origLookup(hostname, opts, (err, address, fam) => {
+        if(link.epoch!==generation)return cb(notFound(hostname,cause));
+        lastError=err?String(cause&&cause.code||err.code||'DNS').slice(0,32):null;
         if (err) return cb(cause && err.code === 'ENOTFOUND' ? notFound(hostname, cause) : err);
         const list = opts.all ? address.map((x) => ({ address: x.address, family: x.family })) : [{ address, family: fam }];
         if (list.length) cachePut(key, list);
@@ -146,7 +160,9 @@ function patchedLookup(hostname, options, callback) {
     const order = family === 6 ? [6] : family === 4 ? [4] : [4, 6];
     const tryNext = (i, lastErr) => {
         if (i >= order.length) return fallback(lastErr);
-        resolveWithTimeout(r, order[i], hostname, (err, list) => {
+        resolveOne(link, order[i], hostname, (err, list) => {
+            if(link.epoch!==generation)return cb(notFound(hostname,err));
+            if(!err&&list.length)lastError=null;
             if (err || !list.length) return tryNext(i + 1, err);
             cachePut(key, list);
             answer(list, opts, cb);
@@ -156,7 +172,7 @@ function patchedLookup(hostname, options, callback) {
 }
 
 function init(dataDir) {
-    if (dataDir) appDataDir = dataDir;
+    if (dataDir&&appDataDir!==dataDir){appDataDir=dataDir;leaseMemoAt=0;}
     if (initialized) return;
     initialized = true;
     dns.lookup = patchedLookup;
@@ -169,7 +185,7 @@ function probe(host, timeoutMs) {
         const done = (v) => { if (!settled) { settled = true; resolve(v); } };
         let req;
         try {
-            req = https.request({ hostname: host, port: 443, path: '/', method: 'HEAD', timeout: timeoutMs, rejectUnauthorized: false }, (res) => { res.resume(); done(true); });
+            req = https.request({ hostname: host, port: 443, path: '/', method: 'HEAD', timeout: timeoutMs, rejectUnauthorized: true }, (res) => { res.resume(); done(true); });
         } catch (e) { return done(false); }
         req.on('error', () => done(false));
         req.on('timeout', () => { req.abort(); done(false); });
@@ -203,4 +219,19 @@ function describe() {
     return 'no lease in ' + appDataDir + ' (' + (sys && sys.ip ? 'uplink is online but this app is not routed: is it in apps.d?' : 'uplink offline or not installed') + '); dns ' + getActiveDnsServers().join(',');
 }
 
-module.exports = { init, checkInternet, isOnlineSync, getLease, getActiveDnsServers, describe, dnsCache: cache, _patchedLookup: patchedLookup };
+function diagnostics(){return {route,binding,lastError};}
+function failure(e){
+ const s=String(e&&e.code||'')+' '+String(e&&e.message||e);
+ if(/CERT|TLS|SSL|UNABLE_TO_VERIFY/i.test(s)){
+  const year=new Date().getUTCFullYear();
+  if(year<2025||year>2100)return 'ПРОВЕРЬТЕ ДАТУ И ВРЕМЯ MGU';
+  return 'ОШИБКА СЕРТИФИКАТА TLS. ПРОВЕРЬТЕ ДАТУ MGU';
+ }
+ if(/ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ETIMEOUT/.test(s)){
+  if(route==='no_app_route')return 'НЕТ МАРШРУТА ДЛЯ SPEEDCAM';
+  if(route==='offline')return 'СЕТЬ MGU UPLINK НЕДОСТУПНА';
+  if(/ENOTFOUND|EAI_AGAIN|query[A6]/.test(s))return 'ОШИБКА DNS. ПРОВЕРЬТЕ СЕТЬ';
+ }
+ return '';
+}
+module.exports = { diagnostics,failure,init, checkInternet, isOnlineSync, getLease, getActiveDnsServers, describe, dnsCache: cache, _patchedLookup: patchedLookup };

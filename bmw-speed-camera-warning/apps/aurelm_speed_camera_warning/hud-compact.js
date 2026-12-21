@@ -65,15 +65,18 @@ function clearSignGap(px){
   if(px[i+3]===0)px.fill(0,i,i+4);
  }
 }
-function frame(e,value,stripe,intro=false){
- const px=Buffer.alloc(IW*IH*4),c=e.camera||{},titles=hudLabels(c);
+function frame(e,value,stripe,intro=false,baseOnly=false,part,buffer){
+ const px=buffer||Buffer.alloc(IW*IH*4),c=e.camera||{},titles=hudLabels(c);
  if(stripe!==false)require('./hud-stripe').draw(px,IW,GEOMETRY.stripeWidth*S,5*S,e);
  // Stationary is a control category, not a hardware model: retain it in title.
  const title=policeKind(c)==='stationary'?'СТАЦИОНАРНЫЙ ПОСТ ДПС':titles.control;
- label(px,IW,IH,banner.title(title,FONT.shortTitle,196),GEOMETRY.cameraCenter,12,FONT.shortTitle,WHITE,fit(196));
+ if(!part||part==='title')label(px,IW,IH,banner.title(title,FONT.shortTitle,196),GEOMETRY.cameraCenter,12,FONT.shortTitle,WHITE,fit(196));
  const g=GEOMETRY;
+ if(!part||part==='icon'){
  if(controls.camera(c))controls.drawCamera(px,IW,'short',c,intro);
  else iconFor(c).drawPixels(px,IW,IH,g.cameraX*S,g.cameraY*S,g.cameraWidth*S,g.cameraHeight*S,WHITE);
+ }
+ if(part&&part!=='sign')return px;
  // A hazard's recorded limit may be displayed without treating it as a speed
  // camera or changing the voice/beeper rules. Never invent a missing limit.
  const hazard=!!require('./notification-types').hazardKind(c),noLimit=!!policeKind(c),limit=Number(c.limit);
@@ -84,11 +87,11 @@ function frame(e,value,stripe,intro=false){
  }else if(!noLimit&&!hazard){
   unknownLimit(px,IW,IH,g.signX,g.signY);
  }
- patch(px,DISTANCE,distance(e));patch(px,FOOTER,status(e,value));return px;
+ if(!baseOnly){patch(px,DISTANCE,distance(e));patch(px,FOOTER,status(e,value));}return px;
 }
 function gps(status){
  const px=Buffer.alloc(IW*IH*4),value=gpsMessage(status==='reserve'?'lost':status);
  label(px,IW,IH,value,GEOMETRY.cameraCenter,H-21,FONT.shortNotice,GOLD,fit(196));
  return px;
 }
-module.exports={FULL,FONT,fit,unknownLimit,GEOMETRY,DISTANCE,FOOTER,frame,distance,status,gps,patch};
+module.exports={clearSignGap,FULL,FONT,fit,unknownLimit,GEOMETRY,DISTANCE,FOOTER,frame,distance,status,gps,patch};

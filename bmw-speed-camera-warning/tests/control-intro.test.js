@@ -148,14 +148,14 @@ if(require.main===module){
   o.show(event);o.clear();advance(20000);assert(!o.intro&&!tasks.size);
   o.show(event);o.close();assert(!tasks.size);
  }
- // A single elapsed-time clock also drives visible screens without a cluster.
+ // With cluster output off the central display renders independently.
  let calls=0;
  const solo=rig('full',{mode:'off',onControlFrame:()=>calls++});
  const test={camera:{id:'solo',mapcamTypeCode:1,controlMask:13},distanceM:200};
  solo.o.show(test);solo.advance(32);assert.equal(calls,0);
  solo.advance(33);solo.advance(245);solo.o.show(test);solo.advance(480);
- assert.equal(calls,3);assert(!solo.o.intro);assert.equal(solo.o.cr,null);
+ assert.equal(calls,0);assert(!solo.o.intro);assert.equal(solo.o.cr,null);
  solo.o.clear();solo.o.show(test);solo.o.close();solo.advance(4000);
- assert(!solo.tasks.size);assert.equal(calls,3);
+ assert(!solo.tasks.size);assert.equal(calls,0);
  console.log('PASS original lenses, outward expansion, control masks, legacy DB, 7 combinations, simultaneous growth, live metres, speed changes, HUD/KOMBI, PANEL, timer cleanup');
 }

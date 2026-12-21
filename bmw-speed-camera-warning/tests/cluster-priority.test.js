@@ -25,6 +25,7 @@ class Socket extends EventEmitter{
 const clientModule={exports:{}};
 vm.runInNewContext(fs.readFileSync(path.join(base,'cluster_render_client.js'),'utf8'),{
  Buffer,module:clientModule,require:n=>n==='net'?{connect:()=>{const s=new Socket();sockets.push(s);return s;}}:require(n),
+ setImmediate:fn=>fn(), // Synchronous fixture. transfer.test.js checks scheduled delivery.
  setTimeout:later,clearTimeout:cancel
 });
 const outputModule={exports:{}};
@@ -32,7 +33,9 @@ vm.runInNewContext(fs.readFileSync(path.join(base,'cluster-output.js'),'utf8'),{
  Buffer,module:outputModule,require:n=>n==='./cluster_render_client'?clientModule.exports:require(path.join(base,n)),
  setTimeout:later,clearTimeout:cancel,setInterval:later,clearInterval:cancel
 });
-const output=new outputModule.exports.CameraClusterOutput({kombiTarget:'map',mode:'both',now:()=>0});
+// This suite checks the pixel fallback and its timers. scene.test.js exercises
+// the same targets with the service's effect, asset and animation messages.
+const output=new outputModule.exports.CameraClusterOutput({scene:false,kombiTarget:'map',mode:'both',now:()=>0});
 sockets[0].hello();
 function checkLayers(socket,visible,hudPosition){
  hudPosition=hudPosition||{x:190,y:182};
@@ -82,7 +85,12 @@ assert.strictEqual(output.cr.layers.get(output.layers.hud).opts.x,0);
 assert.strictEqual(output.cr.layers.get(output.layers.hud).opts.y,364);
 sockets[0].destroy();
 const reconnect=output.cr.timer;assert(timers.has(reconnect));timers.get(reconnect)();timers.delete(reconnect);
-sockets[1].hello();checkLayers(sockets[1],true,{x:0,y:364});
+sockets[1].hello();
+// Layout is negotiated before a live card can be published again.
+checkLayers(sockets[1],false,{x:0,y:364});
+for(const ref of [output.layers.map,output.layers.hud,output.backplate]){
+ assert(sockets[1].messages.some(m=>m.op==='set'&&m.ref===ref&&m.visible===1),'Current alert restored after hello');
+}
 assert.strictEqual(output.cr.layers.size,5,'Reconnect does not allocate duplicate layers');
 // The protocol's yield field must also be transmitted and remembered by set().
 const ref=output.layers.map;
@@ -98,7 +106,7 @@ assert.strictEqual(sockets[2].messages.filter(m=>m.op==='layer').length,2);
 output.show({camera:{id:'next',limit:60},distanceM:200,speedKmh:81,type:'speeding'});
 output.close();assert.strictEqual(timers.size,0,'Close cancels alert, blink and reconnect timers');
 // Standalone KOMBI mode must use the same path, including after a mode change.
-const kombi=new outputModule.exports.CameraClusterOutput({kombiTarget:'map',mode:'kombi',now:()=>0});
+const kombi=new outputModule.exports.CameraClusterOutput({scene:false,kombiTarget:'map',mode:'kombi',now:()=>0});
 sockets[3].hello();
 assert(sockets[3].messages.filter(m=>m.op==='layer').every(m=>m.target==='map'&&m.guide_hold===0&&m.exclusive===0));
 kombi.show({camera:{id:'kombi',limit:60},distanceM:200,speedKmh:81,type:'speeding'});
@@ -110,10 +118,10 @@ console.log('PASS: KOMBI explicit map; card/ring non-exclusive, guide_hold=0, al
 // Live MAP/PANEL switches keep the HUD client, refs, scale and blink phase.
 for(const banner of ['full','short']){
  let clock=0;
- const opt={mode:'both',kombiTarget:'panel',hudPosition:{banner,scale:75},now:()=>clock};
+ const opt={scene:false,mode:'both',kombiTarget:'panel',hudPosition:{banner,scale:75},now:()=>clock};
  const test=new outputModule.exports.CameraClusterOutput(opt);
  let socket=sockets[sockets.length-1];socket.hello();
- const hud=test.layers.hud,ring=test.rings.hud,layer=ref=>test.cr.layers.get(ref).opts;
+ let hud=test.layers.hud,ring=test.rings.hud;const layer=ref=>test.cr.layers.get(ref).opts;
  const frame={camera:{id:'s',mapcamTypeCode:1,limit:60,camera_model:'СТРЕЛКА'},distanceM:1000,speedKmh:90,type:'speeding'};
  test.show(frame);clock=80;timers.get(test.blinkTimer)();
  const phase=test.blinkTimer;
@@ -143,7 +151,9 @@ for(const banner of ['full','short']){
   test.updateDistance(d,false);test.setKombiTarget('panel');checkPanel();assert.equal(test.current.distanceM,d);
  }
  socket.destroy();const retry=test.cr.timer;timers.get(retry)();timers.delete(retry);
- socket=sockets[sockets.length-1];socket.hello();checkPanel();
+ socket=sockets[sockets.length-1];socket.hello();
+ assert(!test.cr.layers.has(hud)&&!test.cr.layers.has(ring),'Obsolete geometry and refs retired after reconnect');
+ hud=test.layers.hud;ring=test.rings.hud;checkPanel();
  assert(!socket.messages.some(m=>m.target==='map'));
  test.clear();test.setGpsStatus('lost');assert(!layer(test.backplate).visible);assert(layer(hud).visible);
  test.setMode('hud');sockets[sockets.length-1].hello();assert.equal(test.cr.layers.size,2);
@@ -155,12 +165,12 @@ for(const banner of ['full','short']){
 }
 console.log('PASS PANEL: live switching, HUD first, full/short, pulse, reconnect, GPS, missing target and MAP recovery.');
 const {HudPositionEditor}=require(path.join(base,'hud-position'));
-const shared=new outputModule.exports.CameraClusterOutput({kombiTarget:'map',mode:'both',now:()=>clock});sockets[sockets.length-1].hello();
 let saved={x:200,y:187,stripe:true,banner:'full',scale:100},clock=0;
+const shared=new outputModule.exports.CameraClusterOutput({scene:false,kombiTarget:'map',mode:'both',now:()=>clock});sockets[sockets.length-1].hello();
 const editor=new HudPositionEditor({store:{load:()=>saved,save:p=>(saved=p)},output:shared,now:()=>clock,moving:()=>false,change:()=>{},apply:p=>shared.setHudPosition(p)});
 editor.open();editor.test();assert(editor.busy);assert(!shared.current,'Wait for render service before sending the test');
 const testSocket=sockets[sockets.length-1];testSocket.hello();
-assert.equal(testSocket.messages.find(m=>m.op==='hello').app,'aurelm_speed_camera_warning','Use the registered production renderer client');
+assert.equal(testSocket.messages.find(m=>m.op==='hello').app,'aurelm_speed_camera_warning','Use the registered stable renderer client');
 assert.equal(shared.current.camera.id,'hud-position-test');
 const testCard=testSocket.messages.find(m=>m.op==='layer'&&m.target==='hud');assert(testCard);assert.equal(testCard.x,200);
 assert(testSocket.messages.some(m=>m.op==='set'&&m.ref===testCard.ref&&m.visible===1),'Actual wire requests visible HUD');
@@ -188,7 +198,7 @@ shared.close();assert.equal(timers.size,0);console.log('PASS HUD editor: product
 // On reconnect, cached layers are sent before hello. Never replay a slot
 // 0x105 banner to a new renderer whose PANEL may be back on 0x203.
 {
- const c=new outputModule.exports.CameraClusterOutput({mode:'both',now:()=>0,controlIntro:false});
+ const c=new outputModule.exports.CameraClusterOutput({scene:false,mode:'both',now:()=>0,controlIntro:false});
  let s=sockets[sockets.length-1];s.hello();
  const routed='target panel: slot 0x105 scene 0x10004f1 1920x720: idle\ntarget hud: slot 0x323 scene 0x1000400 800x480: idle';
  const original=routed.replace('0x105','0x203');
@@ -215,7 +225,8 @@ shared.close();assert.equal(timers.size,0);console.log('PASS HUD editor: product
  assert(c.cr.layers.get(c.layers.map).opts.visible&&c.cr.layers.get(c.layers.hud).opts.visible);
  assert.strictEqual(s.messages.filter(m=>m.op==='layer'&&m.target==='panel').length,3);
  assert(!s.messages.some(m=>m.target==='map'||m.contend===1||m.exclusive===1));
- s.destroy();assert(!c.slotVerified&&!c.layers.map&&c.layers.hud);
+ s.destroy();assert(!c.slotVerified&&!c.layers.map&&!c.layers.hud);
+ assert.equal(c.cr.layers.size,0,'No cached HUD or slot replay before a new hello');
  const timer=c.cr.timer;timers.get(timer)();timers.delete(timer);
  s=sockets[sockets.length-1];s.hello();c.cr.emit('status',original);
  assert(!s.messages.some(m=>m.target==='map'||m.target==='panel'));

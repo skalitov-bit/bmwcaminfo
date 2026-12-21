@@ -2,7 +2,7 @@
 const assert=require('assert'),fs=require('fs'),path=require('path'),vm=require('vm'),EventEmitter=require('events');
 const base=path.resolve(process.argv[2]);
 const source=fs.readFileSync(path.join(base,'kit/mgu.js'),'utf8');
-const start=source.indexOf('    const app = new OnlineApp();'),end=source.indexOf('    // home-screen widget:',start);
+const start=source.indexOf('    const app = new OnlineApp();'),end=source.indexOf('    const launchGate = ',start);
 assert(start>0&&end>start);let active=0,shutdowns=0,sent=[],exits=[],timers=[];
 class App extends EventEmitter{registerActive(){active++;return Promise.resolve();}}
 const proc=new EventEmitter();proc.env={SPEEDCAM_SUPERVISED_WORKER:'1'};proc.connected=true;proc.send=m=>sent.push(m);proc.exit=n=>exits.push(n);

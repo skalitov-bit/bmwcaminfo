@@ -172,4 +172,4 @@ function install(Display){
  };
  proto.renderDiagnostics=function(){return snapshot(this);};
 }
-module.exports={install,geometry,softwareImage,snapshot,enabled,SoftwareFrames};
+module.exports={alignPage,install,geometry,softwareImage,snapshot,enabled,SoftwareFrames};

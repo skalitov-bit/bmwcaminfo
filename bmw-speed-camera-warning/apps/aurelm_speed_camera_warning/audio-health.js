@@ -1,12 +1,12 @@
 'use strict';
 const net=require('net');
 class AudioHealth {
- constructor(options){const o=options||{};this.net=o.net||net;this.now=o.now||Date.now;this.state=null;this.checkedAt=0;this.socket=null;this.pending=null;this.closed=false;this.finish=null;}
+ constructor(options){const o=options||{};this.net=o.net||net;this.onMixer=o.onMixer;this.now=o.now||Date.now;this.state=null;this.checkedAt=0;this.socket=null;this.pending=null;this.closed=false;this.finish=null;}
  poll(){
   if(this.closed)return Promise.resolve();if(this.pending)return this.pending;
   this.pending=new Promise(resolve=>{
    let done=false,buffer='';const socket=this.socket=this.net.createConnection('/run/bmwcaminfo-voice/ctl.sock');
-   const finish=(state)=>{if(done)return;done=true;clearTimeout(timer);this.state=state;this.checkedAt=this.now();this.socket=null;this.finish=null;socket.destroy();resolve();};
+   const finish=(state)=>{if(done)return;done=true;clearTimeout(timer);this.state=state;if(this.onMixer&&state&&state.audioMix)this.onMixer(state.audioMix);this.checkedAt=this.now();this.socket=null;this.finish=null;socket.destroy();resolve();};
    this.finish=finish;const timer=setTimeout(()=>finish({ok:false,error:'Нет ответа звукового сервиса'}),3000);
    socket.setEncoding('utf8');socket.on('connect',()=>socket.write('{"action":"status"}\n'));
    socket.on('data',chunk=>{buffer+=chunk;if(buffer.length>4096){finish({ok:false,error:'Некорректный ответ сервиса'});return;}const end=buffer.indexOf('\n');if(end<0)return;
@@ -42,6 +42,7 @@ class AudioHealth {
   socket.on('connect',()=>{if(this.warmSocket===socket)socket.write('{"action":"pulse-pro-warm"}\n');});
   return true;
  }
- close(){this.closed=true;clearTimeout(this.warmTimeout);if(this.warmSocket)this.warmSocket.destroy();if(this.finish)this.finish({ok:false,error:'Проверка остановлена'});}
+ cancelPrewarm(){clearTimeout(this.warmTimeout);if(this.warmSocket)this.warmSocket.destroy();this.warmSocket=null;}
+ close(){this.closed=true;this.cancelPrewarm();if(this.finish)this.finish({ok:false,error:'Проверка остановлена'});}
 }
 module.exports={AudioHealth};

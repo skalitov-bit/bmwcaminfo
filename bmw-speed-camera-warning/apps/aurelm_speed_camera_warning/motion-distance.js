@@ -59,7 +59,18 @@ class MotionDistance{
    if(reason){this.reason=reason;this.blocked=true;return null;}
   }
   this.reason=estimated?'РАСЧЁТНО':s.car?'GPS + АВТО':s.mismatch?'GPS / РАСХОЖДЕНИЕ':'GPS';
-  return {distanceM,estimated,uncertaintyM,ageMs:age,source:this.reason,speedKmh:s.car?s.v.speedKmh:a.fix.speedKmh,hit:a.hit};
+  // The display must not extend GPS extrapolation past its own limit.
+  const car=s.car&&a.continuous;
+  const stopped=s.v.valid&&s.v.speedKmh===0;
+  const unreliable=estimated||s.mismatch||stopped||a.phase==='rear'||a.fix.warningAccuracyState==='degraded'||
+   (a.hit.state&&a.hit.state.accuracyDegraded);
+  const remaining=car?LIMITS.vehicleAgeMs-s.v.ageMs:LIMITS.gpsPredictMs-elapsed;
+  const validMs=unreliable||!Number.isFinite(remaining)?0:Math.max(0,Math.min(3000-age,remaining));
+  const closingMps=(car?s.v.speedKmh:a.fix.speedKmh)*a.factor/3.6;
+  // The cluster blends corrections itself. Do not feed it the central
+  // display's additional 350 ms smoothing or defer a large GPS jump twice.
+  const bannerM=Math.max(0,a.distance-progress);
+  return {distanceM,bannerM,estimated,uncertaintyM,ageMs:age,closingMps,validMs,sampledAt:this.now(),source:this.reason,speedKmh:s.car?s.v.speedKmh:a.fix.speedKmh,hit:a.hit};
  }
  diagnostics(){const v=this.vehicle(),f=this.lastGps,a=this.anchorState,s=this.value(),now=this.now(),live=this.gpsEvents.filter(t=>now-t<=5000);return {vehicle:v,gpsSpeed:f&&f.speedKmh,gpsAgeMs:f?this.wall()-f.timeMs:null,gpsHz:live.length>=2?(live.length-1)/Math.max(.001,(live[live.length-1]-live[0])/1000):0,delta:v.valid&&f?v.speedKmh-f.speedKmh:null,mode:s?s.source:this.reason,reserveRemainingMs:a?Math.max(0,LIMITS.reserveMs-(this.wall()-a.fix.timeMs)):0,uncertaintyM:s&&s.uncertaintyM};}
 }

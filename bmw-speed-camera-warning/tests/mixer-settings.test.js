@@ -11,7 +11,7 @@ async function run(){
   const d={s:{fileFallback:true,audioBackend:'file',audioOverlay:true},busy:false};
   const store=new MixerSettings(d,{mixerFile:file});assert.deepStrictEqual(store.snapshot().values,DEFAULTS);
   // Old files migrate without discarding balance; strict boolean for the new switch.
-  assert.deepStrictEqual(validate({voice:60,beeper:40,duck:10}),{voice:60,beeper:40,duck:10,musicDuck:true});
+  assert.deepStrictEqual(validate({voice:60,beeper:40,duck:10}),{voice:60,beeper:40,duck:10,musicDuck:false});
   assert.throws(()=>validate({voice:60,beeper:40,duck:10,musicDuck:'off'}));
   store.save({voice:60,beeper:40,duck:10,musicDuck:false});assert.equal(new MixerSettings(d,{mixerFile:file}).values.musicDuck,false);
   const v={voice:60,beeper:40,duck:10,musicDuck:true};store.save(v);assert.deepStrictEqual(new MixerSettings(d,{mixerFile:file}).snapshot().values,v);

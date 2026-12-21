@@ -1,5 +1,6 @@
 'use strict';
-const font=require('./cluster-text');
+const font=require('./cluster-text'),i18n=require('./i18n');
+let hudCanvas;
 const colors={bg:'#000000',panel:'#08090b',road:'#333b45',edge:'#56616d',text:'#f5f9fc',muted:'#a9becf',blue:'#f5f9fc',red:'#d32c36',green:'#f5f9fc',yellow:'#ffcd4a',grid:'#1b232d'};
 const tabs=[['MAP','КАРТА'],['RADAR','РАДАР'],['ADD','ДОБАВИТЬ'],['MY','МОИ КАМЕРЫ'],['SETTINGS','НАСТРОЙКИ']];
 const nav={x:20,y:24,w:222,h:(518-24)/tabs.length,gap:0};
@@ -21,9 +22,12 @@ function cachedBackground(cv,key,x,y,w,h,draw){
 }
 const navFont=font.createFont(require('./nav-font.json'));
 function text(cv,value,x,baseline,size,color,options,face=font){
- const o=options||{},s=require('./i18n').t(value).toUpperCase().replace(/[·•]/g,'/').replace(/[—−–]/g,'-').replace(/×/g,'X').replace(/[«»]/g,'').replace(/,/g,o.preserveCommas?',':' ');
+ const o=options||{},s=i18n.t(value).toUpperCase().replace(/[·•]/g,'/').replace(/[—−–]/g,'-').replace(/×/g,'X').replace(/[«»]/g,'').replace(/,/g,o.preserveCommas?',':' ');
  size=face.fittedSize(s,size,o.maxWidth||Math.max(1,1580-x));
- if(cv.recording===true)return require('./hud-canvas').text(cv,s,x,baseline-face.capHeight(size),size,color,o,face);
+ if(cv.recording===true){
+  if(!hudCanvas)hudCanvas=require('./hud-canvas');
+  return hudCanvas.text(cv,s,x,baseline-face.capHeight(size),size,color,o,face);
+ }
  const rgb=color.match(/[a-f\d]{2}/gi).map(v=>parseInt(v,16));
  const inset=face.topInset(s,size),key=JSON.stringify([s,size,color,face===navFont]);let image=cache.get(key);
  if(!image){
@@ -74,7 +78,7 @@ function drawNavTile(cv,id,active,version,renderMode,gray){
   if(on)drawSelection(cv,nav.x,y,nav.w,h);
   else if(gray){if(!cachedBackground(cv,'nav-focus:'+nav.w+':'+h,nav.x,y,nav.w,h,c=>selectionPixels(c,0,0,nav.w,h,false,true)))selectionPixels(cv,nav.x,y,nav.w,h,false,true);}
   else if(!cachedBackground(cv,'nav:'+nav.w+':'+h,nav.x,y,nav.w,h,c=>navBackground(c,0,0,nav.w,h)))navBackground(cv,nav.x,y,nav.w,h);
-  const title=require('./i18n').t(label).toUpperCase();
+  const title=i18n.t(label).toUpperCase();
   const face=Array.from(title).every(navFont.hasGlyph)?navFont:font;
   text(cv,title,nav.x+20,y+h/2+face.capHeight(25)/2,25,on?colors.text:colors.muted,{maxWidth:nav.w-34},face);
   if(id==='SETTINGS'&&version){
