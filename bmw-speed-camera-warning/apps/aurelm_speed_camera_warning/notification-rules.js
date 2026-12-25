@@ -1,22 +1,33 @@
 'use strict';
 const {policeKind}=require('./point-kind');
 const {gpsMessage}=require('./gps-message');
-const MAX_WARNING_RANGE_M=4000,APPROACH_SECONDS=30,REFERENCE_SPEED_KMH=100;
+const {typeOf}=require('./notification-types');
+// Keep the long look-ahead for geometry/preloading. Only point entry is capped.
+const MAX_WARNING_RANGE_M=4000,APPROACH_SECONDS=30;
+// minimum, maximum, seconds to approach, fixed fallback if the DB has no distance
+const fixed=[300,1500,30,500],mobile=[300,900,20,500],stop=[100,400,12,150],post=[300,1000,25,500];
+const profiles={
+ speed:fixed,integrated:fixed,average:[400,1500,30,500],
+ mobile,mobile_speed:mobile,overtaking:mobile,red_light:[150,500,15,200],
+ stop,stop_line:stop,crosswalk:[150,400,15,150],school:[100,350,12,150],
+ bump:[60,200,7,100],dummy:[150,500,15,300],police:post,police_stationary:post,
+ bus_lane:[150,500,15,200],parking:[100,300,10,150],traffic:[200,700,20,300],
+ weight:post,platon:post,toll:post,other:[200,700,20,300]
+};
+function dbDistance(c){
+ const n=c.mapcamWarningDistanceM;
+ return Number.isFinite(n)&&n>0&&n<=2047?Math.min(n,2000):0;
+}
 function baseWarningRange(camera,options,speed){
  const override=Number(options&&options.distanceM);
- if(override>0)return Math.min(2000,override);
- if(camera.mapcamWarningDistanceM>0)return Math.min(2000,camera.mapcamWarningDistanceM);
- return camera.source==='local-user'?(speed>90?700:500):2000;
+ if(Number.isFinite(override)&&override>0)return Math.min(2000,override);
+ return dbDistance(camera)||profiles[typeOf(camera)][3];
 }
-// Auto mode keeps the database distance as a floor, supplies a 30-second
-// approach window and scales large database distances above 100 km/h.
-// Callers supply validated GPS speed projected toward the point (or along a road).
 function warningRange(camera,options,speed){
- const base=baseWarningRange(camera,options,speed);
- if(!options||options.dynamicDistance!==true)return base;
+ if(!options||options.dynamicDistance!==true||Number(options.distanceM)>0)return baseWarningRange(camera,options,speed);
+ const rule=profiles[typeOf(camera)];
  const closing=Number.isFinite(speed)?Math.max(0,Math.min(350,speed)):0;
- const target=Math.max(base,base*closing/REFERENCE_SPEED_KMH,closing/3.6*APPROACH_SECONDS);
- return Math.min(MAX_WARNING_RANGE_M,Math.ceil((target-1e-7)/50)*50);
+ return Math.min(rule[1],Math.max(rule[0],dbDistance(camera),Math.round(closing*rule[2]/3.6)));
 }
 function isSpeeding(camera,speed,options,previous,useAverage){
  if(require('./notification-types').hazardKind(camera)||policeKind(camera)||camera.camera_family==='dummy'||camera.averageControl&&!useAverage||

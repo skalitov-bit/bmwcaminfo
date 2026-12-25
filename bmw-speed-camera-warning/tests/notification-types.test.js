@@ -23,7 +23,7 @@ const drawBanner=vm.runInNewContext(bannerSource+'\ndrawCentralAlert;',{
 });
 async function run(){
 const types=new Map();let count=0;
-const catalog=await req('./hybrid-catalog').openCatalog(base);
+const catalog=await req('./hybrid-catalog').openCatalog(process.argv[3]||base);
 for(let i=0;i<catalog.index.blocks.length;i++)for(const c of catalog.block(i)){
  count++;types.set(c.typeNamespace+':'+c.typeCode,c);
 }

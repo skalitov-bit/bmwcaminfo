@@ -20,7 +20,7 @@ async function run(){
  for(const type of ['Камера скорости','Скорость + светофор'])assert(controlsSpeed({source:'local-user',type}));
  const calls=[],voice={cameraResult:async(stage,relevant,camera)=>{assert(relevant());calls.push(camera.id);return {ok:true};}};
  const session=new NotificationSession(voice,()=>({voice:'always',repeat200:true}),()=>fix.timeMs);
- const s={police:state(police,100),stop:state(stop,150),dummy:state(dummy,80),speed:state(speed,500)};
+ const s={police:state(police,180),stop:state(stop,190),dummy:state(dummy,80),speed:state(speed,500)};
  assert.strictEqual(session.update(s,fix,0).camera.id,'speed');await flush();assert.deepStrictEqual(calls,['speed']);
  assert.strictEqual(selectRadar(session.current,[police,speed],fix,0,null).camera.id,'speed','Radar uses the same active priority as visual and voice outputs');
  s.mobile=state(mobile,300);assert.strictEqual(session.update(s,fix,0).camera.id,'mobile');await flush();assert.deepStrictEqual(calls,['speed','mobile']);
@@ -44,7 +44,7 @@ async function run(){
  const activePolice=state(closePolice,100);assert.strictEqual(selectRadar(activePolice,[closePolice,tooFar],fix,0,null).camera.id,'police','Preview must not override an active notification with a not-yet-active camera');
  // A queued lower-priority phrase becomes irrelevant when a speed control activates.
  let relevant,complete;const queued=new NotificationSession({cameraResult:(stage,check)=>{relevant=check;return new Promise(r=>{complete=r;});}},()=>({voice:'always'}),()=>fix.timeMs);
- queued.update({police:state(police,100)},fix,0);assert(relevant());queued.update({police:state(police,100),speed:state(speed,500)},fix,0);assert(!relevant());complete({ok:false,skipped:true});await flush();
+ queued.update({police:state(police,180)},fix,0);assert(relevant());queued.update({police:state(police,180),speed:state(speed,500)},fix,0);assert(!relevant());complete({ok:false,skipped:true});await flush();
  console.log('PASS: speed-control priority; nearest within type; local/mobile/average; no inference from model or limit; pass/return; direction/range; common Radar/voice selection; queued speech revalidation.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

@@ -21,12 +21,12 @@ function drive(speed,c=camera,options=AUTO,road=false){
  return first;
 }
 async function run(){
- assert.equal(warningRange(camera,AUTO,100),850);assert.equal(warningRange(camera,AUTO,200),1700);
+ assert.equal(warningRange(camera,AUTO,100),833);assert.equal(warningRange(camera,AUTO,200),1500);
  assert.equal(warningRange(camera,AUTO,60),800);
  assert.equal(warningRange(Object.assign({},camera,{mapcamWarningDistanceM:400}),AUTO,60),500,'Exact 50m boundary must not round up from floating point noise');
  const noDistance=Object.assign({},camera,{mapcamWarningDistanceM:0});
- assert.equal(warningRange(noDistance,AUTO,100),2000);assert.equal(warningRange(noDistance,AUTO,200),4000);
- assert.equal(warningRange(noDistance,AUTO,350),MAX_WARNING_RANGE_M);
+ assert.equal(warningRange(noDistance,AUTO,100),833);assert.equal(warningRange(noDistance,AUTO,200),1500);
+ assert.equal(warningRange(noDistance,AUTO,350),1500);
  for(const s of [NaN,Infinity,-10])assert.equal(warningRange(camera,AUTO,s),800);
  assert.equal(warningRange(camera,{distanceM:500},200),500);
  assert.equal(warningRange(camera,{dynamicDistance:false},200),800);
@@ -39,25 +39,25 @@ async function run(){
    results.push({databaseM:base,speedKmh:speed,thresholdM:threshold,firstEventM:Math.round(first)});
   }
  }
- assert(drive(200)>drive(100)+750,'Fast approach must warn sooner in real detector');
+ assert(drive(200)>drive(100)+600,'Fast approach must warn sooner in real detector');
  for(const speed of [100,200]){const first=drive(speed,camera,{distanceM:500});assert(first<=500&&first>430);}
  const local=Object.assign({},camera,{source:'local-user'});
- assert(drive(200,local,AUTO,true)>drive(100,local,AUTO,true)+700,'Road-matched cameras also use dynamic distance');
+ assert(drive(200,local,AUTO,true)>drive(100,local,AUTO,true)+600,'Road-matched cameras also use dynamic distance');
  const w=new MapcamWarnings(AUTO);let time=1000,voiceCount=0;
  const session=new NotificationSession({cameraResult:async()=>{voiceCount++;return {ok:true};},cancel(){}},()=>AUTO,()=>time);
  const step=async(d,speed,extra)=>{const f=fix(d,time,speed,extra),events=w.update(f,[camera],time);session.update(w.states,f,w.heading,events);await flush();time+=1000;return events;};
- await step(1740,200);await step(1690,200);assert.equal(voiceCount,1);
- await step(1660,40);assert(w.states[camera.id],'Braking must not hide active warning outside the new entry range');
- assert.equal(w.states[camera.id].warningRangeM,1700);assert.equal(voiceCount,1);
- await step(1650,40,{accuracyM:30});
+ await step(1540,200);await step(1490,200);assert.equal(voiceCount,1);
+ await step(1460,40);assert(w.states[camera.id],'Braking must not hide active warning outside the new entry range');
+ assert.equal(w.states[camera.id].warningRangeM,1500);assert.equal(voiceCount,1);
+ await step(1450,40,{accuracyM:30});
  assert(w.states[camera.id]&&voiceCount===1,'Degraded but usable GPS must not interrupt or repeat speech');
- await step(1645,40,{accuracyM:require(root+'gps-quality').RETAIN+1});assert(!w.states[camera.id],'Dynamic range never bypasses GPS quality');
- await step(1640,40);await step(1630,40);assert.equal(voiceCount,1,'No duplicate announcement after GPS interruption');
+ await step(1445,40,{accuracyM:require(root+'gps-quality').RETAIN+1});assert(!w.states[camera.id],'Dynamic range never bypasses GPS quality');
+ await step(1440,40);await step(1430,40);assert.equal(voiceCount,1,'No duplicate announcement after GPS interruption');
  const bad=Object.assign({},camera,{warningEnabled:false});assert.equal(drive(200,bad),null);
- const away=new MapcamWarnings(AUTO);away.update(fix(-1740,1000,200),[camera],1000);
- assert(!away.update(fix(-1790,2000,200),[camera],2000).length,'Receding point must not become an early warning');
+ const away=new MapcamWarnings(AUTO);away.update(fix(-1540,1000,200),[camera],1000);
+ assert(!away.update(fix(-1590,2000,200),[camera],2000).length,'Receding point must not become an early warning');
  const wrong=new MapcamWarnings(AUTO);const directional=Object.assign({},camera,{mapcamDirectionType:1,mapcamApproachHeadingDeg:180});
- wrong.update(fix(1740,1000,200),[directional],1000);assert(!wrong.update(fix(1690,2000,200),[directional],2000).length);
+ wrong.update(fix(1540,1000,200),[directional],1000);assert(!wrong.update(fix(1490,2000,200),[directional],2000).length);
  // Waiting at a constant range, or one isolated fix, must not acquire a target.
  const still=new MapcamWarnings(AUTO);assert(!still.update(fix(1000,1000,200),[camera],1000).length);
  assert(!still.update(fix(1000,2000,200),[camera],2000).length);

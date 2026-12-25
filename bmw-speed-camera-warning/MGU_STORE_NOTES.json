@@ -1,6 +1,6 @@
 {
-  "version": "0.9.145",
-  "ru": "Плавный отсчёт метража Direct 30 на HUD и приборке. Переключатель «Звуковые уведомления» останавливает голос и бипер и освобождает Overlay. На новой установке включены KOMBI + HUD, приглушение музыки отключено. Сохранённые настройки остаются. Виджеты главного экрана удалены.",
-  "en": "Direct 30 distance countdown on the HUD and cluster. Sound alerts stops speech and beeps and releases Overlay when switched off. New installs use KOMBI + HUD with music ducking off. Saved settings are retained. Home screen widgets have been removed.",
-  "de": "Direct 30 für die Entfernungsanzeige auf HUD und Kombiinstrument. Das Abschalten akustischer Warnungen stoppt Sprache und Warnton und gibt Overlay frei. Bei Neuinstallation sind KOMBI + HUD aktiv und die Musikabsenkung aus. Gespeicherte Einstellungen bleiben erhalten. Die Startbildschirm-Widgets entfallen."
+  "version": "0.9.146",
+  "ru": "Дальность предупреждений зависит от типа точки. Мобильные камеры и лежачие полицейские больше не занимают баннер за несколько километров. После ближайшей опасности баннер возвращается к камере без повтора первой фразы. В отчёте видны причины выбора точки.",
+  "en": "Alert distance now depends on the type of hazard. Mobile cameras and speed bumps no longer take over the banner kilometres ahead. After a nearby hazard, the camera returns without repeating its initial announcement. Diagnostics explain the alert selection.",
+  "de": "Die Warndistanz richtet sich nach der Art der Gefahrenstelle. Mobile Blitzer und Bremsschwellen erscheinen nicht mehr kilometerweit im Voraus. Nach einer nahen Gefahr erscheint die Kamera wieder, ohne die erste Ansage zu wiederholen. Die Diagnose zeigt die Gründe für die Auswahl."
 }

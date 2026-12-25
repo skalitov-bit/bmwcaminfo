@@ -124,7 +124,7 @@ class MapcamWarnings{
    if(!state&&!canEnter)return;
    const closingKmh=road?fix.speedKmh:fix.speedKmh*Math.max(0,Math.cos(diff(this.heading,bearing(fix,c))*DEG));
    // Once acquired, braking must not shrink the range and hide a live warning.
-   const range=Math.max(state&&state.warningRangeM||0,warningRange(c,o,closingKmh));
+   const calculatedRangeM=warningRange(c,o,closingKmh), range=Math.max(state&&state.warningRangeM||0,calculatedRangeM);
    let path=null,hit=null;
    if(SECTION_TYPES.indexOf(c.mapcamTypeCode)>=0&&Array.isArray(c.mapcamPath)&&c.mapcamPath.length>=2){
     path=this.paths[id]||(this.paths[id]=pathSegments(c));
@@ -164,7 +164,7 @@ class MapcamWarnings{
    // Never silently downgrade a lost section to point-based average control.
    if(state.phase==='section'&&!section)return;
    state.roadConfirmed=!!hit.roadConfirmed;
-   state.warningRangeM=range;state.closingSpeedKmh=closingKmh;
+   state.calculatedRangeM=calculatedRangeM;state.warningRangeM=range;state.closingSpeedKmh=closingKmh;
    state.distanceM=hit.distanceM;state.lastSeenAt=now;seen[id]=true;
    if(state.phase==='point')state.approachHeading=hit.roadConfirmed&&hit.distanceM<100?hit.roadHeading:this.heading;
    if(state.phase==='point'&&hit.distanceM<250&&state.width<100)state.width*=1.5;

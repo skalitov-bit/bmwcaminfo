@@ -138,7 +138,7 @@ def build(lock, out, cache, node, node8, result):
     for test in ('bmw-position', 'gps-assembly', 'gps-diagnostics', 'map-projection', 'map-position-loss',
                  'road-guidance', 'approach-trajectory', 'adjacent-roads', 'trajectory-curve',
                  'vehicle-motion', 'region-cache', 'manual-launch', 'manual-supervisor',
-                 'overspeed-beeper', 'notification-priority', 'hud-spacing', 'menu-selection',
+                 'overspeed-beeper', 'notification-priority', 'warning-profiles', 'dynamic-warning', 'hud-spacing', 'menu-selection',
                  'pulse-music-duck', 'mixer-settings', 'overlay-runtime', 'overlay-files'):
         run([node, 'tests/' + test + '.test.js'], result, test)
     run([node8, 'tests/country-maps.test.js'], result, 'country-maps-node8')

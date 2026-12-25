@@ -56,7 +56,7 @@ async function run(){
   assert.equal(ui.backend,'file');assert(ui.overlay);
  }finally{clearTimeout(ui.sharePollTimer);clearTimeout(ui.shareExpiryTimer);await server.stop();}
  const fs=require('fs'),path=require('path');
- const main=fs.readFileSync(path.join(__dirname,'../apps/aurelm_speed_camera_warning/main.js'),'utf8');assert(main.includes('gpsReport:()=>gps.diagnosticReport(Date.now(),fix)'));
+ const main=fs.readFileSync(path.join(__dirname,'../apps/aurelm_speed_camera_warning/main.js'),'utf8');assert(main.includes('gpsReport:()=>notificationSession.withDiagnostics(gps.diagnosticReport(Date.now(),fix))'));
  console.log('PASS GPS diagnostics: split RMC/GGA/GST, 109 m, age, satellites/HDOP, bounded history '+byteSize+' bytes, invalid checksum/stale/size, retained evidence, absent/invalid client, unchanged audio, real HTTP JSON download. Vehicle hardware mocked.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

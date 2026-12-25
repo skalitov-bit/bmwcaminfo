@@ -112,7 +112,7 @@ class RoadGuidanceWarnings {
             if (previousState && now - previousState.lastSeenAt > 5000) {
                 delete this.states[id]; previousState = null;
             }
-            const range = Math.max(previousState&&previousState.warningRangeM||0,warningRange(camera,this.options,fix.speedKmh));
+            const calculatedRangeM = warningRange(camera,this.options,fix.speedKmh), range=Math.max(previousState&&previousState.warningRangeM||0,calculatedRangeM);
             let next = candidate(zone, fix, range, previousState);
             if (previousState && fresh && (!next || !plausible(previousState, next, fix, dt))) {
                 delete this.states[id]; previousState = null;
@@ -140,7 +140,7 @@ class RoadGuidanceWarnings {
             }
             if (!state) return;
             state.camera=camera;state.phase='point';state.speedKmh=fix.speedKmh;state.useAverage=false;
-            state.warningRangeM=range;state.closingSpeedKmh=fix.speedKmh;
+            state.calculatedRangeM=calculatedRangeM;state.warningRangeM=range;state.closingSpeedKmh=fix.speedKmh;
             state.lastSeenAt = now;
             state.way = next.way; state.sign = next.sign; state.dir = next.dir;
             state.distanceM = next.distanceM;
@@ -149,7 +149,7 @@ class RoadGuidanceWarnings {
                 state.stage = 1;
                 events.push({ type: 'camera', stage: 1, distanceM: d, thresholdM: range,
                     camera, speedKmh: Math.round(fix.speedKmh), roadConfirmed: true, way: next.way });
-            } else if (fresh && state.stage === 1 && next.distanceM <= SECOND_WARNING_M) {
+            } else if (fresh && state.stage === 1 && next.distanceM <= SECOND_WARNING_M && require('./notification-types').hazardKind(camera)!=='bump') {
                 state.stage = 2;
                 events.push({ type: 'camera', stage: 2, distanceM: d, thresholdM: SECOND_WARNING_M,
                     camera, speedKmh: Math.round(fix.speedKmh), roadConfirmed: true, way: next.way });

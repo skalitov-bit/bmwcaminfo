@@ -903,18 +903,19 @@ async function run(){
       visibleHandler('MAIN',false);await settle();assert(systemPopupCalls.filter(x=>x==='open').length===opened,'No DPS popup with app hidden');
       visibleHandler('MAIN',true);await settle();
     }
-    // A nearer police post must not steal any visual destination from speed control.
+    // An imminent post wins below the configured excess threshold. Active speeding takes precedence.
     const speedPoint=Object.assign({},sample,{id:'priority-speed',lat:55,lon:37,typeNamespace:'mapcam',typeCode:1,mapcamTypeCode:1,camera_model:'ТЕСТ СКОРОСТИ',camera_family:'fixed',mapcamPath:[],averageControl:false,limit:60,mapcamDirectionType:0,mapcamTravel:[],mapcamAngleDeg:60,warningEnabled:true,mapcamWarningDistanceM:2000});
     const nearPost=Object.assign({},speedPoint,{id:'priority-police',lat:55-400/111320,typeCode:20,mapcamTypeCode:20,camera_model:null,camera_family:'road_warning',limit:null});
     activeStore.current.near=()=>[nearPost,speedPoint];activeStore.current.nearWarnings=()=>[nearPost,speedPoint];
     gpsHandler({state:'lost',fix:null});tapHandler(100,165);await settle();texts.length=0;
     const priorityTime=Date.now(),priorityFix=(d,t)=>({lat:55-d/111320,lon:37,accuracyM:5,speedKmh:70,headingDeg:0,timeMs:t});
     gpsHandler({fix:priorityFix(520,priorityTime-1000),state:'fix'});gpsHandler({fix:priorityFix(500,priorityTime),state:'fix'});await settle();
-    assert(texts.includes('ТЕСТ СКОРОСТИ')&&!texts.includes('ПОСТ ДПС'),'Radar prefers speed control at 500m over police at 100m');
-    assert.strictEqual(lastClusterCamera,'priority-speed','HUD/KOMBI dispatch the speed camera');save('speed-priority');
-    tapHandler(100,50);await settle();assert.strictEqual(lastCentralCamera,'priority-speed','Central banner uses the same priority');
+    assert(texts.includes('ПОСТ ДПС')&&!texts.includes('ТЕСТ СКОРОСТИ'),'Imminent post at 100 m before a 500 m camera');
+    assert.strictEqual(lastClusterCamera,'priority-police','HUD/KOMBI dispatch the nearer post');save('speed-priority');
+    tapHandler(100,50);await settle();assert.strictEqual(lastCentralCamera,'priority-police','Central banner uses the same priority');
     visibleHandler('MAIN',false);await settle();assert(!systemPopupCalls.includes('paint:priority-speed'),'No background banner; HUD and voice retain speed priority');
     gpsHandler({fix:Object.assign(priorityFix(450,Date.now()),{speedKmh:81}),state:'fix'});await settle();backgroundTick();
+    assert.strictEqual(lastClusterCamera,'priority-speed','Active speeding takes priority on HUD/KOMBI');
     assert(beeperState&&beeperState.cameraId==='priority-speed','Beeper works with the central app hidden');
     assert.strictEqual(beeperState.intervalMs,1100,'450 m uses the new 50 m cadence step');
     const activeBeforeMute=beeperState.cameraId,forceBeforeMute=settings.audio_force_notifications;
@@ -987,7 +988,7 @@ async function run(){
       gpsHandler({state:'lost',fix:null});settings.mapcam_distance=mode;changeHandler('mapcam_distance');
       const before=voiceWarnings,clock=Date.now();
       const at=(d,t)=>({lat:55-d/111320,lon:37,accuracyM:5,speedKmh:speed,headingDeg:0,timeMs:t});
-      gpsHandler({fix:at(1655,clock-1000),state:'fix'});gpsHandler({fix:at(1600,clock),state:'fix'});await settle();
+      gpsHandler({fix:at(1455,clock-1000),state:'fix'});gpsHandler({fix:at(1400,clock),state:'fix'});await settle();
       assert.strictEqual(voiceWarnings>before,expected,'Dynamic app dispatch: '+mode+' '+speed+' km/h');
     }
     const sourceBeforeSleep=activeStore.current,settingsBeforeSleep=JSON.stringify(settings),beforeSleepVoice=voiceWarnings;
